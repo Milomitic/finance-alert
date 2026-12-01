@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { InfraHealth } from "@/api/platformHealth";
 import type { CorsaCiOut, JobCiOut } from "@/api/schema.gen";
 
-import { FlussoRilascio, statoDeiJob, stazioniDelFlusso } from "./FlussoRilascio";
+import { statoDeiJob, stazioniDelFlusso } from "@/lib/flussoRilascio";
+
+import { FlussoRilascio } from "./FlussoRilascio";
 
 const job = (nome: string, fase: string, esito: string | null, stato = "completed"): JobCiOut =>
   ({ nome, fase, esito, stato });

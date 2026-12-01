@@ -56,7 +56,7 @@ it("la riga mostra data, società subito dopo il ticker, azione e P/L atteso (20
 });
 
 it("senza target o senza prezzo il P/L atteso non si inventa", async () => {
-  const { plAtteso } = await import("./AnalystActionsCard");
+  const { plAtteso } = await import("@/lib/analisti");
   expect(plAtteso({ current_price_target: 0, current_price: 100 })).toBeNull();
   expect(plAtteso({ current_price_target: 90, current_price: null })).toBeNull();
   expect(plAtteso({ current_price_target: 90, current_price: 100 })).toBeCloseTo(-10);

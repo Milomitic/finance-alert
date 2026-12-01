@@ -11,7 +11,8 @@ import type { LucideIcon } from "lucide-react";
 
 import type { InfraHealth } from "@/api/platformHealth";
 import type { CorsaCiOut } from "@/api/schema.gen";
-import { FlussoRilascio, stazioniDelFlusso } from "@/components/health/FlussoRilascio";
+import { FlussoRilascio } from "@/components/health/FlussoRilascio";
+import { stazioniDelFlusso } from "@/lib/flussoRilascio";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { cn } from "@/lib/utils";

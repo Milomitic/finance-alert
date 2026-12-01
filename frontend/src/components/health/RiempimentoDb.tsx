@@ -1,6 +1,7 @@
 import { Database, HardDrive } from "lucide-react";
 
 import { CATEGORICA } from "@/lib/coloriGrafico";
+import { dimensione, livello } from "@/lib/dimensioni";
 import { cn } from "@/lib/utils";
 
 /* ─── Quanto e' pieno il database (2026-12-01) ─────────────────────────────
@@ -27,20 +28,7 @@ export type MisuraDb = {
 
 const NUM = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
 
-export function dimensione(byte: number): string {
-  const unita = ["B", "KB", "MB", "GB", "TB"];
-  let v = byte;
-  let i = 0;
-  while (v >= 1024 && i < unita.length - 1) {
-    v /= 1024;
-    i += 1;
-  }
-  return `${NUM.format(v)} ${unita[i]}`;
-}
 
-export function livello(quota: number): "ok" | "attenzione" | "pericolo" {
-  return quota >= 0.85 ? "pericolo" : quota >= 0.7 ? "attenzione" : "ok";
-}
 
 const TRATTO: Record<ReturnType<typeof livello>, string> = {
   ok: "stroke-sky-500 dark:stroke-sky-400",

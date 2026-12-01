@@ -14,6 +14,7 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
 import { percentuale } from "@/lib/numeri";
+import { plAtteso } from "@/lib/analisti";
 
 /* Genuine rating CHANGES only — the card used to be dominated by
  * "Maintain"/"Reiterate" rows (a firm reaffirming, no change) which are
@@ -118,14 +119,6 @@ function PriceTargetChip({ a }: { a: AnalystAction }) {
   );
 }
 
-/* P/L atteso dall'analisi: (target / prezzo attuale − 1). Colorato per
- * segno. Nulla quando manca uno dei due numeri. */
-export function plAtteso(a: Pick<AnalystAction, "current_price_target" | "current_price">): number | null {
-  const target = posTarget(a.current_price_target);
-  const cur = a.current_price;
-  if (target == null || cur == null || cur <= 0) return null;
-  return (target / cur - 1) * 100;
-}
 
 function PlAttesoChip({ a }: { a: AnalystAction }) {
   const pct = plAtteso(a);

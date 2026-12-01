@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { dimensione, livello, RiempimentoDb } from "./RiempimentoDb";
+import { dimensione, livello } from "@/lib/dimensioni";
+
+import { RiempimentoDb } from "./RiempimentoDb";
 
 const GB = 1024 ** 3;
 
