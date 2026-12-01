@@ -34,6 +34,7 @@ import { RischioPosizioniCard } from "@/components/positions/RischioPosizioniCar
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { QueryError } from "@/components/ui/query-error";
 import { STATO_VUOTO } from "@/lib/stati";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 /** Il titolo resta fermo a sinistra su telefono (E-22, D-35): a 375px le
  *  colonne scorrono di lato e il P&L, la risposta della pagina, si leggeva
@@ -218,20 +219,10 @@ export default function PositionsPage() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="p-4 flex items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Posizioni</h1>
-            {/* Su telefono la descrizione lascia spazio ai dati (richiesta del 2026-11-22). */}
-            <p className="hidden sm:block text-sm text-muted-foreground">
-              Trade tracciati dal piano operativo dei segnali — {open.length}{" "}
-              apert{open.length === 1 ? "a" : "e"} · {closed.length} chius
-              {closed.length === 1 ? "a" : "e"}. Stop e target vengono
-              controllati in automatico (sweep live + scan EOD).
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <TitoloPagina icona={Briefcase} titolo="Posizioni"
+        descrizione={<>Trade tracciati dal piano operativo dei segnali — {open.length}{" "}
+          apert{open.length === 1 ? "a" : "e"} · {closed.length} chius{closed.length === 1 ? "a" : "e"}. Stop e
+          target vengono controllati in automatico (sweep live + scan EOD).</>} />
 
       {inAttesa && (
         <div className="flex min-h-[20vh] items-center justify-center">

@@ -6,6 +6,7 @@ import { SignalsView } from "@/components/alert/SignalsView";
 import { SetupsView } from "@/components/setups/SetupsView";
 import { SchedePagina } from "@/components/ui/schede-pagina";
 import { SCHEDE, schedaDa, type SchedaId } from "@/lib/schedeSegnali";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 /* ─── Segnali: una destinazione, il ciclo di vita intero ──────────────────
  *
@@ -53,14 +54,9 @@ export default function AlertsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        {/* Il titolo e' l'IDENTITA' della destinazione e non cambia con la
-            scheda: cio' che appartiene alla vista varia sotto. */}
-        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-          <Bell className="h-7 w-7 text-muted-foreground" aria-hidden />
-          Segnali
-        </h1>
-      </div>
+      {/* Il titolo e' l'IDENTITA' della destinazione e non cambia con la
+          scheda: cio' che appartiene alla vista varia sotto. */}
+      <TitoloPagina icona={Bell} titolo="Segnali" />
 
       {/* Lo stesso componente delle schede di Diagnostica, Superinvestor e
           Calendario: vedi `components/ui/schede-pagina.tsx`. */}

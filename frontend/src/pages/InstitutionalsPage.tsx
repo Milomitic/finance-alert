@@ -93,6 +93,7 @@ import { cn } from "@/lib/utils";
 import { InfoHint } from "@/components/ui/info-hint";
 import { SchedePagina } from "@/components/ui/schede-pagina";
 import { TableSearchInput } from "@/components/ui/table-search-input";
+import { CLASSE_H1, CLASSE_ICONA } from "@/components/ui/titolo-pagina";
 
 /* Le schede per tipo di fondo. `tutti` e' l'assenza di filtro: il valore
    `undefined` dello stato, che un id di scheda non puo' essere. */
@@ -440,9 +441,9 @@ export default function InstitutionalsPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Building2 className="h-6 w-6 text-foreground/80" />
+          <Building2 className={CLASSE_ICONA} aria-hidden />
           <div>
-            <h1 className="text-xl font-semibold">Superinvestor &amp; istituzionali</h1>
+            <h1 className={CLASSE_H1}>Superinvestor &amp; istituzionali</h1>
             {/* Su telefono la descrizione lascia spazio ai dati (richiesta del 2026-11-22). */}
             <p className="hidden sm:flex items-center gap-1 text-sm text-muted-foreground">
               <span className="min-w-0">

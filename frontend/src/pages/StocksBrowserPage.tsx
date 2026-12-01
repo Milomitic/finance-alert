@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Filter } from "lucide-react";
 
 import type { SearchParams, SortDir, StockSortBy } from "@/api/stocks";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import { useIsBelowMd } from "@/hooks/useMediaQuery";
 import { useNowTick } from "@/hooks/useNowTick";
 import { conteggiFiltri } from "@/lib/screenerFilters";
 import type { ScreenerView } from "@/lib/screenerViews";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 /** Allowed page sizes shown in the dropdown. 25 / 50 / 100 / 200. */
 const PAGE_SIZES = [25, 50, 100, 200] as const;
@@ -454,22 +456,11 @@ export default function StocksBrowserPage() {
     <div className="space-y-4">
       {/* Header summary — "Screener" label per user request; the route
           stays /stocks for URL stability + back-compat with shared links. */}
-      <Card>
-        <CardContent className="p-3 sm:p-4 flex items-center gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">Screener</h1>
-            {/* Su telefono i conteggi lasciano spazio ai dati (richiesta del
-                2026-11-22): il numero di titoli sta gia' sotto la tabella.
-                ⚠️ Da `sm` la frase sta su una riga in entrambe le forme, quindi
-                non sposta niente quando arrivano i conteggi (FA-106: sul
-                telefono andava a capo, CLS 0,19). */}
-            <p className="hidden sm:block text-sm text-muted-foreground">
-              {total > 0 ? `${total.toLocaleString()} stock` : "—"} con i filtri attuali ·{" "}
-              {totalIndices} indici · {totalCountries} paesi
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      {/* ⚠️ Da `sm` la descrizione sta su una riga in entrambe le forme, quindi
+          non sposta niente quando arrivano i conteggi (FA-106). */}
+      <TitoloPagina icona={Filter} titolo="Screener"
+        descrizione={<>{total > 0 ? `${total.toLocaleString()} stock` : "—"} con i filtri attuali ·{" "}
+          {totalIndices} indici · {totalCountries} paesi</>} />
 
       {/* Filters */}
       {sottoMd ? (
@@ -509,6 +500,7 @@ export default function StocksBrowserPage() {
         </>
       ) : (
       <StockFiltersCard
+        comprimibile
         state={state}
         onChange={setState}
         filters={filtersQ.data}

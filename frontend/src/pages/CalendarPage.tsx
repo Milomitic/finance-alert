@@ -1,5 +1,4 @@
 import {
-  CalendarRange,
   AlertCircle,
   CalendarDays,
   Columns3,
@@ -33,6 +32,7 @@ import { SchedePagina } from "@/components/ui/schede-pagina";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { toLocalIsoDate } from "@/lib/localDate";
 import { cn } from "@/lib/utils";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 type CalendarView = "month" | "week";
 
@@ -288,20 +288,8 @@ export default function CalendarPage() {
     // cramped. Layout's `<main>` already supplies the page padding.
     <div className="space-y-5 w-full">
       {/* ── Page header — typographic, editorial. ───────────────────── */}
-      <header className="space-y-1">
-        <div className="flex items-center gap-2 text-[0.6765rem] font-mono font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-          <CalendarRange className="h-3 w-3" />
-          <span>Pianificazione · Eventi di mercato</span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
-          Calendario eventi
-        </h1>
-        {/* Su telefono la descrizione lascia spazio ai dati (richiesta del 2026-11-22). */}
-        <p className="hidden sm:block text-sm text-muted-foreground max-w-2xl">
-          Pubblicazione utili per i titoli monitorati e principali appuntamenti
-          macro. Cliccare su una giornata per il dettaglio completo.
-        </p>
-      </header>
+      <TitoloPagina icona={CalendarDays} titolo="Calendario eventi"
+        descrizione="Pubblicazione utili per i titoli monitorati e principali appuntamenti macro. Cliccare su una giornata per il dettaglio completo." />
 
       {/* ── Control bar — view switch + period nav (left) + filters
             (right). ──────────────────────────────────────────────────── */}

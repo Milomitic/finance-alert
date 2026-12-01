@@ -28,6 +28,7 @@ import { getSectorIcon, getSectorIconColor, getSectorTone } from "@/lib/sectorMe
 import { formatRendimento, quota, tonoRendimento, variazioneUltimoGiorno } from "@/lib/sectorPerformance";
 import { cn } from "@/lib/utils";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
+import { CLASSE_H1 } from "@/components/ui/titolo-pagina";
 
 /* Sector recap page — route /sectors/:name.
 
@@ -140,7 +141,7 @@ export default function SectorDetailPage() {
                 <Link to="/sectors" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
                   <ArrowLeft className="h-3.5 w-3.5" /> Settori
                 </Link>
-                <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">{decoded}</h1>
+                <h1 className={CLASSE_H1}>{decoded}</h1>
                 <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
                   <span>{d.kpis.stock_count} aziende</span>
                   {industrie > 0 && <span>· {industrie} industrie</span>}

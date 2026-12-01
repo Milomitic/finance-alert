@@ -291,6 +291,9 @@ function PresetsMenu({
 }
 
 interface Props {
+  /** 2026-12-01: la card si comprime in una riga (intestazione e chip dei
+   *  filtri attivi). Solo dove sta in pagina: nella finestra del telefono no. */
+  comprimibile?: boolean;
   state: FiltersState;
   onChange: (next: FiltersState) => void;
   filters: FilterOptions | undefined;
@@ -619,7 +622,28 @@ function RimuoviChip({ onClick, etichetta }: { onClick: () => void; etichetta: s
     </button>
   );
 }
-export function StockFiltersCard({ state, onChange, filters, view, ricerca }: Props) {
+const CHIAVE_COMPRESSI = "screener:filtri-compressi";
+
+function compressiSalvati(): boolean {
+  try {
+    return localStorage.getItem(CHIAVE_COMPRESSI) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function StockFiltersCard({ state, onChange, filters, view, ricerca, comprimibile = false }: Props) {
+  const [compressoScelto, setCompressoScelto] = useState(compressiSalvati);
+  const compresso = comprimibile && compressoScelto;
+  const cambiaCompresso = () => {
+    const nuovo = !compressoScelto;
+    setCompressoScelto(nuovo);
+    try {
+      localStorage.setItem(CHIAVE_COMPRESSI, nuovo ? "1" : "0");
+    } catch {
+      /* storage bloccato: la scelta vale per questa visita */
+    }
+  };
   const indexOptions = (filters?.indices ?? []).map((i) => ({
     value: i.code,
     label: `${i.code} — ${i.name}`,
@@ -699,6 +723,18 @@ export function StockFiltersCard({ state, onChange, filters, view, ricerca }: Pr
               <X className="h-3.5 w-3.5 mr-1" /> Reset
             </Button>
           )}
+          {comprimibile && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={cambiaCompresso}
+              aria-expanded={!compresso}
+              className={cn("h-8 text-sm text-muted-foreground", totalActive === 0 && "ml-auto")}
+            >
+              <ChevronDown className={cn("mr-1 h-3.5 w-3.5 transition-transform", !compresso && "rotate-180")} aria-hidden />
+              {compresso ? "Mostra filtri" : "Comprimi"}
+            </Button>
+          )}
         </div>
 
         {/* Le quattro aree su DUE COLONNE dai monitor larghi in su.
@@ -717,6 +753,7 @@ export function StockFiltersCard({ state, onChange, filters, view, ricerca }: Pr
          * alta (Fondamentali, che porta il blocco pillar) con la piu bassa
          * (Mercato), cosi le due righe si bilanciano invece di sommare due
          * massimi. */}
+        {!compresso && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
           {/* ─── Area 1: Mercato (classification) ─── */}
           <CollapsibleArea
@@ -1032,6 +1069,7 @@ export function StockFiltersCard({ state, onChange, filters, view, ricerca }: Pr
             </div>
           </CollapsibleArea>
         </div>
+        )}
 
         {totalActive > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50">

@@ -1,4 +1,4 @@
-import { BarChart3, Grid3x3 } from "lucide-react";
+import { BarChart3, ScanSearch } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { LeaderboardStrip } from "@/components/sectors/LeaderboardStrip";
@@ -11,6 +11,7 @@ import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { useLeaderboards, useSectorsOverview, useSectorsPerformance } from "@/hooks/useSectorDetail";
 import { fmtNum } from "@/lib/format";
 import { QueryError } from "@/components/ui/query-error";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 /* ─── Sectors Overview Hub ──────────────────────────────────────────────────
  *
@@ -100,7 +101,7 @@ export default function SectorsOverviewPage() {
     // era un semplice "Caricamento…" testuale.
     return (
       <div key="scheletro" className="space-y-6">
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">Esplora</h1>
+        <TitoloPagina icona={ScanSearch} titolo="Esplora" />
         {/* Mirrors the real layout: three ranking cards, then the two lenses. */}
         <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -119,7 +120,7 @@ export default function SectorsOverviewPage() {
   if (isError || !data) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">Settori</h1>
+        <TitoloPagina icona={ScanSearch} titolo="Settori" />
         <Card>
           <CardContent className="p-6">
             {/* Il primitivo, non la sua copia: QueryError era nato da questo
@@ -135,14 +136,8 @@ export default function SectorsOverviewPage() {
     <div key="pagina" className="space-y-6">
       {/* ─── Header + universe totals on one line ──────────────────── */}
       <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight flex items-center gap-3">
-          <Grid3x3 className="h-7 w-7 text-muted-foreground" aria-hidden />
-          Esplora
-        </h1>
-        {/* Su telefono la descrizione lascia spazio ai dati (richiesta del 2026-11-22). */}
-        <p className="hidden sm:block text-sm text-muted-foreground mt-1">
-          Dove guardare oggi, e come si posizionano i settori del catalogo.
-        </p>
+        <TitoloPagina icona={ScanSearch} titolo="Esplora"
+          descrizione="Dove guardare oggi, e come si posizionano i settori del catalogo." />
         <dl className="mt-2 hidden sm:flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <div>
             <dt className="inline">Stock</dt>{" "}

@@ -1,8 +1,9 @@
-import { Activity, Stethoscope } from "lucide-react";
+import { Activity, HeartPulse, Stethoscope } from "lucide-react";
 import { Suspense, lazy } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { SchedePagina } from "@/components/ui/schede-pagina";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 const PlatformHealthPage = lazy(() => import("@/pages/PlatformHealthPage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
@@ -64,14 +65,7 @@ export default function DiagnosticsPage() {
   return (
     <div className="space-y-4">
       <header className="space-y-3">
-        <div className="space-y-1">
-          <div className="text-[0.6765rem] font-mono font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            Amministrazione
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
-            Diagnostica
-          </h1>
-        </div>
+        <TitoloPagina icona={HeartPulse} titolo="Diagnostica" />
 
         {/* ⚠️ Erano `role="tab"` con `aria-selected`: sono passate al
             componente comune con `aria-pressed`, perche' un gruppo di tab

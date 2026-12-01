@@ -17,6 +17,7 @@ import { formatConsenso } from "@/lib/consensoMacro";
 import { coloreEsito, formatVariazioneMacro, tonoControStima, tonoEsito } from "@/lib/variazioneMacro";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { CLASSE_H1 } from "@/components/ui/titolo-pagina";
 
 /* ─── /macro/:seriesId — Investing-style indicator detail page ─────────── *
  *
@@ -205,7 +206,7 @@ export default function MacroDetailPage() {
               className="rounded ring-1 ring-border shrink-0"
             />
           ) : null}
-          <h1 className="text-xl font-semibold truncate">{d.label}</h1>
+          <h1 className={`${CLASSE_H1} truncate`}>{d.label}</h1>
           <ImportanceStars importance={d.importance} />
         </div>
       </div>

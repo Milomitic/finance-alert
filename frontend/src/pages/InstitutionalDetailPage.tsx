@@ -14,6 +14,7 @@ import { fmtBig } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { CLASSE_H1, CLASSE_ICONA } from "@/components/ui/titolo-pagina";
 
 /* InstitutionalDetailPage — single portfolio drilldown.
  *
@@ -278,9 +279,9 @@ export default function InstitutionalDetailPage() {
             Tutti i portafogli
           </Link>
           <div className="mt-2 flex items-center gap-3">
-            <Building2 className="h-6 w-6 text-foreground/80" />
+            <Building2 className={CLASSE_ICONA} aria-hidden />
             <div>
-              <h1 className="text-xl font-semibold leading-tight">
+              <h1 className={CLASSE_H1}>
                 {institutional.name}
               </h1>
               {institutional.manager_name && (

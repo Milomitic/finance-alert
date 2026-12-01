@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, AlertTriangle, XCircle, Wifi, WifiOff, RefreshCw } from "lucide-react";
+import { CheckCircle2, AlertTriangle, HeartPulse, XCircle, Wifi, WifiOff, RefreshCw } from "lucide-react";
 import {
   fetchHealth,
   fetchLogs,
@@ -23,6 +23,7 @@ import LogStream from "@/components/health/LogStream";
 import { usePlatformHealthStream } from "@/hooks/usePlatformHealthStream";
 import { unisciSalute } from "@/lib/saluteUnita";
 import { APP_ORIGIN, useInfraLogs, useInfraLogSources } from "@/hooks/useInfraLogs";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 type OverallStatus = "operational" | "degraded" | "outage";
 
@@ -242,12 +243,8 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
               Stato live di sorgenti dati, scheduler, scan e log — aggiornato in tempo reale via SSE.
             </p>
           ) : (
-            <div className="space-y-1.5">
-              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">Salute piattaforma</h1>
-              <p className="hidden sm:block text-base text-muted-foreground">
-                Stato live di sorgenti dati, scheduler, scan e log — aggiornato in tempo reale via SSE.
-              </p>
-            </div>
+            <TitoloPagina icona={HeartPulse} titolo="Salute piattaforma"
+              descrizione="Stato live di sorgenti dati, scheduler, scan e log — aggiornato in tempo reale via SSE." />
           )}
           <div className="flex items-center gap-2">
             <button
