@@ -31,7 +31,7 @@ def _finto(url: str, **_k) -> str:
 
 def test_corsa_e_job_divisi_per_tratto(monkeypatch):
     chieste: list[str] = []
-    monkeypatch.setattr(ci_service, "fetch_public_text", lambda u, **k: (chieste.append(u), _finto(u))[1])
+    monkeypatch.setattr(ci_service, "_scarica", lambda u, **k: (chieste.append(u), _finto(u))[1])
     d = ci_service.ultima_corsa()
     assert d["disponibile"] and d["sha"] == "abc123" and d["esito"] == "failure"
     assert d["titolo"] == "feat: cosa"
@@ -43,13 +43,13 @@ def test_senza_github_non_inventa_niente(monkeypatch):
     def rotto(*_a, **_k):
         raise TimeoutError("timeout")
 
-    monkeypatch.setattr(ci_service, "fetch_public_text", rotto)
+    monkeypatch.setattr(ci_service, "_scarica", rotto)
     d = ci_service.ultima_corsa()
     assert d == {"disponibile": False, "errore": "timeout"}
 
 
 def test_nessuna_corsa(monkeypatch):
-    monkeypatch.setattr(ci_service, "fetch_public_text", lambda u, **k: json.dumps({"workflow_runs": []}))
+    monkeypatch.setattr(ci_service, "_scarica", lambda u, **k: json.dumps({"workflow_runs": []}))
     assert ci_service.ultima_corsa()["disponibile"] is False
 
 
@@ -62,10 +62,33 @@ def test_fase(nome, fase):
 
 
 def test_rotta(monkeypatch):
-    monkeypatch.setattr(ci_service, "fetch_public_text", lambda u, **k: _finto(u))
+    monkeypatch.setattr(ci_service, "_scarica", lambda u, **k: _finto(u))
     app.dependency_overrides[get_current_user] = lambda: User(username="admin", password_hash="x")
     try:
         r = TestClient(app).get("/api/platform/ci")
     finally:
         app.dependency_overrides.clear()
     assert r.status_code == 200 and len(r.json()["jobs"]) == 4
+
+
+def test_chiede_json_a_github(monkeypatch):
+    """Il primo rilascio usava lo scaricatore di articoli, che chiede HTML."""
+    viste = []
+
+    class Risposta:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            return b"{}"
+
+    def finto(req, timeout):
+        viste.append((req.get_header("Accept"), timeout))
+        return Risposta()
+
+    monkeypatch.setattr(ci_service.urllib.request, "urlopen", finto)
+    assert ci_service._leggi("https://api.github.com/x") == {}
+    assert viste == [("application/vnd.github+json", 8.0)]

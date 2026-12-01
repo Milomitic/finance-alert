@@ -14,11 +14,11 @@ esiste per evitare.
 from __future__ import annotations
 
 import json
+import urllib.request
 
 from loguru import logger
 
 from app.core.cache_fresca import CachePerChiave
-from app.core.public_http import fetch_public_text
 
 REPOSITORY = "Milomitic/finance-alert"
 RAMO = "cloud"
@@ -27,9 +27,26 @@ _API = "https://api.github.com/repos"
 CACHE_CI: CachePerChiave = CachePerChiave("ci", 90)
 
 
+_MAX_BYTE = 2_000_000
+
+
+def _scarica(url: str) -> str:
+    """⚠️ Non `fetch_public_text`: quello scarica ARTICOLI, chiede `text/html`
+    e rifiuta il JSON («Article HTTP failure» al primo rilascio). Qui l'host e'
+    una costante del codice, non un indirizzo arrivato da fuori, quindi la
+    difesa anti-SSRF degli articoli non serve; restano il tetto di dimensione
+    e il timeout."""
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "finance-alert-ci-flusso",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    with urllib.request.urlopen(req, timeout=8.0) as r:  # noqa: S310 — host costante
+        return r.read(_MAX_BYTE).decode("utf-8")
+
+
 def _leggi(url: str) -> dict:
-    return json.loads(fetch_public_text(url, max_bytes=2_000_000, timeout=8.0,
-                                        user_agent="finance-alert-ci-flusso"))
+    return json.loads(_scarica(url))
 
 
 def _fase(nome: str) -> str:
