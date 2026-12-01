@@ -204,7 +204,6 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
         <Button type="submit" variant="default" disabled={bozza.simbolo.trim() === "" || (bozza.modello === "evento" && bozza.tipo === "macro" && !bozza.serie)}>
           Calcola
         </Button>
-        <span className="text-xs text-muted-foreground">Che cosa è successo, non che cosa succederà.</span>
       </div>
     </form>
   );

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, FlaskConical, LineChart, Sigma, TrendingDown, Waves } from "lucide-react";
+import { AlertTriangle, CalendarRange, CheckCircle2, CircleDashed, FlaskConical, LineChart, Sigma, TrendingDown, Waves } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -13,6 +13,7 @@ import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
 import { CON_NETTO, intervallo, MODELLI, parametriDaUrl, pct, posizioneSulleFasce, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
 import { Button } from "@/components/ui/button";
 import { ElencoCasi } from "@/components/studio/ElencoCasi";
@@ -30,16 +31,21 @@ import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 
 const DOPO_MAX = 10;
 
-function RigaMisura({ nome, m }: { nome: string; m: Misura }) {
+/** Il tono di un rendimento: il verso, rose/emerald come nel resto dell'app. */
+function tono(v: number | null | undefined): string {
+  return v == null || v === 0 ? "" : v > 0 ? TESTO_SU : TESTO_GIU;
+}
+
+function RigaMisura({ nome, m, prima }: { nome: string; m: Misura; prima: boolean }) {
   return (
-    <tr className="border-b last:border-0">
-      <td className="py-1.5 pr-3 font-medium">{nome}</td>
+    <tr className={cn("border-b last:border-0", prima && "bg-primary/[0.04]")}>
+      <td className={cn("py-1.5 pl-3 pr-3", prima ? "font-semibold" : "font-medium text-muted-foreground")}>{nome}</td>
       <td className="py-1.5 pr-3 text-right tabular-nums">{m.casi}</td>
       <td className="py-1.5 pr-3 text-right tabular-nums">{m.finestre}</td>
-      <td className="py-1.5 pr-3 text-right tabular-nums">{pct(m.media, 2)}</td>
-      <td className="py-1.5 pr-3 text-right tabular-nums">{pct(m.mediana, 2)}</td>
+      <td className={cn("py-1.5 pr-3 text-right font-semibold tabular-nums", tono(m.media))}>{pct(m.media, 2)}</td>
+      <td className={cn("py-1.5 pr-3 text-right tabular-nums", tono(m.mediana))}>{pct(m.mediana, 2)}</td>
       <td className="py-1.5 pr-3 text-right tabular-nums">{m.quota_positivi == null ? "—" : `${Math.round(m.quota_positivi * 100)}%`}</td>
-      <td className="py-1.5 text-xs text-muted-foreground">{intervallo(m)}</td>
+      <td className="py-1.5 pr-3 text-xs text-muted-foreground">{intervallo(m)}</td>
     </tr>
   );
 }
@@ -68,31 +74,31 @@ function TabellaMisure({ righe }: { righe: [string, Misura][] }) {
     );
   }
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[560px] text-sm">
         <thead>
-          <tr className="border-b text-left text-xs text-muted-foreground">
-            <th className="py-1.5 pr-3 font-medium" />
+          <tr className="border-b bg-muted/30 text-left text-xs text-muted-foreground">
+            <th className="py-1.5 pl-3 pr-3 font-medium" />
             <th className="py-1.5 pr-3 text-right font-medium">Casi</th>
             <th className="py-1.5 pr-3 text-right font-medium">Finestre indip.</th>
             <th className="py-1.5 pr-3 text-right font-medium">Media</th>
             <th className="py-1.5 pr-3 text-right font-medium">Mediana</th>
             <th className="py-1.5 pr-3 text-right font-medium">Positivi</th>
-            <th className="py-1.5 font-medium">Intervallo della media (95%)</th>
+            <th className="py-1.5 pr-3 font-medium">Intervallo della media (95%)</th>
           </tr>
         </thead>
-        <tbody>{righe.map(([n, m]) => <RigaMisura key={n} nome={n} m={m} />)}</tbody>
+        <tbody>{righe.map(([n, m], i) => <RigaMisura key={n} nome={n} m={m} prima={i === 0 && righe.length === 2} />)}</tbody>
       </table>
     </div>
   );
 }
 
 /** Il verdetto sopra i numeri (D-84): tre stati, mai «conviene». */
-const TESTO_VERDETTO: Record<Confronto["verdetto"], { titolo: string; tono: string }> = {
-  non_concludente: { titolo: "Non concludente", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30" },
-  compatibile_con_zero: { titolo: "Compatibile con zero", tono: "border-border bg-muted/40" },
-  instabile: { titolo: "Non regge nelle due metà", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30" },
-  diversa_dalla_base: { titolo: "Diversa dalla base", tono: "border-sky-500/50 bg-sky-50 dark:bg-sky-950/30" },
+const TESTO_VERDETTO: Record<Confronto["verdetto"], { titolo: string; tono: string; icona: LucideIcon; colore: string }> = {
+  non_concludente: { titolo: "Non concludente", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30", icona: AlertTriangle, colore: "text-amber-700 dark:text-amber-300" },
+  compatibile_con_zero: { titolo: "Compatibile con zero", tono: "border-border bg-muted/40", icona: CircleDashed, colore: "text-muted-foreground" },
+  instabile: { titolo: "Non regge nelle due metà", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30", icona: AlertTriangle, colore: "text-amber-700 dark:text-amber-300" },
+  diversa_dalla_base: { titolo: "Diversa dalla base", tono: "border-sky-500/50 bg-sky-50 dark:bg-sky-950/30", icona: CheckCircle2, colore: "text-sky-700 dark:text-sky-300" },
 };
 
 function RigaVerdetto({ c, finestre }: { c: Confronto; finestre: number }) {
@@ -110,7 +116,9 @@ function RigaVerdetto({ c, finestre }: { c: Confronto; finestre: number }) {
           : "l'intervallo della differenza esclude lo zero e regge nelle due metà. Descrive il passato, non lo prevede.";
   const st = c.stabilita;
   return (
-    <div className={cn("rounded-md border px-3 py-2 text-sm", v.tono)}>
+    <div className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm", v.tono)}>
+      <v.icona className={cn("mt-0.5 h-4 w-4 shrink-0", v.colore)} aria-hidden />
+      <div className="min-w-0">
       <strong>{v.titolo}</strong> — {perche}
       {c.differenza != null && (
         <div className="mt-0.5 text-xs text-muted-foreground">
@@ -127,7 +135,35 @@ function RigaVerdetto({ c, finestre }: { c: Confronto; finestre: number }) {
           Prima metà {pct(st.prima, 2)} · seconda metà {pct(st.seconda, 2)}
         </div>
       )}
+      </div>
     </div>
+  );
+}
+
+/** Il riepilogo in testa al risultato (2026-12-01): quattro numeri che si
+ *  leggono prima della tabella, ciascuno accanto alla base. La tabella resta
+ *  sotto, completa. Una decimale qui, due nella tabella. */
+function Riepilogo({ cond, base, etichetta }: { cond: Misura; base: Misura; etichetta: string }) {
+  if (cond.casi === 0) return null;
+  const quota = (m: Misura) => (m.quota_positivi == null ? "—" : `${Math.round(m.quota_positivi * 100)}%`);
+  const tessere: { nome: string; valore: string; base: string; tono?: string }[] = [
+    { nome: `Mediana ${etichetta}`, valore: pct(cond.mediana, 1), base: pct(base.mediana, 1), tono: tono(cond.mediana) },
+    { nome: "Media", valore: pct(cond.media, 1), base: pct(base.media, 1), tono: tono(cond.media) },
+    { nome: "In positivo", valore: quota(cond), base: quota(base) },
+    { nome: "Campione", valore: `${cond.casi} casi`, base: `${cond.finestre} finestre indip.` },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {tessere.map((t) => (
+        <div key={t.nome} className="rounded-lg border bg-gradient-to-b from-muted/40 to-transparent px-3 py-2">
+          <dt className="text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">{t.nome}</dt>
+          <dd className={cn("text-xl font-bold tabular-nums leading-tight", t.tono)}>{t.valore}</dd>
+          <dd className="text-xs tabular-nums text-muted-foreground">
+            {t.nome === "Campione" ? t.base : <>base {t.base}</>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -335,6 +371,7 @@ function Risultato({ p, onEsempio }: {
           {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute
           {p.netto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
         </p>
+        <Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />
         <RigaVerdetto c={r} finestre={r.condizione.finestre} />
         {r.percorso && r.percorso.length > 1 && r.condizione.casi > 0 && (
           <div className="space-y-1">
@@ -437,6 +474,7 @@ function Risultato({ p, onEsempio }: {
       )}
       </div>
       <div className="space-y-4">
+      <Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />
       <RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />
       <TabellaMisure righe={[[`A ${r.orizzonte} sedute dall'evento`, r.a_orizzonte], ["Base: tutte le finestre", r.base]]} />
       <Distribuzione cond={r.a_orizzonte} base={r.base} fasce={r.istogramma} />
@@ -523,16 +561,11 @@ export default function StudioPage() {
     // destra; sotto, una colonna sola come prima.
     // 2026-12-01: a tutto schermo, senza `max-w-7xl` — su un monitor largo
     // lasciava due bande vuote ai lati mentre il risultato si stringeva.
-    <div className="space-y-4 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 2xl:grid-cols-[380px_minmax(0,1fr)]">
+    <div className="space-y-4 lg:grid lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 2xl:grid-cols-[440px_minmax(0,1fr)]">
       <h1 className="sr-only">Studio</h1>
       <Card className="lg:sticky lg:top-4">
         <CardContent className="space-y-3 p-4">
           <SectionTitle icon={FlaskConical} label="Studio" />
-          {/* Su telefono la descrizione lascia spazio ai dati (richiesta del 2026-11-22). */}
-          <p className="hidden sm:block text-xs text-muted-foreground">
-            Statistica storica: che cosa è successo, non che cosa succederà. Ogni numero ha accanto il caso base e
-            le finestre indipendenti.
-          </p>
           {chiuso ? (
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 truncate font-medium">{riassunto(p)}</span>

@@ -92,6 +92,10 @@ describe("StudioPage", () => {
     expect(screen.getByText(/si era mosso di −10% o peggio in 5 sedute/)).toBeInTheDocument();
     expect(screen.getByText(/linea: mediana −1,0%/)).toBeInTheDocument();
     expect(screen.getByText("tratteggio: zero")).toBeInTheDocument();
+    // 2026-12-01: il riepilogo in testa, quattro tessere ciascuna con la base.
+    expect(screen.getByText("Mediana a 21 sedute")).toBeInTheDocument();
+    expect(screen.getByText("Campione")).toBeInTheDocument();
+    expect(screen.getAllByText(/^base /).length).toBeGreaterThanOrEqual(3);
   });
 
   it("su telefono, a studio calcolato, il modulo e' una riga che si riapre (FA-192)", async () => {
