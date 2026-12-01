@@ -118,26 +118,47 @@ function PriceTargetChip({ a }: { a: AnalystAction }) {
   );
 }
 
-/* Target upside vs current price: (target / current − 1). Shown immediately
- * right of the target chip so the user reads "where the target sits relative
- * to today" without mental math. Colored by sign (green above price, red
- * below). Renders nothing when either number is missing/non-positive. */
-function TargetUpsideChip({ a }: { a: AnalystAction }) {
+/* P/L atteso dall'analisi: (target / prezzo attuale − 1). Colorato per
+ * segno. Nulla quando manca uno dei due numeri. */
+export function plAtteso(a: Pick<AnalystAction, "current_price_target" | "current_price">): number | null {
   const target = posTarget(a.current_price_target);
   const cur = a.current_price;
   if (target == null || cur == null || cur <= 0) return null;
-  const pct = (target / cur - 1) * 100;
+  return (target / cur - 1) * 100;
+}
+
+function PlAttesoChip({ a }: { a: AnalystAction }) {
+  const pct = plAtteso(a);
+  if (pct == null) return null;
   const up = pct >= 0;
   return (
     <span
-      className={cn(
-        "shrink-0 w-[52px] text-right tabular-nums text-[0.7059rem] font-semibold",
-        up ? TESTO_SU : TESTO_GIU,
-      )}
-      title={`Target ${up ? "sopra" : "sotto"} il prezzo attuale (${formatMoney(cur, a.currency, { decimals: 2 })}) del ${Math.abs(pct).toFixed(1)}%`}
+      className={cn("shrink-0 tabular-nums text-[0.7059rem] font-semibold", up ? TESTO_SU : TESTO_GIU)}
+      title={`P/L atteso dall'analisi: target ${up ? "sopra" : "sotto"} il prezzo attuale (${formatMoney(a.current_price ?? 0, a.currency, { decimals: 2 })}) del ${Math.abs(pct).toFixed(1)}%`}
     >
-      {up ? "+" : ""}
+      {/* `percentuale` mette gia' il segno: un «+» qui scriveva «++20,0%». */}
       {percentuale(pct, 1)}
+    </span>
+  );
+}
+
+/* L'azione dell'analista: upgrade, downgrade o avvio di copertura. Classi
+ * letterali per il purger di Tailwind. */
+const AZIONE: Record<string, { label: string; cls: string }> = {
+  up: { label: "Upgrade", cls: "border-emerald-600/60 text-emerald-700 dark:border-emerald-400/60 dark:text-emerald-300" },
+  down: { label: "Downgrade", cls: "border-rose-600/60 text-rose-700 dark:border-rose-400/60 dark:text-rose-300" },
+  init: { label: "Avvio", cls: "border-border text-muted-foreground" },
+};
+
+function AzioneChip({ action }: { action: string }) {
+  const m = AZIONE[action];
+  if (!m) return null;
+  return (
+    <span
+      className={cn("shrink-0 rounded border px-1 py-px text-[0.6471rem] font-semibold uppercase tracking-wide", m.cls)}
+      title={action === "init" ? "Avvio di copertura" : m.label}
+    >
+      {m.label}
     </span>
   );
 }
@@ -179,57 +200,51 @@ export function TestoRilevanza({ rilevanza }: { rilevanza?: string | null }) {
   return <span className="sr-only">, {rilevanza === "posizione" ? "in posizione" : "preferito"}</span>;
 }
 
+/* 2026-12-01: due righe per voce. Su una sola, a 383px, la societa' — l'unica
+ * cella flessibile — restava a 7px, e data e P/L atteso erano nascosti sotto
+ * dense-4. Sopra l'identita' (ticker, societa' che ha emesso, data), sotto la
+ * misura (azione, rating, target, P/L atteso): tutto visibile a ogni larghezza. */
 export function ActionRow({ a }: { a: AnalystAction }) {
   return (
     <li className="border-b border-border/40 last:border-b-0 min-w-0">
       <Link
         to={`/stocks/${encodeURIComponent(a.ticker)}`}
-        className="flex items-center gap-2.5 px-3 py-2 hover:bg-accent/30 transition-colors min-w-0"
+        className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/30 transition-colors min-w-0"
         title={a.name ?? a.ticker}
       >
-        {/* Compact identity: logo + ticker (company name → row tooltip). */}
         <span className="relative shrink-0 inline-flex">
           <StockLogo ticker={a.ticker} size="xs" />
           <SegnoRilevanza rilevanza={a.rilevanza} />
         </span>
-        <span className="shrink-0 w-[40px] text-[0.7647rem] font-bold tabular-nums leading-none truncate">
-          {a.ticker}
-          <TestoRilevanza rilevanza={a.rilevanza} />
-        </span>
-
-        {/* Firm — flexes + truncates first when the row gets tight. */}
-        <span
-          className="flex-1 min-w-0 text-[0.7059rem] text-muted-foreground truncate"
-          title={a.firm}
-        >
-          {a.firm || "—"}
-        </span>
-        {a.from_news && (
-          <span
-            className="inline-flex items-center gap-0.5 text-[0.6471rem] text-muted-foreground shrink-0"
-            title="Estratto da una notizia (non dal feed strutturato)"
-          >
-            <Newspaper className="h-2.5 w-2.5" /> news
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="flex items-baseline gap-2 min-w-0">
+            <span className="shrink-0 text-[0.7647rem] font-bold tabular-nums leading-none">
+              {a.ticker}
+              <TestoRilevanza rilevanza={a.rilevanza} />
+            </span>
+            <span className="flex-1 min-w-0 text-[0.7059rem] text-muted-foreground truncate" title={a.firm}>
+              {a.firm || "—"}
+            </span>
+            {a.from_news && (
+              <span
+                className="inline-flex items-center gap-0.5 text-[0.6471rem] text-muted-foreground shrink-0"
+                title="Estratto da una notizia (non dal feed strutturato)"
+              >
+                <Newspaper className="h-2.5 w-2.5" /> news
+              </span>
+            )}
+            <span className="shrink-0 text-[0.6765rem] text-muted-foreground tabular-nums whitespace-nowrap">
+              {fmtDate(a.date)}
+            </span>
           </span>
-        )}
-
-        {/* The new "label": rating (valutazione) + price target, in the
-            stock-detail Analyst card's style. */}
-        <GradeChip from={a.from_grade} to={a.to_grade} />
-        <PriceTargetChip a={a} />
-        {/* Upside and date step aside until dense-4. Measured on this row at a
-            1920px viewport: 287px of shrink-0 children plus 64px of gaps in a
-            383px row, so the firm — the only flexible cell — was left 7px and
-            rendered as nothing. These two are the ones to drop: the upside is
-            derivable from the price target beside it, and the date is the
-            least urgent field in a "who said what" list. Dropping both returns
-            ~148px to the firm. */}
-        <span className="hidden dense-4:contents">
-          <TargetUpsideChip a={a} />
-        </span>
-
-        <span className="hidden dense-4:block shrink-0 w-10 text-right text-[0.6765rem] text-muted-foreground tabular-nums whitespace-nowrap">
-          {fmtDate(a.date)}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+            <AzioneChip action={a.action} />
+            <GradeChip from={a.from_grade} to={a.to_grade} />
+            <PriceTargetChip a={a} />
+            <span className="ml-auto">
+              <PlAttesoChip a={a} />
+            </span>
+          </span>
         </span>
       </Link>
     </li>

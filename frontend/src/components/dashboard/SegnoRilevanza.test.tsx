@@ -40,3 +40,24 @@ it("un titolo non seguito non porta nessun segno", () => {
   render(<MemoryRouter><ul><ActionRow a={AZIONE} /></ul></MemoryRouter>);
   expect(screen.getByRole("link").textContent).not.toMatch(/posizione|preferito/);
 });
+
+it("la riga mostra data, società subito dopo il ticker, azione e P/L atteso (2026-12-01)", () => {
+  render(
+    <MemoryRouter>
+      <ul><ActionRow a={{ ...AZIONE, current_price_target: 120, current_price: 100, currency: "USD" }} /></ul>
+    </MemoryRouter>,
+  );
+  const testo = screen.getByRole("link").textContent ?? "";
+  // Ticker, poi la società che ha emesso, poi la data; sotto l'azione.
+  expect(testo.indexOf("ADBE")).toBeLessThan(testo.indexOf("Stifel"));
+  expect(testo.indexOf("Stifel")).toBeLessThan(testo.indexOf("28 set"));
+  expect(screen.getByText("Upgrade")).toBeInTheDocument();
+  expect(screen.getByText(/^\+20/)).toBeInTheDocument();
+});
+
+it("senza target o senza prezzo il P/L atteso non si inventa", async () => {
+  const { plAtteso } = await import("./AnalystActionsCard");
+  expect(plAtteso({ current_price_target: 0, current_price: 100 })).toBeNull();
+  expect(plAtteso({ current_price_target: 90, current_price: null })).toBeNull();
+  expect(plAtteso({ current_price_target: 90, current_price: 100 })).toBeCloseTo(-10);
+});
