@@ -366,28 +366,31 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
         />
       )}
 
-      {/* Secondary operational cards. */}
+      {/* 2026-12-01: tre fasce invece di una griglia sola. Prima «Dati &
+          deploy» restava sola in una riga (l'Infrastruttura a tutta larghezza
+          la seguiva), con due terzi vuoti accanto, e le liste lunghe
+          allungavano la propria riga. Ora: lo stato del sistema a tutta
+          larghezza, poi i job, poi le schede di riepilogo affiancate, con le
+          liste che scorrono dentro la scheda. */}
       {health && (
-        <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
-          <SchedulerCard jobs={health.scheduler} />
-          <ScansCard scans={health.scans} />
-          <CacheCard cache={health.cache} />
-          <DataHealthCard data={health.data_health} deploy={health.deploy} />
-          {/* A tutta larghezza (2026-12-01): il flusso di rilascio ha sette
-              stazioni, in un terzo di riga non si leggeva. */}
-          <div className="lg:col-span-3">
-            <InfraCard data={infra.data} ci={ci.data ?? null} inEsecuzione={health.deploy?.git_sha ?? null} />
+        <div className="space-y-4">
+          <InfraCard data={infra.data} ci={ci.data ?? null} inEsecuzione={health.deploy?.git_sha ?? null} />
+          <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+            <SchedulerCard jobs={health.scheduler} />
+            <ScansCard scans={health.scans} />
+            <CacheCard cache={health.cache} />
           </div>
-          {/* Gli arretrati che i cancelli CI fanno rispettare, accanto alla
-              salute del sistema e non dentro la scheda Motore: non parlano
-              della capacita' predittiva, parlano di quanto e' sorvegliato
-              cio' che gira. */}
-          <VerificationCard verification={health.verification} />
-          {/* Nello snapshot e non con una chiamata sua: arriva insieme alle
-              altre schede e non sposta il log sotto quando risponde (FA-106). */}
-          <UsoPagineCard uso={health.uso_pagine} />
-          {/* Anche questa nello snapshot: i titoli che la scansione salta. */}
-          <CatalogoFermiCard catalogo={health.catalogo} />
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+            <DataHealthCard data={health.data_health} deploy={health.deploy} />
+            {/* Gli arretrati che i cancelli CI fanno rispettare, accanto alla
+                salute del sistema e non dentro la scheda Motore. */}
+            <VerificationCard verification={health.verification} />
+            {/* Nello snapshot e non con una chiamata sua: arriva insieme alle
+                altre schede e non sposta il log sotto quando risponde (FA-106). */}
+            <UsoPagineCard uso={health.uso_pagine} />
+            {/* Anche questa nello snapshot: i titoli che la scansione salta. */}
+            <CatalogoFermiCard catalogo={health.catalogo} />
+          </div>
         </div>
       )}
 

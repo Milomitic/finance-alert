@@ -1,5 +1,5 @@
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Clock, CheckCircle2, XCircle, AlertTriangle, Circle, CalendarClock } from "lucide-react";
+import { Clock, CheckCircle2, XCircle, AlertTriangle, Circle } from "lucide-react";
 import type { SchedulerJobStat } from "@/api/platformHealth";
 
 type Props = { jobs: SchedulerJobStat[] };
@@ -133,7 +133,7 @@ export default function SchedulerCard({ jobs }: Props) {
           </div>
         )}
       </CardHeader>
-      <CardContent className="p-0 text-sm max-h-[480px] overflow-auto">
+      <CardContent className="p-0 text-sm max-h-[420px] overflow-auto">
         {jobs.length === 0 && (
           <div className="p-4 text-muted-foreground italic text-center text-sm">
             <Circle className="h-4 w-4 mx-auto mb-2 opacity-50" />
@@ -149,60 +149,45 @@ export default function SchedulerCard({ jobs }: Props) {
           const label = JOB_LABEL[j.job_id] ?? j.job_id;
           const late = isLate(j);
           return (
+            /* 2026-12-01: una riga per job. Il prossimo orario non sta piu' a
+               schermo (richiesta dell'utente); identificativo, pianificazione,
+               prossima esecuzione e ultimo errore stanno nel tooltip. */
             <div
               key={j.job_id}
-              className="flex items-start gap-2.5 py-2.5 px-4 border-b last:border-b-0 hover:bg-muted/30 transition-colors"
+              className="flex items-center gap-2 py-1.5 px-4 border-b last:border-b-0 hover:bg-muted/30 transition-colors"
+              title={[
+                j.job_id,
+                j.trigger,
+                j.next_run_time != null && !late ? `prossimo: ${nextRunLabel(j.next_run_time)}` : null,
+                j.next_run_time == null && j.trigger == null ? "non più registrato (storico)" : null,
+                j.last_error ? `ultimo errore: ${j.last_error}` : null,
+              ].filter(Boolean).join(" · ")}
             >
-              <badge.Icon className={`h-4 w-4 mt-0.5 shrink-0 ${badge.classes}`} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-medium text-sm truncate" title={j.job_id}>
-                    {label}
-                  </span>
-                  {late && (
-                    <span
-                      className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[0.6471rem] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
-                      title={
-                        j.next_run_time != null
-                          ? `Doveva partire alle ${new Date(j.next_run_time * 1000).toLocaleString("it-IT")} e non risulta eseguito`
-                          : "Job in ritardo sulla schedulazione"
-                      }
-                    >
-                      <AlertTriangle className="h-3 w-3" />
-                      in ritardo
-                    </span>
-                  )}
-                </div>
-                <div className="text-[0.7059rem] text-muted-foreground font-mono truncate mt-0.5" title={j.trigger ?? undefined}>
-                  {j.job_id} · {j.last_run_at != null ? ago(j.last_run_at) : "mai eseguito"}
-                  {fmtDuration(j.last_duration_ms) != null && (
-                    <span title="Durata dell'ultima esecuzione">
-                      {" · ⏱ "}
-                      {fmtDuration(j.last_duration_ms)}
-                    </span>
-                  )}
-                </div>
-                {j.next_run_time != null && !late && (
-                  <div className="text-[0.7059rem] text-muted-foreground mt-0.5 flex items-center gap-1">
-                    <CalendarClock className="h-3 w-3 shrink-0" />
-                    prossimo: {nextRunLabel(j.next_run_time)}
-                  </div>
-                )}
-                {j.next_run_time == null && j.trigger == null && (
-                  <div className="text-[0.7059rem] text-muted-foreground italic mt-0.5">
-                    non più registrato (storico)
-                  </div>
-                )}
-                {j.last_error && (
-                  <div className="text-[0.7059rem] text-red-700/80 dark:text-red-400/80 mt-0.5 truncate" title={j.last_error}>
-                    ✗ {j.last_error}
-                  </div>
-                )}
-              </div>
-              <div className="text-right text-[0.7059rem] text-muted-foreground tabular-nums shrink-0">
-                <div className="text-emerald-800 dark:text-emerald-400 font-medium">{j.runs}</div>
-                {j.errors > 0 && <div className="text-red-700 dark:text-red-300">{j.errors} err</div>}
-              </div>
+              <badge.Icon className={`h-3.5 w-3.5 shrink-0 ${badge.classes}`} />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
+              {late && (
+                <span
+                  className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[0.6471rem] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                  title={
+                    j.next_run_time != null
+                      ? `Doveva partire alle ${new Date(j.next_run_time * 1000).toLocaleString("it-IT")} e non risulta eseguito`
+                      : "Job in ritardo sulla schedulazione"
+                  }
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  in ritardo
+                </span>
+              )}
+              <span className="shrink-0 font-mono text-[0.7059rem] text-muted-foreground tabular-nums">
+                {j.last_run_at != null ? ago(j.last_run_at) : "mai"}
+                {fmtDuration(j.last_duration_ms) != null && <> · ⏱ {fmtDuration(j.last_duration_ms)}</>}
+              </span>
+              <span className="w-12 shrink-0 text-right text-[0.7059rem] font-medium tabular-nums text-emerald-800 dark:text-emerald-400">
+                {j.runs}
+              </span>
+              {j.errors > 0 && (
+                <span className="shrink-0 text-[0.7059rem] tabular-nums text-red-700 dark:text-red-300">{j.errors} err</span>
+              )}
             </div>
           );
         })}

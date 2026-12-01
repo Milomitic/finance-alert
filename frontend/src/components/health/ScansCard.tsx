@@ -67,7 +67,7 @@ export default function ScansCard({ scans }: Props) {
           )}
         </div>
       </CardHeader>
-      <CardContent className="p-0 text-sm max-h-[480px] overflow-auto">
+      <CardContent className="relative p-0 text-sm max-h-[420px] overflow-auto">
         {!last && (
           <div className="p-4 text-muted-foreground italic text-center text-sm">
             Nessuno scan ancora.
@@ -146,20 +146,21 @@ export default function ScansCard({ scans }: Props) {
           return (
             <div
               key={s.id}
-              className="flex items-center justify-between gap-2 px-4 py-2 border-b last:border-b-0 hover:bg-muted/30 transition-colors"
+              className="flex items-center justify-between gap-2 px-4 py-1.5 border-b last:border-b-0 hover:bg-muted/30 transition-colors"
             >
-              <div className="min-w-0 flex-1">
-                <div className="text-[0.7353rem] font-mono">
-                  #{s.id}{" "}
-                  <span className="text-muted-foreground">
-                    {fmtDate(s.completed_at)} · {fmtDuration(s.duration_s)}
-                  </span>
-                </div>
+              {/* 2026-12-01: una riga per scan; gli alert accanto alla durata. */}
+              <div className="flex min-w-0 flex-1 items-center gap-2 text-[0.7353rem]">
+                <span className="shrink-0 font-mono">#{s.id}</span>
+                <span className="min-w-0 truncate font-mono text-muted-foreground">
+                  {fmtDate(s.completed_at)} · {fmtDuration(s.duration_s)}
+                </span>
                 {s.alerts_count != null && s.alerts_count > 0 && (
-                  <div className="text-[0.7059rem] text-muted-foreground inline-flex items-center gap-1 mt-0.5">
-                    <Bell className="h-3 w-3" />
-                    {s.alerts_count} alert
-                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[0.7059rem] text-muted-foreground"
+                    title={`${s.alerts_count} alert`}>
+                    <Bell className="h-3 w-3" aria-hidden />
+                    {s.alerts_count}
+                    <span className="sr-only"> alert</span>
+                  </span>
                 )}
               </div>
               <span

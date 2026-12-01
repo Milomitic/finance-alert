@@ -47,6 +47,7 @@ export default function UsoPagineCard({ uso }: { uso?: UsoPagine | null }) {
             Nessuna apertura contata ancora.
           </p>
         ) : (
+          <div className="relative max-h-[22rem] overflow-y-auto rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="region" aria-label="Aperture per pagina">
           <table className="w-full text-[0.7059rem]">
             <thead>
               <tr className="text-muted-foreground">
@@ -68,6 +69,7 @@ export default function UsoPagineCard({ uso }: { uso?: UsoPagine | null }) {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </CardContent>
     </Card>

@@ -48,7 +48,8 @@ it("elenca i fermi con cio' che l'app sa, e i dati mancanti", () => {
   expect(screen.getByText("EA").closest("a")?.getAttribute("href")).toBe("/stocks/EA");
   expect(screen.getByText("10/08/2026")).toBeTruthy();
   expect(screen.getByText("224")).toBeTruthy();
-  expect(screen.getByText("in SP500")).toBeTruthy();
+  // 2026-12-01: una riga per titolo; nome completo e indici nel tooltip.
+  expect(screen.getByText("EA").closest("[title]")?.getAttribute("title")).toContain("in SP500");
   expect(screen.getByLabelText("preferito")).toBeTruthy();
   expect(screen.getByText(/47 senza settore/)).toBeTruthy();
   expect(screen.getByText("1 su 1027")).toBeTruthy();

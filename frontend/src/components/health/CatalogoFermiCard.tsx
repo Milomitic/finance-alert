@@ -112,6 +112,7 @@ export default function CatalogoFermiCard({ catalogo }: { catalogo?: Catalogo | 
                 Nessun titolo fermo: ogni serie avanza.
               </p>
             ) : (
+              <div className="relative max-h-[22rem] overflow-y-auto">
               <table className="w-full text-[0.7059rem]">
                 <thead>
                   <tr className="text-muted-foreground">
@@ -123,28 +124,29 @@ export default function CatalogoFermiCard({ catalogo }: { catalogo?: Catalogo | 
                 </thead>
                 <tbody>
                   {catalogo.fermi.map((f) => (
-                    <tr key={f.ticker} className="border-t border-border/40 align-top">
-                      <td className="py-1 pr-2">
-                        <span className="inline-flex items-center gap-1">
-                          <Link to={`/stocks/${encodeURIComponent(f.ticker)}`} className="font-semibold hover:underline">
+                    <tr key={f.ticker} className="border-t border-border/40 align-middle">
+                      {/* 2026-12-01: una riga per titolo. Il ticker resta intero
+                          (e' l'identita'), il nome gli sta accanto e cede per
+                          primo; nome completo e indici nel tooltip. La cella
+                          `max-w-0 w-full` e' cio' che permette il troncamento
+                          dentro una tabella. */}
+                      <td className="w-full max-w-0 py-1 pr-2">
+                        <span className="flex min-w-0 items-center gap-1.5"
+                          title={[f.nome, f.indici.length ? `in ${f.indici.join(", ")}` : ""].filter(Boolean).join(" · ") || undefined}>
+                          <Link to={`/stocks/${encodeURIComponent(f.ticker)}`} className="shrink-0 font-semibold hover:underline">
                             {f.ticker}
                           </Link>
                           {f.in_posizione && (
-                            <Briefcase className="h-3 w-3 text-muted-foreground" aria-label="in posizione" />
+                            <Briefcase className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="in posizione" />
                           )}
                           {f.preferito && (
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-700 dark:fill-amber-300 dark:text-amber-300" aria-label="preferito" />
+                            <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-700 dark:fill-amber-300 dark:text-amber-300" aria-label="preferito" />
                           )}
+                          {f.nome && <span className="min-w-0 truncate text-muted-foreground">{f.nome}</span>}
                         </span>
-                        {/* Il nome va a capo invece di troncarsi: e' l'identita'
-                            della riga (CLAUDE.md, «quando lo spazio finisce»). */}
-                        {f.nome && <div className="break-words text-muted-foreground">{f.nome}</div>}
-                        {f.indici.length > 0 && (
-                          <div className="text-muted-foreground">in {f.indici.join(", ")}</div>
-                        )}
                       </td>
-                      <td className="py-1 text-right tabular-nums">{data(f.ultima_barra)}</td>
-                      <td className="py-1 text-right tabular-nums">{f.tentativi}</td>
+                      <td className="whitespace-nowrap py-1 text-right tabular-nums">{data(f.ultima_barra)}</td>
+                      <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">{f.tentativi}</td>
                       <td className="py-1 pl-2 text-right">
                         <Verifica f={f} />
                       </td>
@@ -152,6 +154,7 @@ export default function CatalogoFermiCard({ catalogo }: { catalogo?: Catalogo | 
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
             <p className="mt-2 text-[0.6471rem] text-muted-foreground">
               Su {catalogo.totale} titoli: {catalogo.senza_settore} senza settore,{" "}

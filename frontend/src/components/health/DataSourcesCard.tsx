@@ -175,24 +175,6 @@ function ago(ts: number | null): string {
   return `${Math.floor(s / 86400)}g fa`;
 }
 
-function RateLimitBar({ used, limit, unit }: { used: number; limit: number; unit: string }) {
-  const pct = Math.min(100, (used / limit) * 100);
-  const tone = pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-green-500";
-  return (
-    <div className="space-y-0.5">
-      <div className="flex items-center justify-between text-[0.6765rem] text-muted-foreground">
-        <span>Quota {unit}</span>
-        <span className="tabular-nums">
-          <span className="font-medium text-foreground">{used}</span> / {limit}
-        </span>
-      </div>
-      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-        <div className={cn("h-full transition-all", tone)} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
 /* One source line inside a cluster card. Clickable when `onSelect` is
  * provided — scrolls to + filters the live-log table to this source. */
 function SourceRow({
@@ -225,58 +207,52 @@ function SourceRow({
       }
       title={clickable ? `Filtra i log live su "${m.source}"` : undefined}
       className={cn(
-        "px-3 py-2 border-t first:border-t-0 border-border/60 transition-colors",
+        "px-3 py-1.5 border-t first:border-t-0 border-border/60 transition-colors",
         clickable
           ? "cursor-pointer hover:bg-sky-50/60 dark:hover:bg-sky-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 focus-visible:ring-inset"
           : "hover:bg-muted/30",
       )}
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <span className={cn("h-2 w-2 rounded-full shrink-0", meta.dot)} title={meta.label} />
-        <span className="text-[0.7647rem] font-medium truncate" title={m.notes || m.label}>
-          {m.label}
+      {/* 2026-12-01: una riga per fonte. Via la barra della quota (chiesto
+          dall'utente): l'uso della quota e l'ultimo errore stanno nel tooltip. */}
+      <div className="flex items-center gap-2 min-w-0"
+        title={[
+          m.notes || m.label,
+          m.per_minute_limit != null ? `quota ${m.calls_last_minute ?? 0}/${m.per_minute_limit} al minuto` : null,
+          m.per_day_limit != null ? `quota ${m.calls_last_day ?? 0}/${m.per_day_limit} al giorno` : null,
+          m.last_failure_reason && h !== "healthy" ? `ultimo errore: ${m.last_failure_reason}` : null,
+        ].filter(Boolean).join(" · ")}>
+        <span className={cn("h-2 w-2 rounded-full shrink-0", meta.dot)} aria-label={meta.label} />
+        <span className="min-w-0 flex-1 truncate text-[0.7647rem] font-medium">{m.label}</span>
+        <span className="shrink-0 text-[0.7059rem] text-muted-foreground tabular-nums">
+          {total > 0 ? (
+            <>
+              <span className="text-green-800 dark:text-green-400 font-medium">{m.success}</span> ok
+              {m.failure > 0 && (
+                <>
+                  {" · "}
+                  <span className="text-red-700 dark:text-red-400 font-medium">{m.failure}</span> ko
+                </>
+              )}
+              {m.success_rate >= 0 && <> · {(m.success_rate * 100).toFixed(0)}%</>}
+              {m.last_success_at && <span className="hidden sm:inline"> · {ago(m.last_success_at)}</span>}
+            </>
+          ) : (
+            <span className="italic">nessuna chiamata</span>
+          )}
+          {m.last_failure_reason && h !== "healthy" && (
+            <span className="ml-1 font-mono text-red-700 dark:text-red-400" aria-label={`ultimo errore: ${m.last_failure_reason}`}>✗</span>
+          )}
         </span>
         <span
           className={cn(
-            "ml-auto shrink-0 px-1.5 py-0.5 text-[0.6471rem] font-medium rounded border",
+            "shrink-0 px-1.5 py-0.5 text-[0.6471rem] font-medium rounded border",
             ROLE_TONE[m.role] ?? ROLE_TONE.primary,
           )}
         >
           {ROLE_LABEL[m.role] ?? m.role}
         </span>
       </div>
-      <div className="mt-0.5 pl-4 text-[0.7059rem] text-muted-foreground tabular-nums">
-        {total > 0 ? (
-          <>
-            <span className="text-green-800 dark:text-green-400 font-medium">{m.success}</span> ok
-            {m.failure > 0 && (
-              <>
-                {" · "}
-                <span className="text-red-700 dark:text-red-400 font-medium">{m.failure}</span> ko
-              </>
-            )}
-            {m.success_rate >= 0 && <> · {(m.success_rate * 100).toFixed(0)}%</>}
-            {m.last_success_at && <> · {ago(m.last_success_at)}</>}
-          </>
-        ) : (
-          <span className="italic">nessuna chiamata recente</span>
-        )}
-      </div>
-      {(m.per_minute_limit != null || m.per_day_limit != null) && (
-        <div className="mt-1.5 pl-4 space-y-1">
-          {m.per_minute_limit != null && (
-            <RateLimitBar used={m.calls_last_minute ?? 0} limit={m.per_minute_limit} unit="/ min" />
-          )}
-          {m.per_day_limit != null && (
-            <RateLimitBar used={m.calls_last_day ?? 0} limit={m.per_day_limit} unit="/ giorno" />
-          )}
-        </div>
-      )}
-      {m.last_failure_reason && h !== "healthy" && (
-        <div className="mt-1 pl-4 text-[0.6471rem] text-red-700 dark:text-red-400 truncate font-mono" title={m.last_failure_reason}>
-          ✗ {m.last_failure_reason}
-        </div>
-      )}
     </div>
   );
 }
