@@ -161,3 +161,20 @@ describe("ContoEtoroHero", () => {
     expect(v, describeViolations(v)).toHaveLength(0);
   });
 });
+
+describe("ContoEtoroHero compatto (2026-12-01)", () => {
+  it("si comprime in una riga, la scelta resta, e si riespande", () => {
+    const { unmount } = monta();
+    fireEvent.click(screen.getByRole("button", { name: "Comprimi" }));
+    const riga = screen.getByRole("region", { name: "Il tuo conto eToro, compatto" });
+    // Una riga: niente curva ne' movimenti.
+    expect(within(riga).queryByRole("img")).toBeNull();
+    expect(within(riga).getByText(/P\/L aperto/)).toBeInTheDocument();
+    unmount();
+
+    monta();
+    expect(screen.getByRole("region", { name: "Il tuo conto eToro, compatto" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Espandi/ }));
+    expect(screen.getByRole("region", { name: "Il tuo conto eToro" })).toBeInTheDocument();
+  });
+});

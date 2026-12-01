@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronUp, Minus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -18,6 +18,7 @@ import {
   verso,
 } from "@/lib/patrimonio";
 import { cn } from "@/lib/utils";
+import { contoCompattoSalvato, salvaContoCompatto } from "@/lib/contoCompatto";
 import { TESTO_GIU } from "@/lib/toni";
 import { Segmentato } from "@/components/ui/segmentato";
 import { numero } from "@/lib/numeri";
@@ -48,6 +49,8 @@ import { numero } from "@/lib/numeri";
  */
 
 const ALTEZZA = "h-[700px] lg:h-[300px]";
+/** La forma compatta (2026-12-01): una riga, alta uguale a ogni larghezza. */
+const ALTEZZA_COMPATTA = "h-14";
 
 function tono(v: number | null | undefined): string {
   if (v == null || v === 0) return "text-muted-foreground";
@@ -87,7 +90,7 @@ function Tessera({ etichetta, children, sotto, className }: {
   );
 }
 
-function Saldo({ v }: { v: EtoroVivo }) {
+function Saldo({ v, onComprimi }: { v: EtoroVivo; onComprimi: () => void }) {
   const Freccia = !v.guadagno_giorno ? Minus : v.guadagno_giorno > 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <div className="flex min-h-0 flex-col justify-between gap-3 p-4">
@@ -104,6 +107,11 @@ function Saldo({ v }: { v: EtoroVivo }) {
                 )}
               />
               {v.in_ritardo ? `in ritardo · ${ora(v.aggiornato_il)}` : `dal vivo · ${ora(v.aggiornato_il)}`}
+              <button type="button" onClick={onComprimi} aria-expanded="true"
+                className="ml-1 inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-[0.6765rem] font-medium hover:bg-accent hover:text-foreground">
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+                Comprimi
+              </button>
             </span>
           }
         />
@@ -315,9 +323,10 @@ function Movimenti({ strumenti }: { strumenti: EtoroStrumentoOggi[] }) {
 /** Il posto del conto mentre la risposta arriva, alla stessa altezza
  *  (A-05): il resto della dashboard non aspetta piu' il conto. */
 export function ContoEtoroScheletro() {
+  const [compatto] = useState(contoCompattoSalvato);
   return (
     <div
-      className={cn("rounded-xl border bg-card shadow-sm", ALTEZZA)}
+      className={cn("rounded-xl border bg-card shadow-sm", compatto ? ALTEZZA_COMPATTA : ALTEZZA)}
       role="status"
       aria-label="Caricamento del conto eToro"
     >
@@ -326,7 +335,56 @@ export function ContoEtoroScheletro() {
   );
 }
 
+/** Il conto in una riga (2026-12-01): valore, giornata, P/L aperto, leva e
+ *  cassa. Sotto sm restano valore e giornata: la riga non va a capo. */
+function RigaCompatta({ v, onEspandi }: { v: EtoroVivo; onEspandi: () => void }) {
+  const giornata = v.guadagno_giorno ?? 0;
+  const Freccia = !giornata ? Minus : giornata > 0 ? ArrowUpRight : ArrowDownRight;
+  return (
+    <section
+      aria-label="Il tuo conto eToro, compatto"
+      className={cn("relative flex items-center gap-4 overflow-hidden rounded-xl border bg-card px-4 text-card-foreground shadow-sm", ALTEZZA_COMPATTA)}
+    >
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1",
+        giornata > 0 ? "bg-emerald-500/70" : giornata < 0 ? "bg-rose-500/70" : "bg-muted")} />
+      <span className="hidden shrink-0 items-center gap-1.5 text-[0.6765rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:inline-flex">
+        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", v.in_ritardo ? "bg-amber-500" : "animate-pulse bg-emerald-500")} />
+        Conto eToro
+      </span>
+      <FlashValue value={v.valore} format={USD} className="shrink-0 text-xl font-bold tabular-nums tracking-tight" />
+      <span className={cn("inline-flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums", tono(v.guadagno_giorno))}>
+        <Freccia className="h-4 w-4" aria-hidden />
+        {formatMoneySigned(v.guadagno_giorno, "USD")}
+        <span className="text-xs">({fmtPct(v.guadagno_giorno_pct, 2)})</span>
+      </span>
+      <span className="hidden min-w-0 items-baseline gap-4 truncate text-xs tabular-nums text-muted-foreground md:flex">
+        <span>P/L aperto <strong className={cn("font-semibold", tono(v.pnl_aperto))}>{formatMoneySigned(v.pnl_aperto, "USD")}</strong></span>
+        {v.leva_effettiva != null && (
+          <span className="hidden lg:inline">leva <strong className="font-semibold text-foreground">×{numero(v.leva_effettiva, 1)}</strong></span>
+        )}
+        <span className="hidden xl:inline">cassa <strong className="font-semibold text-foreground">{formatMoney(v.cassa, "USD")}</strong></span>
+      </span>
+      <button type="button" onClick={onEspandi} aria-expanded="false"
+        className="ml-auto inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+        <ChevronDown className="h-4 w-4" aria-hidden />
+        <span className="hidden sm:inline">Espandi</span>
+        <span className="sr-only sm:hidden">Espandi il conto</span>
+      </button>
+    </section>
+  );
+}
+
 export function ContoEtoroHero({ v }: { v: EtoroVivo }) {
+  const [compatto, setCompatto] = useState(contoCompattoSalvato);
+  const cambia = (c: boolean) => {
+    setCompatto(c);
+    salvaContoCompatto(c);
+  };
+  if (compatto) return <RigaCompatta v={v} onEspandi={() => cambia(false)} />;
+  return <ContoEsteso v={v} onComprimi={() => cambia(true)} />;
+}
+
+function ContoEsteso({ v, onComprimi }: { v: EtoroVivo; onComprimi: () => void }) {
   const a = useEtoroAndamento();
   const giornata = v.guadagno_giorno ?? 0;
   return (
@@ -343,7 +401,7 @@ export function ContoEtoroHero({ v }: { v: EtoroVivo }) {
         )}
       />
       <div className="relative grid h-full grid-rows-[auto_minmax(0,1fr)_auto] divide-y divide-border/50 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.65fr)_minmax(0,0.95fr)] lg:grid-rows-1 lg:divide-x lg:divide-y-0">
-        <Saldo v={v} />
+        <Saldo v={v} onComprimi={onComprimi} />
         <Curva v={v} a={a.data} inAttesa={a.isLoading} />
         <Movimenti strumenti={v.strumenti} />
       </div>
