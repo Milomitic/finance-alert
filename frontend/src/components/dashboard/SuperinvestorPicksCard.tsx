@@ -9,6 +9,7 @@ import { fmtBig } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { StockLogo } from "./StockLogo";
+import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 
 export function SuperinvestorPicksCard() {
@@ -17,7 +18,7 @@ export function SuperinvestorPicksCard() {
   return (
     <Card className="h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
-        <div className="shrink-0 px-3 py-2 border-b bg-muted/30">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle
             icon={Building2}
             label="Top picks superinvestor"
@@ -31,7 +32,7 @@ export function SuperinvestorPicksCard() {
             }
           />
         </div>
-        <div className="flex-1 min-h-0 flex flex-col p-3">
+        <div className="flex-1 min-h-0 flex flex-col px-3 pb-3 pt-1">
         {q.isLoading ? (
           <div className="space-y-1.5 flex-1">
             {Array.from({ length: 8 }).map((_, i) => (

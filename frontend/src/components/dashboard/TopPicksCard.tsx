@@ -10,6 +10,7 @@ import { useTopPicks } from "@/hooks/useTopPicks";
 import { scoreColor, scoreLabel } from "@/lib/scoreMeta";
 import { cn } from "@/lib/utils";
 import { numero } from "@/lib/numeri";
+import { TESTATA_COLONNA, TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 type ColumnKey = RiskTier;
 
@@ -105,7 +106,7 @@ function PicksColumn({ col }: { col: { key: ColumnKey; label: string } }) {
 
   return (
     <div className="flex flex-col min-h-0 min-w-0">
-      <div className="shrink-0 px-3 py-1.5 text-[0.6765rem] uppercase tracking-[0.16em] font-bold text-muted-foreground border-b bg-muted/40">
+      <div className={cn(TESTATA_COLONNA, "px-3 pb-1 pt-2")}>
         {col.label}
       </div>
       {q.isLoading ? (
@@ -152,7 +153,7 @@ export function TopPicksCard() {
   return (
     <Card className="md:h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
-        <div className="shrink-0 px-3 py-2 border-b bg-muted/30">
+        <div className={TESTATA_SCHEDA}>
           {/* Was `Trophy` + "Top picks" + "classifica per score composito".
               The words and the icon made a claim the app's own evidence
               contradicts: the score-IC backtest (2026-07-07, point-in-time SEC
@@ -182,7 +183,7 @@ export function TopPicksCard() {
             }
           />
         </div>
-        <div className="md:flex-1 md:min-h-0 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/40">
+        <div className="md:flex-1 md:min-h-0 grid grid-cols-1 md:grid-cols-3 md:gap-x-2">
           {COLUMNS.map((col) => (
             <PicksColumn key={col.key} col={col} />
           ))}

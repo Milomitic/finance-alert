@@ -1,15 +1,17 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Gauge } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
 
 import type { IndexBreadth } from "@/api/types";
 import { Card, CardContent } from "@/components/ui/card";
+import { SectionTitle } from "@/components/ui/section-title";
 import { HintAnchor, HintUnderline } from "@/components/ui/info-hint";
 import { ACRONYM_HELP } from "@/lib/acronymHelp";
 import { getIndexMeta } from "@/lib/indexMeta";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { percentuale, segnato } from "@/lib/numeri";
+import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 interface Props {
   data: IndexBreadth[];
@@ -167,9 +169,14 @@ export function BreadthMatrixTable({ data }: Props) {
        scroller viene sciolto, dipingeva sopra la riga successiva. */
     <Card className="h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
-        <div className="flex items-center px-4 py-2.5 bg-muted/40 border-b">
-          <span className="text-sm font-semibold uppercase tracking-wide">Ampiezza per indice</span>
-          <span className="text-sm text-muted-foreground ml-3">snapshot ultima chiusura · clicca header per ordinare</span>
+        {/* 2026-12-01: era l'unica scheda della home senza SectionTitle, col
+            titolo nero in un'altra taglia dentro una fascia grigia. */}
+        <div className={TESTATA_SCHEDA}>
+          <SectionTitle
+            icon={Gauge}
+            label="Ampiezza per indice"
+            right={<span className="text-xs text-muted-foreground">ultima chiusura · clic sull'intestazione per ordinare</span>}
+          />
         </div>
         <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
           <table className="w-full border-collapse text-sm tabular-nums">
@@ -212,7 +219,7 @@ export function BreadthMatrixTable({ data }: Props) {
                           className="rounded-[1px] shadow-sm shrink-0"
                         />
                       )}
-                      <span>{getIndexMeta(r.code).displayCode || r.code}</span>
+                      <span>{getIndexMeta(r.code).shortName}</span>
                     </Link>
                   </td>
                   <td className={cn("text-right px-3 py-2", cellTone(r.pct_above_ema200, "pct"))}>{fmtPct(r.pct_above_ema200)}</td>

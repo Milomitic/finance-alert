@@ -73,7 +73,7 @@ export function DallUltimaVisitaStrip() {
 
   return (
     <section aria-label="Dall'ultima visita" className="flex h-9 items-center gap-2 overflow-x-auto px-1">
-      <span className="inline-flex shrink-0 items-center gap-1 text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <History className="h-3.5 w-3.5" aria-hidden />
         {d?.dal ? etichettaDal(d.dal) : "Dall'ultima visita"}
       </span>

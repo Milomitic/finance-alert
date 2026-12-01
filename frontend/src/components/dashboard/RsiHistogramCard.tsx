@@ -7,6 +7,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { SectionTitle } from "@/components/ui/section-title";
 import { getIndexMeta } from "@/lib/indexMeta";
 import { cn } from "@/lib/utils";
+import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 interface Props {
   rsi: RsiDistribution;
@@ -57,7 +58,7 @@ export function RsiHistogramCard({ rsi, indices }: Props) {
   return (
     <Card className="h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
-        <div className="shrink-0 px-3 py-2 border-b bg-muted/30">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle
             icon={BarChart2}
             label="RSI distribution per indice"
@@ -68,7 +69,7 @@ export function RsiHistogramCard({ rsi, indices }: Props) {
             }
           />
         </div>
-        <div className="flex-1 min-h-0 flex flex-col p-4">
+        <div className="flex-1 min-h-0 flex flex-col px-4 pb-4 pt-2">
         {/* Custom checkbox legend (above chart) */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
           {indices.map((idx) => {
@@ -90,7 +91,7 @@ export function RsiHistogramCard({ rsi, indices }: Props) {
                   style={{ background: colorFor(idx.code) }}
                 />
                 <span className={cn("font-medium tabular-nums", !isOn && "line-through")}>
-                  {getIndexMeta(idx.code).displayCode || idx.code}
+                  {getIndexMeta(idx.code).shortName}
                 </span>
               </button>
             );
@@ -106,7 +107,7 @@ export function RsiHistogramCard({ rsi, indices }: Props) {
             formatoY={(v) => String(Math.round(v))}
             serie={visibleIndices.map((idx) => ({
               chiave: idx.code,
-              nome: getIndexMeta(idx.code).displayCode || idx.code,
+              nome: getIndexMeta(idx.code).shortName,
               valore: (r: (typeof data)[number]) => r[idx.code] as number | undefined,
               colore: colorFor(idx.code),
               spessore: 2,
@@ -118,7 +119,7 @@ export function RsiHistogramCard({ rsi, indices }: Props) {
                 {visibleIndices.map((idx) => (
                   <div key={idx.code} className="flex items-center gap-1.5 tabular-nums">
                     <span className="inline-block h-2 w-2 rounded-full" style={{ background: colorFor(idx.code) }} />
-                    {getIndexMeta(idx.code).displayCode || idx.code}: {String(r[idx.code] ?? "—")}
+                    {getIndexMeta(idx.code).shortName}: {String(r[idx.code] ?? "—")}
                   </div>
                 ))}
               </>

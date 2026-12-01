@@ -77,7 +77,7 @@ export function PreferitiStrip() {
       aria-label="Preferiti e titoli recenti"
       className="flex h-11 items-center gap-2 overflow-x-auto px-1"
     >
-      <span className="inline-flex shrink-0 items-center gap-1 text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-700 dark:fill-amber-300 dark:text-amber-300" aria-hidden />
         Preferiti
       </span>
@@ -110,7 +110,7 @@ export function PreferitiStrip() {
       {altriRecenti.length > 0 && (
         <>
           <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />
-          <span className="inline-flex shrink-0 items-center gap-1 text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <History className="h-3.5 w-3.5" aria-hidden />
             Recenti
           </span>

@@ -61,3 +61,12 @@ it("senza target o senza prezzo il P/L atteso non si inventa", async () => {
   expect(plAtteso({ current_price_target: 90, current_price: null })).toBeNull();
   expect(plAtteso({ current_price_target: 90, current_price: 100 })).toBeCloseTo(-10);
 });
+
+it("un target cinque volte lontano dal prezzo non e' un P/L atteso (2026-12-01)", async () => {
+  const { plAtteso } = await import("@/lib/analisti");
+  // SNDK in produzione: target $2400, prezzo $87,26.
+  expect(plAtteso({ current_price_target: 2400, current_price: 87.26 })).toBeNull();
+  expect(plAtteso({ current_price_target: 10, current_price: 100 })).toBeNull();
+  // Al bordo resta: +300% e' un'opinione forte, non un errore di unita'.
+  expect(plAtteso({ current_price_target: 400, current_price: 100 })).toBeCloseTo(300);
+});

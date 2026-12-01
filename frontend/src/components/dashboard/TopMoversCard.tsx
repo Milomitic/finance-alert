@@ -1,4 +1,4 @@
-import { Flame } from "lucide-react";
+import { Flame, TrendingDown, TrendingUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 
@@ -21,6 +21,7 @@ import { fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { percentuale, volte } from "@/lib/numeri";
+import { ICONA_COLONNA, TESTATA_COLONNA, TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 interface Props {
   movers: MoversBlock;
@@ -277,14 +278,14 @@ function MoverRow({ m, field, window, live, computedAt, livePrice, livePulse, fl
  *  toggle: now both lists are on screen at once. */
 function ColumnHeader({ side }: { side: Side }) {
   return (
-    <div
-      className={cn(
-        "shrink-0 px-3 py-1 text-[0.6471rem] uppercase tracking-[0.16em] font-bold border-b",
-        side === "gainers"
-          ? "bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300"
-          : "bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300",
+    // 2026-12-01: la stessa intestazione di colonna di «Sui tuoi titoli». Il
+    // verso lo dice l'icona colorata, non piu' una fascia di sfondo.
+    <div className={cn(TESTATA_COLONNA, "px-3 pb-1 pt-2")}>
+      {side === "gainers" ? (
+        <TrendingUp className={cn(ICONA_COLONNA, TESTO_SU)} aria-hidden />
+      ) : (
+        <TrendingDown className={cn(ICONA_COLONNA, TESTO_GIU)} aria-hidden />
       )}
-    >
       {side === "gainers" ? "In rialzo" : "In ribasso"}
     </div>
   );
@@ -525,7 +526,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
   return (
     <Card className="h-full overflow-hidden">
       <CardContent className="p-0 flex flex-col h-full min-h-0">
-        <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle
             icon={Flame}
             label="I più mossi"
@@ -555,8 +556,8 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
             top of the price and the right-hand columns were clipped away. */}
         <div
           className={cn(
-            "grid divide-y divide-border/40",
-            stacked ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 sm:divide-y-0 sm:divide-x",
+            "grid gap-x-4",
+            stacked ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2",
           )}
         >
           {(["gainers", "losers"] as const).map((side) => {

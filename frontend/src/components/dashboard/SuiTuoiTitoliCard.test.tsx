@@ -34,6 +34,26 @@ describe("Sui tuoi titoli", () => {
     expect(screen.getByText("Nessuna notizia negli ultimi 3 giorni.")).toBeInTheDocument();
   });
 
+  it("si comprime in una riga di conteggi e ricorda la scelta (2026-12-01)", async () => {
+    risposte["/api/dashboard/sui-tuoi-titoli"] = {
+      titoli: 2,
+      trimestrali: [{ ticker: "MIO", nome: "Mio Spa", rilevanza: "posizione", data: "2026-11-20", ora_utc: null, giorni: 1 }],
+      analisti: [],
+      notizie: [],
+    };
+    const { unmount } = monta(<SuiTuoiTitoliCard />);
+    await screen.findByText("domani");
+    await userEvent.click(screen.getByRole("button", { name: "Comprimi" }));
+    expect(screen.queryByText("Mio Spa")).toBeNull();
+    expect(screen.getByText("Trimestrali")).toBeInTheDocument();
+    expect(screen.getByText("Analisti")).toBeInTheDocument();
+    unmount();
+    monta(<SuiTuoiTitoliCard />);
+    expect(await screen.findByRole("button", { name: "Espandi" })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Espandi" }));
+    expect(await screen.findByText("Mio Spa")).toBeInTheDocument();
+  });
+
   it("senza titoli seguiti dice come averne", async () => {
     risposte["/api/dashboard/sui-tuoi-titoli"] = { titoli: 0, trimestrali: [], analisti: [], notizie: [] };
     monta(<SuiTuoiTitoliCard />);

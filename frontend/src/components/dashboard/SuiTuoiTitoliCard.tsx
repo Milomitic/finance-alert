@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Briefcase, CalendarClock, Gavel, Newspaper, Star } from "lucide-react";
+import { Briefcase, CalendarClock, ChevronDown, ChevronUp, Gavel, Newspaper, Star } from "lucide-react";
 import { Children, cloneElement, isValidElement, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
 import { quandoTrimestrale, tempoFa } from "@/lib/suiTuoiTitoli";
+import { ICONA_COLONNA, PULSANTE_COMPRIMI, TESTATA_COLONNA, compattaSalvata, salvaCompatta } from "@/lib/stileScheda";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 
@@ -22,6 +23,9 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
  * pagina (tetto CLS del gate UI). Le liste scorrono dentro. */
 
 const CHIAVE_TITOLI = "dashboard.suituoititoli.pieni";
+/** La forma compatta (2026-12-01): il titolo e una riga di conteggi. */
+const CHIAVE_COMPATTA = "home.suituoititoli.compatta";
+const ALTEZZA_COMPATTA = "h-12";
 
 /** Senza ricordo si assume che i titoli ci siano: e' il caso di chi usa la
  *  pagina (posizioni e preferiti), e il gate, col seme che ha posizioni,
@@ -81,7 +85,7 @@ function Sezione({ icona, titolo, vuoto, children, n }: {
 }) {
   return (
     <div className="min-w-0">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className={cn("mb-1", TESTATA_COLONNA)}>
         {icona}
         {titolo}
       </div>
@@ -157,6 +161,20 @@ function RigaNotizia({ n, adesso }: { n: NotiziaMia; adesso: number }) {
   );
 }
 
+/** Un conteggio della riga compatta: icona, nome della sezione, quanti. */
+function Conteggio({ icona: Icona, titolo, n, dettaglio }: {
+  icona: typeof Gavel; titolo: string; n: number; dettaglio?: string;
+}) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+      <Icona className={cn(ICONA_COLONNA, "text-muted-foreground")} aria-hidden />
+      <span className="font-semibold uppercase tracking-wider text-muted-foreground">{titolo}</span>
+      <span className="font-semibold tabular-nums">{n}</span>
+      {dettaglio && <span className="hidden truncate text-muted-foreground lg:inline">· {dettaglio}</span>}
+    </span>
+  );
+}
+
 export function SuiTuoiTitoliCard() {
   const q = useQuery({
     queryKey: ["dashboard", "sui-tuoi-titoli"],
@@ -171,15 +189,48 @@ export function SuiTuoiTitoliCard() {
   // titolo» ne occupa 148: uno scheletro sempre a tre sezioni faceva risalire
   // tutta la pagina sotto quando arrivava la risposta (CLS 0,15 nel gate).
   const [aveaTitoli] = useState(leggiAveaTitoli);
+  const [compatta, setCompatta] = useState(() => compattaSalvata(CHIAVE_COMPATTA));
+  const cambia = (c: boolean) => {
+    setCompatta(c);
+    salvaCompatta(CHIAVE_COMPATTA, c);
+  };
   const titoliNoti = d?.titoli;
   useEffect(() => {
     if (titoliNoti != null) ricordaAveaTitoli(titoliNoti > 0);
   }, [titoliNoti]);
 
+  if (compatta) {
+    const prima = d?.trimestrali[0];
+    return (
+      <Card>
+        <CardContent className={cn("flex items-center gap-x-5 overflow-hidden px-3 py-0", ALTEZZA_COMPATTA)}>
+          <SectionTitle icon={Briefcase} label="Sui tuoi titoli" className="shrink-0" />
+          {d && d.titoli > 0 && (
+            <div className="hidden min-w-0 items-center gap-x-5 sm:flex">
+              <Conteggio icona={CalendarClock} titolo="Trimestrali" n={d.trimestrali.length}
+                dettaglio={prima ? `${prima.ticker} ${quandoTrimestrale(prima)}` : undefined} />
+              <Conteggio icona={Gavel} titolo="Analisti" n={d.analisti.length} />
+              <Conteggio icona={Newspaper} titolo="Notizie" n={d.notizie.length} />
+            </div>
+          )}
+          <button type="button" onClick={() => cambia(false)} aria-expanded="false" className={cn(PULSANTE_COMPRIMI, "ml-auto")}>
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+            Espandi
+          </button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardContent className="space-y-2 p-3">
-        <SectionTitle icon={Briefcase} label="Sui tuoi titoli" />
+        <SectionTitle icon={Briefcase} label="Sui tuoi titoli" right={
+          <button type="button" onClick={() => cambia(true)} aria-expanded="true" className={PULSANTE_COMPRIMI}>
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+            Comprimi
+          </button>
+        } />
         {q.isError ? (
           <div className="flex h-[148px] md:h-[188px] items-center">
             <QueryError message="dei tuoi titoli" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />

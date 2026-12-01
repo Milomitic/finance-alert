@@ -8,6 +8,7 @@ import { getSectorIcon, getSectorIconColor } from "@/lib/sectorMeta";
 import { cn } from "@/lib/utils";
 import { STATO_VUOTO } from "@/lib/stati";
 import { percentuale } from "@/lib/numeri";
+import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 interface Props {
   sectors: SectorBreadth[];
@@ -26,7 +27,7 @@ export function SectorsHeatmapCard({ sectors }: Props) {
   return (
     <Card className="h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
-        <div className="shrink-0 px-3 py-2 border-b bg-muted/30">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle icon={LayoutGrid} label="Settori (Δ% medio)" />
         </div>
         {sectors.length === 0 ? (

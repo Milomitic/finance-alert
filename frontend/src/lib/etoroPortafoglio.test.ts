@@ -57,9 +57,9 @@ describe("etichette", () => {
   });
 
   it("le percentuali col segno, e niente «-0,0%»", () => {
-    expect(fmtPct(12.345)).toBe("+12.3%");
-    expect(fmtPct(-50)).toBe("-50.0%");
-    expect(fmtPct(-0.01)).toBe("0.0%");
+    expect(fmtPct(12.345)).toBe("+12,3%");
+    expect(fmtPct(-50)).toBe("−50,0%");
+    expect(fmtPct(-0.01)).toBe("0,0%");
     expect(fmtPct(null)).toBe("—");
   });
 });

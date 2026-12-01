@@ -51,8 +51,8 @@ describe("CostiEtoroPiano", () => {
     expect(screen.getByText("$0,71/notte")).toBeTruthy();
     expect(screen.getByText("×28 notti")).toBeTruthy();
     expect(screen.getByText("$24,40")).toBeTruthy();
-    expect(screen.getByText("+4.9% del margine · 0.16 R")).toBeTruthy();
-    expect(screen.getByText("-30.0%")).toBeTruthy();
+    expect(screen.getByText("+4,9% del margine · 0,16 R")).toBeTruthy();
+    expect(screen.getByText("−30,0%")).toBeTruthy();
   });
 
   it("parte dalla leva del conto, ×5, e la cambia a richiesta", () => {

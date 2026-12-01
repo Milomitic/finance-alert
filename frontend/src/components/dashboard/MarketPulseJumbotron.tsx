@@ -229,7 +229,7 @@ function RiquadroVix({ vix, sp500, inArrivo }: {
       ].join(" ")}
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">VIX</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">VIX</span>
         <span className="text-lg font-bold leading-none tabular-nums">
           {valore != null
             ? <FlashValue value={valore} format={(v) => formatLivello(v) ?? "—"} noTween />
@@ -501,7 +501,7 @@ function IndiceTile({ asset, nome, ampiezza }: {
 const COLONNE_GRUPPI = "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-x-6 gap-y-3";
 const COLONNA_GRUPPO = "flex min-w-0 flex-col gap-0.5";
 const ETICHETTA_GRUPPO =
-  "mb-0.5 border-b border-border/60 pb-0.5 text-[0.6765rem] font-bold uppercase tracking-[0.14em] text-muted-foreground/70";
+  "mb-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 /* Una voce: nome a sinistra, prezzo e variazione allineati a destra, con la
  * variazione a larghezza fissa cosi' le cifre stanno in colonna fra le righe. */
 const VOCE_GRUPPO =
@@ -738,7 +738,7 @@ function PuntoLive({ titolo, etichetta }: { titolo: string; etichetta: string })
  *  Senza la provenienza due liste sembrano la stessa cosa e non lo sono. */
 function Intestazione({ titolo, fonte }: { titolo: string; fonte?: ReactNode }) {
   return (
-    <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
+    <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
       {titolo}
       {fonte && <span className="font-normal normal-case tracking-normal">{fonte}</span>}
     </div>
@@ -920,7 +920,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
   const listaLive = (mostraPre && fase === "pre") || (!mostraPre && mostraLive && !!liveMovers);
 
   return (
-    <Card className="overflow-hidden bg-gradient-to-br from-slate-50 via-card to-card dark:from-slate-900/60 dark:via-card dark:to-card">
+    <Card className="overflow-hidden">
       <div className="flex flex-col gap-3 p-3 sm:p-4">
         {/* Fascia 1: la sessione a sinistra, le tre americane a destra. */}
         {/* 268px -> 330px: la colonna della sessione porta il titolo, due
@@ -952,7 +952,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
             <div className="mt-1.5">
               {sessione.minutesToNext != null ? (
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {sessione.nextLabel} fra
                   </span>
                   <span className="text-xl font-bold leading-none tabular-nums">

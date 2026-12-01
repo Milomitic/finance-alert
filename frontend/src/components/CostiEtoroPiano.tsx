@@ -4,6 +4,7 @@ import { useEtoroCosti } from "@/hooks/useEtoro";
 import { stimaCosti } from "@/lib/costiEtoro";
 import { fmtPct } from "@/lib/etoroPortafoglio";
 import { formatMoneyGrouped } from "@/lib/money";
+import { numero } from "@/lib/numeri";
 import type { Playbook } from "@/lib/tradePlaybook";
 import { cn } from "@/lib/utils";
 import { Segmentato } from "@/components/ui/segmentato";
@@ -74,7 +75,7 @@ export function CostiEtoroPiano({ ticker, playbook }: { ticker: string; playbook
             <Voce
               etichetta="Totale"
               valore={USD(stima.totale)}
-              nota={stima.pctMargine == null ? "—" : `${fmtPct(stima.pctMargine)} del margine${stima.inR != null ? ` · ${stima.inR.toFixed(2)} R` : ""}`}
+              nota={stima.pctMargine == null ? "—" : `${fmtPct(stima.pctMargine)} del margine${stima.inR != null ? ` · ${numero(stima.inR, 2)} R` : ""}`}
               forte
             />
           </div>

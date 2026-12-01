@@ -15,6 +15,7 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { cn } from "@/lib/utils";
 
 import { StockLogo } from "./StockLogo";
+import { TESTATA_COLONNA, TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 /* ─── Le operazioni dei fondi nell'ultimo trimestre (2026-11-22) ──────────
  *
@@ -178,10 +179,10 @@ export function OperazioniFondiCard({ limit = 12, className }: { limit?: number;
   return (
     <Card className={cn("flex h-full flex-col overflow-hidden", className)}>
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-        <div className="shrink-0 border-b bg-muted/30 px-3 py-2">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle icon={ArrowLeftRight} label="Operazioni dei fondi" right={<Riepilogo d={q.data} />} />
         </div>
-        <div className="relative min-h-0 flex-1 overflow-y-auto p-3 pr-2">
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 pr-2">
           <p className="sr-only">{SPIEGAZIONE}</p>
           <Righe q={q} n={limit} vuoto="Nessuna operazione nell'ultimo trimestre." />
         </div>
@@ -197,7 +198,7 @@ function Colonna({ azione, label, limit, tipo }: { azione: Azione; label: string
       {/* Un paragrafo, non un h3: sopra non c'e' un h2 (il titolo della
           scheda non e' un'intestazione) e axe lo segnalava come salto di
           livello. La colonna ha gia' il suo nome come regione. */}
-      <p aria-hidden className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p aria-hidden className={cn("mb-1", TESTATA_COLONNA)}>{label}</p>
       <Righe q={q} n={limit} vuoto="Nessuna nel trimestre." />
     </section>
   );

@@ -1,4 +1,5 @@
 import type { EtoroPosizione } from "@/api/etoro";
+import { percentuale } from "@/lib/numeri";
 
 /** Le posizioni eToro raggruppate per strumento (FA-124).
  *
@@ -86,8 +87,8 @@ export function etichettaLato(g: Pick<GruppoStrumento, "lato" | "leve" | "regola
   return `${lato} ${leva}${reg}`;
 }
 
+/** «+16,44%» / «−34,6%»: il formato italiano del resto dell'app (2026-12-01;
+ *  scriveva «16.44%» e «-34.6%», col punto e il trattino). */
 export function fmtPct(v: number | null | undefined, decimali = 1): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  const r = Number(v.toFixed(decimali));
-  return `${r > 0 ? "+" : ""}${r.toFixed(decimali)}%`;
+  return percentuale(v, decimali);
 }

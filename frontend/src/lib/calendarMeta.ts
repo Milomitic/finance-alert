@@ -1,5 +1,6 @@
 
 import type { MacroImportance } from "@/api/types";
+import { numero } from "@/lib/numeri";
 
 /* ─── Macro importance tone classes ─────────────────────────────────────── */
 /* Tailwind purger requires plain string literals — these MUST stay as
@@ -335,7 +336,8 @@ export function formatRevenueEstimate(v: number | null | undefined): string {
 
 export function formatEps(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  return `$${v.toFixed(2)}`;
+  // «−$0,21», non «$-0.21» (2026-12-01): virgola e meno vero come il resto.
+  return `${v < 0 ? "−" : ""}$${numero(Math.abs(v), 2)}`;
 }
 
 /** Long-form Italian date — "giovedì 8 maggio 2026". Used in the

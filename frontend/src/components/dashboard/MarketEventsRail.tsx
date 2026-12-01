@@ -1,4 +1,4 @@
-import { Radar } from "lucide-react";
+import { CalendarRange, Radar, Zap, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { Mover, MoversBlock, VolumeSpike } from "@/api/types";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { volte } from "@/lib/numeri";
+import { ICONA_COLONNA, TESTATA_COLONNA, TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 /* ─── MarketEventsRail — the deliberately thin one ──────────────────────── *
  *
@@ -42,14 +43,15 @@ interface Props {
   movers: MoversBlock;
 }
 
-function RailHeader({ label, count }: { label: string; count?: number }) {
+function RailHeader({ label, count, icona: Icona }: { label: string; count?: number; icona: LucideIcon }) {
   return (
-    <div className="px-3 py-1 border-y bg-muted/40 shrink-0 flex items-baseline justify-between gap-2">
-      <span className="text-[0.6765rem] uppercase tracking-[0.16em] font-bold text-muted-foreground truncate">
-        {label}
+    <div className={cn(TESTATA_COLONNA, "justify-between px-3 pb-1 pt-2")}>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <Icona className={ICONA_COLONNA} aria-hidden />
+        <span className="truncate">{label}</span>
       </span>
       {count != null && (
-        <span className="text-[0.6765rem] tabular-nums text-muted-foreground shrink-0">{count}</span>
+        <span className="shrink-0 font-normal tabular-nums">{count}</span>
       )}
     </div>
   );
@@ -112,7 +114,7 @@ export function MarketEventsRail({ movers }: Props) {
   return (
     <Card className="h-full overflow-hidden">
       <CardContent className="p-0 h-full flex flex-col min-h-0">
-        <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle icon={Radar} label="Sintesi eventi" />
         </div>
 
@@ -124,9 +126,10 @@ export function MarketEventsRail({ movers }: Props) {
             same three sections read far better side by side than as one very
             long column. `dense-3:grid-cols-1` comes last so the wider
             breakpoint wins. */}
-        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 dense-3:grid-cols-1 md:divide-x dense-3:divide-x-0 divide-border/40 [&>*]:min-w-0">
+        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 dense-3:grid-cols-1 md:gap-x-4 [&>*]:min-w-0">
           <section className="min-w-0">
             <RailHeader
+              icona={CalendarRange}
               label="52 settimane"
               count={movers.new_52w_high.length + movers.new_52w_low.length}
             />
@@ -159,7 +162,7 @@ export function MarketEventsRail({ movers }: Props) {
           </section>
 
           <section className="min-w-0">
-            <RailHeader label="Volume spike" count={movers.volume_spikes.length} />
+            <RailHeader icona={Zap} label="Volume spike" count={movers.volume_spikes.length} />
             {spikes.length === 0 ? (
               <Empty label="Nessuno spike" />
             ) : (

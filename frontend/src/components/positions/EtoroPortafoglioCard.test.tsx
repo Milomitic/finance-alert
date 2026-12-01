@@ -120,7 +120,7 @@ describe("EtoroPortafoglioCard", () => {
     const id = bottone.getAttribute("aria-controls");
     expect(id).toBeTruthy();
     const pannello = document.getElementById(id!)!;
-    expect(within(pannello).getByText(/-50.0% del margine/)).toBeTruthy();
+    expect(within(pannello).getByText(/−50,0% del margine/)).toBeTruthy();
   });
 
   it("i totali del conto in dollari", () => {

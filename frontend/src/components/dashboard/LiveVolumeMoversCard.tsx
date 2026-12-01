@@ -18,6 +18,7 @@ import { fmtDollar, fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { percentuale, volte } from "@/lib/numeri";
+import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 type VolMode = "dollar" | "shares";
 
@@ -115,7 +116,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
   return (
     <Card className="h-full overflow-hidden">
       <CardContent className="p-0 flex flex-col h-full min-h-0">
-        <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
+        <div className={TESTATA_SCHEDA}>
           <SectionTitle
             icon={Activity}
             // Uppercase + letter-spacing is expensive in width; the full
