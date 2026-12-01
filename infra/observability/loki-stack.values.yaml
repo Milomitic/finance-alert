@@ -7,6 +7,14 @@
 #   helm upgrade --install loki grafana/loki-stack -n monitoring -f this-file
 loki:
   enabled: true
+  # ⚠️ 2026-12-01: il chart marca la sua datasource `isDefault: true`, e anche
+  # quella di Prometheus (kube-prometheus-stack) lo e'. Grafana 12 rifiuta due
+  # predefinite per organizzazione e non parte: crash loop dal 25/11 (primo
+  # riavvio dopo l'aggiornamento), con TargetDown, KubePodNotReady e
+  # KubeDeploymentReplicasMismatch accesi per una settimana. Corretto anche sul
+  # ConfigMap vivo `loki-loki-stack` con kubectl, quindi un upgrade con questo
+  # file non cambia niente.
+  isDefault: false
   persistence:
     enabled: true
     storageClassName: local-path

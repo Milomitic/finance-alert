@@ -46,3 +46,20 @@ def test_la_simulazione_della_macchina_utc_funziona(monkeypatch) -> None:
 
     monkeypatch.setattr(cron_module, "get_localzone", lambda: ZoneInfo("UTC"))
     assert str(CronTrigger(hour=23, minute=30).timezone) == "UTC"
+
+
+def test_nessun_job_puo_essere_mancato_per_un_secondo_di_ritardo(scheduler_su_macchina_utc) -> None:
+    """2026-12-01: il margine predefinito di APScheduler e' UN secondo, e due
+    job ogni 6 ore sono stati saltati perche' il processo era occupato
+    all'ora esatta. Ogni job registrato deve tollerare almeno un minuto."""
+    import app.scheduler as scheduler_module
+
+    s = scheduler_su_macchina_utc
+    # Prima dell'avvio i job non hanno ancora i valori predefiniti: il margine
+    # effettivo e' il loro, o quello dello scheduler.
+    predefinito = s._job_defaults["misfire_grace_time"]
+    assert predefinito == scheduler_module.MARGINE_RITARDO_S >= 60
+    efficaci = {j.id: getattr(j, "misfire_grace_time", predefinito) for j in s.get_jobs()}
+    corti = {k: v for k, v in efficaci.items() if v is None or v < 60}
+    assert not corti, corti
+    assert s._job_defaults["coalesce"] is True

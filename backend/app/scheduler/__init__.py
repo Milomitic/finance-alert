@@ -65,10 +65,25 @@ def _cron(**campi) -> CronTrigger:
     return CronTrigger(timezone=_TZ, **campi)
 
 
+#: Quanto un job puo' partire in ritardo prima di essere dichiarato mancato.
+MARGINE_RITARDO_S = 300
+
+
 def get_scheduler() -> BackgroundScheduler:
     global _scheduler
     if _scheduler is None:
-        _scheduler = BackgroundScheduler(timezone=_TZ)
+        # ⚠️ 2026-12-01: senza `job_defaults` ogni job senza un suo
+        # `misfire_grace_time` ereditava quello di APScheduler, UN secondo.
+        # Bastava che all'ora esatta il processo fosse occupato poco piu' di
+        # un secondo (la raffica di un login) e il job saltava fino al turno
+        # successivo: `archivia_consenso_macro` e `repair_ohlcv_gaps`, ogni 6
+        # ore, sono stati «missed» cosi' alle 11:17 e 11:20 UTC. Cinque
+        # minuti di margine; `coalesce` evita che un ritardo li faccia girare
+        # due volte. Chi dichiara il proprio margine lo tiene.
+        _scheduler = BackgroundScheduler(
+            timezone=_TZ,
+            job_defaults={"misfire_grace_time": MARGINE_RITARDO_S, "coalesce": True},
+        )
         _install_scheduler_listener(_scheduler)
         _scheduler.add_job(
             run_refresh_all,
