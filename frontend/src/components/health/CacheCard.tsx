@@ -1,5 +1,7 @@
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { CandlestickChart, Database, Layers } from "lucide-react";
+import { CandlestickChart, Layers } from "lucide-react";
+
+import { RiempimentoDb } from "./RiempimentoDb";
 import type { PlatformHealth, CacheKindStat } from "@/api/platformHealth";
 
 type Props = { cache: PlatformHealth["cache"] };
@@ -10,12 +12,6 @@ function fmtAge(s: number | null): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}g`;
-}
-
-function fmtSize(mb: number): string {
-  if (mb < 1) return `${(mb * 1024).toFixed(0)} KB`;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  return `${(mb / 1024).toFixed(2)} GB`;
 }
 
 /** One freshness row for a cache tier. "ultimo aggiornamento" (newest) is the
@@ -133,20 +129,7 @@ export default function CacheCard({ cache }: Props) {
             </div>
           </div>
         )}
-        <div className="py-3 px-4 bg-muted/10">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium inline-flex items-center gap-1.5">
-              <Database className="h-4 w-4" />
-              app.db
-            </span>
-            <span className="text-[0.7353rem] font-mono tabular-nums">
-              {fmtSize(cache.db.size_mb)}
-            </span>
-          </div>
-          <div className="text-[0.7059rem] text-muted-foreground mt-1">
-            SQLite WAL · backup automatici settimanali
-          </div>
-        </div>
+        <RiempimentoDb db={cache.db} />
       </CardContent>
     </Card>
   );

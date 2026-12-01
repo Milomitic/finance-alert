@@ -131,13 +131,85 @@ def reset_ohlcv_cache() -> None:
         _ohlcv_cache["value"] = None
 
 
-def _db_size_mb() -> float:
-    """Return the size of the SQLite file (data/app.db) in MB.
-    Returns 0.0 if the file doesn't exist (in-memory SQLite during tests)."""
-    p = Path("./data/app.db")
-    if not p.exists():
-        return 0.0
-    return round(p.stat().st_size / (1024 * 1024), 2)
+#: La capacita' dichiarata del volume di Postgres in produzione: `size` in
+#: `infra/gitops/postgres/cluster.yaml`. Un test li tiene uguali.
+#: ⚠️ `local-path` non la fa rispettare: il limite fisico e' il disco del nodo,
+#: che si riporta accanto.
+CAPACITA_POSTGRES_BYTE = 5 * 1024**3
+
+_db_cache: dict = {"ts": 0.0, "value": None}
+_db_lock = Lock()
+_DB_TTL_S = 60.0
+
+
+def _misura_db() -> dict:
+    """Quanto occupa il database, contro quanto spazio ha (2026-12-01).
+
+    ⚠️ Prima leggeva la dimensione di `./data/app.db`: in produzione e' il
+    file SQLite rimasto dal passaggio a Postgres, fermo al 16 luglio (406 MB),
+    e la scheda lo mostrava come il database vivo. Ora si chiede al database
+    che c'e': Postgres risponde con `pg_database_size` e le tabelle piu'
+    grandi; SQLite col suo file. Il disco e' quello della cartella dati."""
+    import shutil  # noqa: PLC0415
+
+    from sqlalchemy import text  # noqa: PLC0415
+
+    engine = _db_module.engine
+    motore = engine.dialect.name
+    byte = None
+    tabelle: list[dict] = []
+    capacita = None
+    if motore == "postgresql":
+        with engine.connect() as conn:
+            byte = int(conn.execute(text("SELECT pg_database_size(current_database())")).scalar_one())
+            righe = conn.execute(text(
+                "SELECT relname, pg_total_relation_size(c.oid) AS b FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY b DESC LIMIT 6"
+            )).all()
+            tabelle = [{"nome": r[0], "byte": int(r[1])} for r in righe]
+        capacita = CAPACITA_POSTGRES_BYTE
+    else:
+        percorso = engine.url.database
+        if percorso and percorso != ":memory:" and Path(percorso).exists():
+            byte = Path(percorso).stat().st_size
+    disco = None
+    try:
+        uso = shutil.disk_usage("./data" if Path("./data").exists() else ".")
+        disco = {"totale_byte": uso.total, "usato_byte": uso.used}
+    except OSError:
+        pass
+    return {
+        "motore": motore,
+        "byte": byte,
+        "capacita_byte": capacita,
+        "tabelle": tabelle,
+        "disco": disco,
+        # Compatibilita' con i client gia' aperti fino al prossimo ricaricamento.
+        "size_mb": round(byte / (1024 * 1024), 2) if byte else 0.0,
+    }
+
+
+def _db_snapshot() -> dict:
+    """La misura, ricordata 60 s: lo snapshot passa nello stream ogni 5 s."""
+    now = time.time()
+    with _db_lock:
+        if _db_cache["value"] is not None and now - _db_cache["ts"] < _DB_TTL_S:
+            return _db_cache["value"]
+    try:
+        valore = _misura_db()
+    except Exception:  # noqa: BLE001 — la salute non dipende da questo
+        valore = {"motore": None, "byte": None, "capacita_byte": None, "tabelle": [],
+                  "disco": None, "size_mb": 0.0}
+    with _db_lock:
+        _db_cache["ts"], _db_cache["value"] = now, valore
+    return valore
+
+
+def reset_db_cache() -> None:
+    """Per i test."""
+    with _db_lock:
+        _db_cache["ts"], _db_cache["value"] = 0.0, None
 
 
 def snapshot() -> dict:
@@ -152,7 +224,7 @@ def snapshot() -> dict:
             **_l1_stats(stock_news_service._CACHE),
             **_l2_stats("news"),
         },
-        "db": {"size_mb": _db_size_mb()},
+        "db": _db_snapshot(),
         # Freshness of the STORED OHLCV (what scans actually read) — one
         # MAX(date) + count-at-max, memoized 60s (_ohlcv_freshness).
         "ohlcv": _ohlcv_freshness(),

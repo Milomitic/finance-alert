@@ -166,7 +166,9 @@ export type PlatformHealth = {
   cache: {
     fundamentals: CacheKindStat;
     news: CacheKindStat;
-    db: { size_mb: number };
+    /** Il database vero (2026-12-01): motore, occupato, capacita' dichiarata,
+     *  tabelle piu' grandi, disco del nodo. `size_mb` resta per i payload vecchi. */
+    db: import("@/components/health/RiempimentoDb").MisuraDb;
     /** Freschezza dell'OHLCV memorizzato (quello che leggono gli scan):
      *  data dell'ultima barra + titoli con barra a quella data. Opzionale
      *  per retro-compatibilità con payload vecchi. */
