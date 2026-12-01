@@ -133,6 +133,10 @@ def test_force_refresh_bypasses_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "app.services.live_quote_service._today_official_bar", lambda *a, **k: None
     )
+    # ⚠️ Fuori dal pre-market USA: in quella finestra (≈09:00-14:30 UTC) il
+    # ramo del pre-market crea un Ticker in piu' e il conteggio diventava 3.
+    # Rosso o verde secondo l'ora della corsa (2026-12-01, 11:30 UTC).
+    monkeypatch.setattr("app.services.live_quote_service._is_premarket", lambda *a, **k: False)
     live_quote_service.get_quote("AAPL")
     live_quote_service.get_quote("AAPL", force_refresh=True)
     assert call_count["n"] == 2

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 _UNSET: Final = object()
 
 from app.api.deps import get_current_user, get_db
+from app.core.cache_fresca import CachePerChiave
 from app.models import MacroObservation, MacroReleaseDate, MacroSeries, User
 from app.schemas.calendar import (
     CalendarOut,
@@ -63,6 +64,9 @@ def _parse_csv(raw: str | None, valid: set[str], param_name: str) -> set[str] | 
     return set(parts)
 
 
+CACHE_CALENDARIO: CachePerChiave = CachePerChiave("calendario", 120)
+
+
 @router.get("/calendar", response_model=CalendarOut)
 def get_calendar(
     date_from: Annotated[date | None, Query(alias="from")] = None,
@@ -105,72 +109,78 @@ def get_calendar(
     kinds_set = _parse_csv(kinds, _VALID_KINDS, "kinds")
     importance_set = _parse_csv(importance, _VALID_IMPORTANCE, "importance")
 
-    events = calendar_service.get_events(
-        db,
-        date_from,
-        date_to,
-        kinds=kinds_set,
-        importance=importance_set,
-    )
+    def calcola() -> CalendarOut:
+        events = calendar_service.get_events(
+            db,
+            date_from,
+            date_to,
+            kinds=kinds_set,
+            importance=importance_set,
+        )
 
-    out_events: list[EarningsEventOut | MacroEventOut] = []
-    for e in events:
-        if isinstance(e, EarningsEvent):
-            out_events.append(EarningsEventOut(
-                date=e.date,
-                ticker=e.ticker,
-                name=e.name,
-                eps_estimate=e.eps_estimate,
-                revenue_estimate=e.revenue_estimate,
-                sector=e.sector,
-                market_cap=e.market_cap,
-                forward_pe=e.forward_pe,
-                earnings_growth=e.earnings_growth,
-                composite_score=e.composite_score,
-                risk_tier=e.risk_tier,  # type: ignore[arg-type]
-                earnings_when=e.earnings_when,  # type: ignore[arg-type]
-                eps_reported=e.eps_reported,
-                surprise_pct=e.surprise_pct,
-            ))
-        elif isinstance(e, MacroEventDC):
-            out_events.append(MacroEventOut(
-                date=e.date,
-                label=e.label,
-                importance=e.importance,  # type: ignore[arg-type]
-                region=e.region,  # type: ignore[arg-type]
-                prev_value=e.prev_value,
-                prev_date=e.prev_date,
-                prior_value=e.prior_value,
-                prior_date=e.prior_date,
-                change_pct=e.change_pct,
-                unit=e.unit,
-                history=[
-                    MacroObservationOut(date=d, value=v)
-                    for d, v in e.history
-                ],
-                release_time=e.release_time,
-                expected_value=e.expected_value,
-                actual_value=e.actual_value,
-                surprise_pct=e.surprise_pct,
-                attuale_consenso=e.attuale_consenso,
-                previsto_consenso=e.previsto_consenso,
-                precedente_consenso=e.precedente_consenso,
-                formato_consenso=e.formato_consenso,
-                previsto_attuale=e.previsto_attuale,
-                storico_consenso=[
-                    ConsensoPeriodoOut(periodo=d, previsto=p, attuale=a)
-                    for d, p, a in e.storico_consenso
-                ],
-                series_id=e.series_id,
-                source=e.source,
-                currency=currency_for_region(e.region),
-            ))
+        out_events: list[EarningsEventOut | MacroEventOut] = []
+        for e in events:
+            if isinstance(e, EarningsEvent):
+                out_events.append(EarningsEventOut(
+                    date=e.date,
+                    ticker=e.ticker,
+                    name=e.name,
+                    eps_estimate=e.eps_estimate,
+                    revenue_estimate=e.revenue_estimate,
+                    sector=e.sector,
+                    market_cap=e.market_cap,
+                    forward_pe=e.forward_pe,
+                    earnings_growth=e.earnings_growth,
+                    composite_score=e.composite_score,
+                    risk_tier=e.risk_tier,  # type: ignore[arg-type]
+                    earnings_when=e.earnings_when,  # type: ignore[arg-type]
+                    eps_reported=e.eps_reported,
+                    surprise_pct=e.surprise_pct,
+                ))
+            elif isinstance(e, MacroEventDC):
+                out_events.append(MacroEventOut(
+                    date=e.date,
+                    label=e.label,
+                    importance=e.importance,  # type: ignore[arg-type]
+                    region=e.region,  # type: ignore[arg-type]
+                    prev_value=e.prev_value,
+                    prev_date=e.prev_date,
+                    prior_value=e.prior_value,
+                    prior_date=e.prior_date,
+                    change_pct=e.change_pct,
+                    unit=e.unit,
+                    history=[
+                        MacroObservationOut(date=d, value=v)
+                        for d, v in e.history
+                    ],
+                    release_time=e.release_time,
+                    expected_value=e.expected_value,
+                    actual_value=e.actual_value,
+                    surprise_pct=e.surprise_pct,
+                    attuale_consenso=e.attuale_consenso,
+                    previsto_consenso=e.previsto_consenso,
+                    precedente_consenso=e.precedente_consenso,
+                    formato_consenso=e.formato_consenso,
+                    previsto_attuale=e.previsto_attuale,
+                    storico_consenso=[
+                        ConsensoPeriodoOut(periodo=d, previsto=p, attuale=a)
+                        for d, p, a in e.storico_consenso
+                    ],
+                    series_id=e.series_id,
+                    source=e.source,
+                    currency=currency_for_region(e.region),
+                ))
 
-    return CalendarOut(
-        date_from=date_from,
-        date_to=date_to,
-        events=out_events,
-    )
+        return CalendarOut(
+            date_from=date_from,
+            date_to=date_to,
+            events=out_events,
+        )
+
+    # La raffica della home (2026-12-01): 328 ms a cache calde, e il
+    # calendario cambia con i job di rinfresco, non a ogni apertura.
+    chiave = (date_from, date_to, frozenset(kinds_set or ()), frozenset(importance_set or ()))
+    return CACHE_CALENDARIO.leggi(chiave, calcola)
 
 
 def _period_label(d: date) -> str:

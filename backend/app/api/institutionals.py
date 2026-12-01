@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
+from app.core.cache_fresca import CachePerChiave
 from app.models import User
 from app.schemas.institutional import (
     AggregateStatsOut,
@@ -51,6 +52,12 @@ def list_institutionals(
     return [InstitutionalSummaryOut.model_validate(r) for r in rows]
 
 
+#: La raffica della home (2026-12-01): i 13F cambiano una volta al trimestre,
+#: dieci minuti di eta' non si vedono.
+CACHE_AGGREGATO: CachePerChiave = CachePerChiave("fondi-aggregato", 600)
+CACHE_OPERAZIONI: CachePerChiave = CachePerChiave("fondi-operazioni", 600)
+
+
 @router.get(
     "/institutionals/aggregate",
     response_model=AggregateStatsOut,
@@ -69,14 +76,16 @@ def aggregate(
     Note: `/aggregate` is declared BEFORE `/{slug}` so FastAPI's path
     routing doesn't capture "aggregate" as a slug.
     """
-    stats = institutional_service.get_aggregate_stats(
-        db,
-        type_=type,
-        most_picked_limit=most_picked_limit,
-        recent_actions_limit=recent_actions_limit,
-        action_quarters=action_quarters,
+    return CACHE_AGGREGATO.leggi(
+        (type, most_picked_limit, recent_actions_limit, action_quarters),
+        lambda: AggregateStatsOut.model_validate(institutional_service.get_aggregate_stats(
+            db,
+            type_=type,
+            most_picked_limit=most_picked_limit,
+            recent_actions_limit=recent_actions_limit,
+            action_quarters=action_quarters,
+        )),
     )
-    return AggregateStatsOut.model_validate(stats)
 
 
 @router.get(
@@ -95,11 +104,13 @@ def operazioni_trimestre(
 ) -> OperazioniTrimestreOut:
     """Le operazioni dei fondi nell'ultimo trimestre, dalla piu' grande in
     dollari. Dichiarata PRIMA di `/{slug}`."""
-    r = operazioni_fondi_service.operazioni_ultimo_trimestre(
-        db, type_=type, limit=limit,
-        azioni=(azione,) if azione else operazioni_fondi_service.AZIONI,
+    return CACHE_OPERAZIONI.leggi(
+        (type, limit, azione),
+        lambda: OperazioniTrimestreOut.model_validate(operazioni_fondi_service.operazioni_ultimo_trimestre(
+            db, type_=type, limit=limit,
+            azioni=(azione,) if azione else operazioni_fondi_service.AZIONI,
+        )),
     )
-    return OperazioniTrimestreOut.model_validate(r)
 
 
 @router.get(

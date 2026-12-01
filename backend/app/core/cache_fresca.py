@@ -96,3 +96,64 @@ class CacheFresca(Generic[T]):
     def svuota(self) -> None:
         with self._lock:
             self._valore, self._quando = None, 0.0
+
+
+class CachePerChiave(Generic[T]):
+    """Una risposta per chiave (i parametri della richiesta), tenuta per
+    `eta_s` secondi (2026-12-01).
+
+    Perche': dopo il login la home manda una trentina di richieste insieme, e
+    Python ne esegue una per volta. Misurato nel pod a cache calde, otto
+    richieste pesanti costavano 2,3 dei 2,9 s di CPU della raffica; le quattro
+    critiche, da 8-21 ms da sole, ne impiegavano 700-1.400 in coda dietro di
+    loro. Dati che cambiano una volta al trimestre (13F) o ogni qualche
+    minuto (calendario) non hanno bisogno di essere ricalcolati a ogni
+    apertura.
+
+    Senza thread: oltre l'eta' si ricalcola sul posto, e un lock per chiave fa
+    si' che richieste uguali in contemporanea calcolino una volta sola. Come
+    `CacheFresca`, spenta sotto pytest salvo `attiva=True`.
+    """
+
+    def __init__(self, nome: str, eta_s: float, *, max_voci: int = 64, attiva: bool | None = None):
+        self.nome = nome
+        self.eta_s = eta_s
+        self.max_voci = max_voci
+        self._attiva = attiva
+        self._voci: dict[object, tuple[float, T]] = {}
+        self._lock = threading.Lock()
+        self._lock_chiave: dict[object, threading.Lock] = {}
+
+    def accesa(self) -> bool:
+        return self._attiva if self._attiva is not None else not _in_test()
+
+    def _fresca(self, chiave: object) -> tuple[bool, T | None]:
+        voce = self._voci.get(chiave)
+        if voce is not None and time.monotonic() - voce[0] <= self.eta_s:
+            return True, voce[1]
+        return False, None
+
+    def leggi(self, chiave: object, calcola: Callable[[], T]) -> T:
+        if not self.accesa():
+            return calcola()
+        with self._lock:
+            ok, valore = self._fresca(chiave)
+            if ok:
+                return valore  # type: ignore[return-value]
+            lock = self._lock_chiave.setdefault(chiave, threading.Lock())
+        with lock:
+            with self._lock:
+                ok, valore = self._fresca(chiave)
+            if ok:
+                return valore  # type: ignore[return-value]
+            valore = calcola()
+            with self._lock:
+                if len(self._voci) >= self.max_voci and chiave not in self._voci:
+                    # Via la piu' vecchia: i parametri vengono dal client.
+                    self._voci.pop(min(self._voci, key=lambda k: self._voci[k][0]), None)
+                self._voci[chiave] = (time.monotonic(), valore)
+            return valore
+
+    def svuota(self) -> None:
+        with self._lock:
+            self._voci.clear()

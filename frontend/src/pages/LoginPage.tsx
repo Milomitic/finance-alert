@@ -1,10 +1,12 @@
 import { ArrowRight, ChartNoAxesCombined, Eye, EyeOff, Fingerprint, Layers3, LoaderCircle, ScanLine } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useLogin, useMe } from "@/hooks/useAuth";
+import { precaricaHome, precaricaTitolo } from "@/lib/avvioHome";
 import { destinazioneDopoLogin } from "@/lib/dopoLogin";
 import "./LoginPage.css";
 
@@ -19,6 +21,7 @@ export default function LoginPage() {
   const me = useMe();
   const login = useLogin();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const destinazione = destinazioneDopoLogin(useLocation().state);
 
   const [username, setUsername] = useState("");
@@ -48,6 +51,14 @@ export default function LoginPage() {
     }
     try {
       await login.mutateAsync({ username, password });
+      // 2026-12-01: dopo il login le richieste critiche della pagina partono
+      // SUBITO, come all'apertura (`main.tsx`). Senza, partivano solo al
+      // montaggio della home, insieme a una trentina di altre, e la raffica
+      // le metteva in coda dietro le pesanti: i dati freschi arrivavano in
+      // ~4 s invece che in meno di uno.
+      const arrivo = new URL(destinazione, window.location.origin);
+      precaricaHome(qc, arrivo.pathname);
+      precaricaTitolo(qc, arrivo.pathname, arrivo.search);
       navigate(destinazione, { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {

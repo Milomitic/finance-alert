@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -10,20 +11,24 @@ const authState = vi.hoisted(() => ({
   isPending: false,
   me: null as { username: string } | null,
 }));
+const precarica = vi.hoisted(() => ({ home: vi.fn(), titolo: vi.fn() }));
+vi.mock("@/lib/avvioHome", () => ({ precaricaHome: precarica.home, precaricaTitolo: precarica.titolo }));
 vi.mock("@/hooks/useAuth", () => ({
   useMe: () => ({ data: authState.me }),
   useLogin: () => authState,
 }));
 
 function showLogin() {
-  return render(<MemoryRouter initialEntries={["/login"]}><Routes>
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/login"]}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/" element={<p>Area di analisi</p>} />
-  </Routes></MemoryRouter>);
+  </Routes></MemoryRouter></QueryClientProvider>);
 }
 
 beforeEach(() => {
   authState.mutateAsync.mockReset();
+  precarica.home.mockReset();
+  precarica.titolo.mockReset();
   authState.isPending = false;
   authState.me = null;
 });
@@ -80,6 +85,9 @@ describe("login interactions", () => {
     await user.keyboard("{Enter}");
     await screen.findByText("Area di analisi");
     expect(authState.mutateAsync).toHaveBeenCalledWith({ username: "demo", password: "with spaces " });
+    // 2026-12-01: le richieste critiche della destinazione partono subito,
+    // non al montaggio della home insieme alla raffica.
+    expect(precarica.home).toHaveBeenCalledWith(expect.anything(), "/");
   });
 
   it("blocks a second submission while the request is pending", async () => {

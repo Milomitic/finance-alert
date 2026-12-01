@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_json
+from app.core.cache_fresca import CachePerChiave
 from app.core.errors import UpstreamError
 from app.models import Position, Stock, User
 from app.models.etoro import EtoroConto, EtoroPosizione, EtoroStrumento
@@ -340,18 +341,26 @@ def vivo(
     )
 
 
+CACHE_ANDAMENTO: CachePerChiave = CachePerChiave("etoro-andamento", 30)
+
+
 @router.get("/andamento", response_model=EtoroAndamentoOut)
 def andamento(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> EtoroAndamentoOut:
-    giorni, punti, per = patrimonio.andamento(db)
-    return EtoroAndamentoOut(
-        configurato=etoro_client.configurato(),
-        giorni=[EtoroGiornoOut(giorno=g.giorno, valore=g.valore, pnl_aperto=g.pnl_aperto, fonte=g.fonte) for g in giorni],
-        oggi=[EtoroPuntoOut(istante=_aware(p.istante), valore=p.valore) for p in punti],
-        periodi=[EtoroPeriodoOut(**p.__dict__) for p in per],
-    )
+    def calcola() -> EtoroAndamentoOut:
+        giorni, punti, per = patrimonio.andamento(db)
+        return EtoroAndamentoOut(
+            configurato=etoro_client.configurato(),
+            giorni=[EtoroGiornoOut(giorno=g.giorno, valore=g.valore, pnl_aperto=g.pnl_aperto, fonte=g.fonte) for g in giorni],
+            oggi=[EtoroPuntoOut(istante=_aware(p.istante), valore=p.valore) for p in punti],
+            periodi=[EtoroPeriodoOut(**p.__dict__) for p in per],
+        )
+
+    # 590 ms a cache calde, il piu' pesante della raffica della home
+    # (2026-12-01). Trenta secondi: i punti di oggi arrivano col sync.
+    return CACHE_ANDAMENTO.leggi((), calcola)
 
 
 # ─── Negoziabilita' e costi (FA-126) ────────────────────────────────────────
