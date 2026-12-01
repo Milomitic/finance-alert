@@ -352,6 +352,19 @@ export interface CorrelazioniOut {
   al: string | null;
 }
 
+export interface CorsaCiOut {
+  disponibile: boolean;
+  errore?: string | null;
+  sha?: string | null;
+  titolo?: string | null;
+  creata?: string | null;
+  aggiornata?: string | null;
+  stato?: string | null;
+  esito?: string | null;
+  url?: string | null;
+  jobs?: JobCiOut[];
+}
+
 export interface CostituenteOut {
   ticker: string;
   nome: string;
@@ -1150,6 +1163,15 @@ export interface InstitutionalSummaryOut {
   latest_period_end?: string | null;
   total_value_usd?: number | null;
   total_positions?: number | null;
+}
+
+export interface JobCiOut {
+  nome: string;
+  fase: string;
+  stato?: string | null;
+  esito?: string | null;
+  inizio?: string | null;
+  fine?: string | null;
 }
 
 export interface KpiSummaryOut {

@@ -22,6 +22,7 @@ from app.models import Alert, ScanRun, User
 from app.schemas.platform import (
     ArretratoOut,
     CatalogoOut,
+    CorsaCiOut,
     DataHealthOut,
     DegradedSourceOut,
     DeployHealthOut,
@@ -426,6 +427,15 @@ def signal_drift(
         rows, window_days=window_days, min_n=min_n
     )
     return SignalDriftOut(summary=summary, detectors=rows)
+
+
+@router.get("/ci", response_model=CorsaCiOut)
+def ci_ultima_corsa(_user: User = Depends(get_current_user)) -> CorsaCiOut:
+    """L'ultima corsa della CI sul ramo `cloud`, per il flusso della scheda
+    Infrastruttura. Mai un 500: senza GitHub `disponibile` e' falso."""
+    from app.services import ci_service  # noqa: PLC0415
+
+    return CorsaCiOut(**ci_service.ultima_corsa())
 
 
 @router.get("/infra", response_model=InfraHealthOut)

@@ -17,7 +17,7 @@ import InfraCard from "@/components/health/InfraCard";
 import VerificationCard from "@/components/health/VerificationCard";
 import CatalogoFermiCard from "@/components/health/CatalogoFermiCard";
 import UsoPagineCard from "@/components/health/UsoPagineCard";
-import { useInfraHealth } from "@/hooks/useInfraHealth";
+import { useCiUltimaCorsa, useInfraHealth } from "@/hooks/useInfraHealth";
 import { peggiore, statoInfrastruttura } from "@/lib/statoInfrastruttura";
 import LogStream from "@/components/health/LogStream";
 import { usePlatformHealthStream } from "@/hooks/usePlatformHealthStream";
@@ -88,6 +88,7 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
   // Letta separatamente dallo snapshot SSE: interroga Prometheus, che vive
   // fuori dall'app e puo' non rispondere senza che l'app abbia nulla che non va.
   const infra = useInfraHealth();
+  const ci = useCiUltimaCorsa();
   const [paused, setPaused] = useState(false);
 
   // Which component's logs are on screen. The app's own stream stays the
@@ -372,7 +373,11 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
           <ScansCard scans={health.scans} />
           <CacheCard cache={health.cache} />
           <DataHealthCard data={health.data_health} deploy={health.deploy} />
-          <InfraCard data={infra.data} />
+          {/* A tutta larghezza (2026-12-01): il flusso di rilascio ha sette
+              stazioni, in un terzo di riga non si leggeva. */}
+          <div className="lg:col-span-3">
+            <InfraCard data={infra.data} ci={ci.data ?? null} inEsecuzione={health.deploy?.git_sha ?? null} />
+          </div>
           {/* Gli arretrati che i cancelli CI fanno rispettare, accanto alla
               salute del sistema e non dentro la scheda Motore: non parlano
               della capacita' predittiva, parlano di quanto e' sorvegliato

@@ -635,3 +635,27 @@ class DegradedSourceOut(BaseModel):
     #: "degraded" | "failing" | "unavailable" | "stale". Mai "idle": una
     #: riserva mai servita e sana per omissione.
     health: str
+
+
+class JobCiOut(BaseModel):
+    nome: str
+    #: test | immagine | rilascio — il tratto del flusso.
+    fase: str
+    stato: str | None = None
+    esito: str | None = None
+    inizio: str | None = None
+    fine: str | None = None
+
+
+class CorsaCiOut(BaseModel):
+    """L'ultima corsa della CI sul ramo rilasciato (2026-12-01)."""
+    disponibile: bool
+    errore: str | None = None
+    sha: str | None = None
+    titolo: str | None = None
+    creata: str | None = None
+    aggiornata: str | None = None
+    stato: str | None = None
+    esito: str | None = None
+    url: str | None = None
+    jobs: list[JobCiOut] = []

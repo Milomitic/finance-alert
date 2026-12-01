@@ -10,6 +10,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import type { InfraHealth } from "@/api/platformHealth";
+import type { CorsaCiOut } from "@/api/schema.gen";
+import { FlussoRilascio, stazioniDelFlusso } from "@/components/health/FlussoRilascio";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { cn } from "@/lib/utils";
@@ -89,8 +91,18 @@ function da(iso: string): string {
   return ore < 48 ? `${ore}h` : `${Math.round(ore / 24)}g`;
 }
 
-export default function InfraCard({ data }: { data?: InfraHealth | null }) {
+export default function InfraCard({ data, ci, inEsecuzione }: {
+  data?: InfraHealth | null;
+  /** L'ultima corsa della CI (2026-12-01): con lei la scheda apre col flusso
+   *  di rilascio, dal commit al pod. */
+  ci?: CorsaCiOut | null;
+  /** Il commit che il pod sta eseguendo (`deploy.git_sha`). */
+  inEsecuzione?: string | null;
+}) {
   if (!data) return null;
+  const flusso = ci !== undefined ? (
+    <FlussoRilascio stazioni={stazioniDelFlusso(ci, data, inEsecuzione)} url={ci?.url} aggiornata={ci?.aggiornata} />
+  ) : null;
 
   // Il caso che non deve mai somigliare a "tutto bene".
   if (!data.available) {
@@ -98,6 +110,7 @@ export default function InfraCard({ data }: { data?: InfraHealth | null }) {
       <Card>
         <CardContent className="p-3">
           <SectionTitle icon={Server} label="Infrastruttura" className="mb-2.5" />
+          {flusso && <div className="mb-3">{flusso}</div>}
           <div className="flex items-start gap-2 rounded border border-amber-300/60 bg-amber-50 p-2.5 dark:border-amber-800/60 dark:bg-amber-950/40">
             <CloudOff className="mt-px h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
             <div className="min-w-0 text-[0.7647rem] leading-snug">
@@ -141,8 +154,9 @@ export default function InfraCard({ data }: { data?: InfraHealth | null }) {
     <Card>
       <CardContent className="p-3">
         <SectionTitle icon={Server} label="Infrastruttura" className="mb-2.5" />
+        {flusso && <div className="mb-3 border-b border-border/50 pb-3">{flusso}</div>}
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
+        <div className={cn("grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3", flusso && "lg:grid-cols-6")}>
           <Metric
             label="Target attivi"
             value={data.targets_up == null ? "—" : String(data.targets_up)}

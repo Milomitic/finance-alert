@@ -435,3 +435,31 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ─── Il nastro del flusso di rilascio (scheda Infrastruttura, 2026-12-01) ──
+ * Trattini che scorrono nel verso della pipeline. Il colore viene da
+ * `currentColor`, cosi' il nastro prende il tono dello stato con le classi
+ * di testo. Fermo quando il tratto e' interrotto o con movimento ridotto. */
+@keyframes nastro-scorre {
+  to { background-position: 24px 0; }
+}
+@keyframes nastro-scende {
+  to { background-position: 0 24px; }
+}
+.nastro {
+  background-image: repeating-linear-gradient(90deg, currentColor 0 10px, transparent 10px 24px);
+  animation: nastro-scorre 1.2s linear infinite;
+}
+.nastro-verticale {
+  background-image: repeating-linear-gradient(180deg, currentColor 0 10px, transparent 10px 24px);
+  animation: nastro-scende 1.2s linear infinite;
+}
+.nastro-fermo {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nastro,
+  .nastro-verticale {
+    animation: none;
+  }
+}
