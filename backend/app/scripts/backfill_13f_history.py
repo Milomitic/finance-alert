@@ -120,6 +120,16 @@ def run_backfill(
             sec_13f_scraper.persist_cusip_resolutions(db, new_resolutions)
             summary.resolution.add(stats)
 
+            # Stessa guardia del job settimanale: un deposito che vale meno
+            # di un decimo del precedente e' incompleto, non una liquidazione.
+            db.flush()
+            if institutional_service.deposito_incompleto(db, inst, scraped):
+                logger.warning(
+                    f"[backfill_13f] {fund.slug}: deposito {scraped.period_end_date} "
+                    "incompleto — saltato"
+                )
+                continue
+
             f_row, _f_created = institutional_service.upsert_filing(
                 db, inst, scraped
             )

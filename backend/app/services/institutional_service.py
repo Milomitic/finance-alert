@@ -190,6 +190,38 @@ class UpsertResult:
     # SKIPPED (not persisted under a synthetic "today") — see
     # `persist_scrape_results`.
     filings_skipped_no_period: int = 0
+    # Depositi che dichiarano una frazione minima del precedente: vedi
+    # `deposito_incompleto`. SALTATI, non letti come una liquidazione.
+    filings_skipped_incompleti: int = 0
+
+
+#: Sotto questa quota del valore del deposito precedente un deposito non e'
+#: una liquidazione: e' incompleto. Misurato il 2026-12-01 su Norges Bank, il
+#: cui 13F-HR al 30/09/2026 porta sulla SEC una tabella di 627 byte con UNA
+#: posizione contro 1.602 tre mesi prima (e lo stesso al 31/03): le 1.602 righe
+#: diventavano «uscita» e riempivano «Operazioni dei fondi» di vendite da
+#: decine di miliardi mai avvenute. Un gestore che liquida davvero tutto smette
+#: di depositare il 13F; uno che deposita ancora non ha venduto il 90%.
+QUOTA_MINIMA_DEPOSITO = 0.10
+
+
+def deposito_incompleto(db: Session, inst: Institutional, filing: ScrapedFiling) -> bool:
+    """Vero se `filing` vale meno del 10% del deposito precedente dello stesso
+    fondo. Senza un precedente con un valore noto non si puo' dire: falso."""
+    if filing.period_end_date is None:
+        return False
+    prec = db.execute(
+        select(InstitutionalFiling.total_value_usd)
+        .where(
+            InstitutionalFiling.institutional_id == inst.id,
+            InstitutionalFiling.period_end_date < filing.period_end_date,
+        )
+        .order_by(InstitutionalFiling.period_end_date.desc())
+        .limit(1)
+    ).scalar()
+    if not prec or prec <= 0:
+        return False
+    return (filing.total_value_usd or 0) < QUOTA_MINIMA_DEPOSITO * prec
 
 
 def upsert_institutional(
@@ -371,6 +403,14 @@ def persist_scrape_results(
             summary.institutionals_added += 1
         else:
             summary.institutionals_updated += 1
+        if deposito_incompleto(db, inst, filing):
+            summary.filings_skipped_incompleti += 1
+            logger.warning(
+                f"[institutionals] {manager.slug}: deposito {filing.period_end_date} "
+                f"incompleto ({len(filing.holdings)} posizioni, valore "
+                f"{filing.total_value_usd}) — saltato, non letto come liquidazione"
+            )
+            continue
         f_row, f_created = upsert_filing(db, inst, filing)
         if f_created:
             summary.filings_added += 1
