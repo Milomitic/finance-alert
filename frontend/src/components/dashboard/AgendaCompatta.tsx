@@ -9,6 +9,7 @@ import { etichettaGiorno } from "@/lib/settimana";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { percentuale } from "@/lib/numeri";
+import { ICONA_COLONNA, TESTATA_COLONNA } from "@/lib/stileScheda";
 
 /* ─── L'agenda nel jumbotron: quattro giorni lavorativi in due righe ───────
  *
@@ -142,8 +143,10 @@ export function AgendaCompatta({ giorni, stato }: {
   return (
     <section aria-label="Agenda" className="flex min-w-0 flex-col text-xs">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1 text-[0.6765rem] font-bold uppercase tracking-[0.14em] text-muted-foreground/70">
-          <CalendarClock className="h-3.5 w-3.5" aria-hidden />
+        {/* 2026-12-01: l'intestazione di colonna delle altre schede. Era
+            `text-muted-foreground/70`, sotto la soglia AA di contrasto. */}
+        <span className={TESTATA_COLONNA}>
+          <CalendarClock className={ICONA_COLONNA} aria-hidden />
           Agenda
         </span>
         <Link
