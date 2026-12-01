@@ -182,6 +182,8 @@ BERSAGLI: dict[str, list[str]] = {
         # `hash_password`, quindi esegue il modulo.
         "tests/test_token_mcp.py",
         "tests/test_session_revocation_persistence.py",
+        # Il motivo di ogni 401 (2026-12-01): esercita scadenza, firma e revoca.
+        "tests/test_motivo_rifiuto_sessione.py",
         # Scritto DOPO la prima passata, che su questo modulo uccideva 0 su 9:
         # copre i rami di RIFIUTO (hash malformato, username vuoto/lungo/non
         # stringa) che nessun test percorreva.

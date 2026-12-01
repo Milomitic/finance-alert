@@ -92,6 +92,12 @@ def hydrate_revoked(entries: dict[str, float]) -> int:
     return len(_REVOKED)
 
 
+def is_revoked(token: str) -> bool:
+    """True se il token e' nella lista delle revoche. Serve solo a dire PERCHE'
+    `read_session_token` ha reso None (revocato o firma non valida)."""
+    return token_key(token) in _REVOKED
+
+
 def read_session_token(token: str, max_age_seconds: int | None = None) -> str | None:
     """Return the username if valid and not revoked, raise ValueError if expired."""
     if max_age_seconds is None:

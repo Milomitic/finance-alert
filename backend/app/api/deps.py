@@ -4,14 +4,39 @@ import hmac
 from collections.abc import Iterator
 
 from fastapi import Depends, HTTPException, Request, status
+from loguru import logger
+from prometheus_client import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import presence
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.core.security import read_session_token
+from app.core.security import is_revoked, read_session_token
 from app.models import User
+
+#: Perche' una richiesta e' stata respinta con 401 (2026-12-01). Prima il log
+#: diceva solo «401», e una sessione caduta dopo venti ore con un token da
+#: sette giorni non si poteva spiegare: scaduta, firma non valida (chiave
+#: cambiata o cookie alterato), revocata da un logout, o cookie assente sono
+#: quattro cause diverse con quattro rimedi diversi. Etichetta chiusa, cinque
+#: valori: nessuna cardinalita' dal client.
+RIFIUTI_SESSIONE = Counter(
+    "finance_alert_sessione_rifiutata_total",
+    "Richieste respinte con 401, per motivo.",
+    ["motivo"],
+)
+
+
+def _rifiuta(request: Request, motivo: str, dettaglio: str, nota: str = "") -> HTTPException:
+    """Conta e scrive il motivo di un 401, poi rende l'eccezione da sollevare.
+    ⚠️ Mai il token nel log: solo il motivo, il percorso e, per una sessione
+    scaduta, da quanti giorni era stata firmata."""
+    RIFIUTI_SESSIONE.labels(motivo=motivo).inc()
+    # «assente» e' il caso normale di chi apre l'app da disconnesso: info, non warning.
+    livello = "INFO" if motivo == "assente" else "WARNING"
+    logger.log(livello, f"[auth] 401 {motivo} su {request.method} {request.url.path}{nota}")
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=dettaglio)
 
 
 def get_db() -> Iterator[Session]:
@@ -33,18 +58,23 @@ def get_current_user(
         if utente is not None:
             db.close()
             return utente
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise _rifiuta(request, "assente", "Not authenticated")
     try:
         username = read_session_token(token)
     except ValueError as err:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired"
-        ) from err
+        firmato = getattr(err.__cause__, "date_signed", None)
+        nota = ""
+        if firmato is not None:
+            from datetime import UTC, datetime  # noqa: PLC0415
+            nota = f" (firmata {(datetime.now(UTC) - firmato).days} giorni fa)"
+        raise _rifiuta(request, "scaduta", "Session expired", nota) from err
     if username is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+        if is_revoked(token):
+            raise _rifiuta(request, "revocata", "Invalid session")
+        raise _rifiuta(request, "firma", "Invalid session")
     user = db.execute(select(User).where(User.username == username)).scalar_one_or_none()
     if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+        raise _rifiuta(request, "utente", "User not found")
     # This function-scoped session is distinct from a route's request-scoped
     # get_db dependency. Return the loaded user detached so a subsequent slow
     # provider call does not reserve even the authentication connection.
