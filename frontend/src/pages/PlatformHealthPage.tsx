@@ -21,6 +21,7 @@ import { useInfraHealth } from "@/hooks/useInfraHealth";
 import { peggiore, statoInfrastruttura } from "@/lib/statoInfrastruttura";
 import LogStream from "@/components/health/LogStream";
 import { usePlatformHealthStream } from "@/hooks/usePlatformHealthStream";
+import { unisciSalute } from "@/lib/saluteUnita";
 import { APP_ORIGIN, useInfraLogs, useInfraLogSources } from "@/hooks/useInfraLogs";
 
 type OverallStatus = "operational" | "degraded" | "outage";
@@ -82,8 +83,8 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
     initialLogs ?? []
   );
 
-  // Prefer the live snapshot from SSE; fall back to REST until first event.
-  const health = snapshot ?? initialHealth ?? null;
+  // Lo stream aggiorna i campi veloci; quelli lenti restano del REST.
+  const health = unisciSalute(initialHealth, snapshot);
   // Letta separatamente dallo snapshot SSE: interroga Prometheus, che vive
   // fuori dall'app e puo' non rispondere senza che l'app abbia nulla che non va.
   const infra = useInfraHealth();
