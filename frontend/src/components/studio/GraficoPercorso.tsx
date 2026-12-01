@@ -28,7 +28,7 @@ export function GraficoPercorso({ percorso, singoli, giornoEvento, etichetta, co
   }));
   const haBanda = percorso.some((p) => p.p10 != null && p.p90 != null);
   return (
-    <div className="h-[180px] sm:h-[240px]">
+    <div className="h-[180px] sm:h-[240px] xl:h-[300px]">
       <GraficoSvg
         dati={righe}
         x={(r) => (r.seduta > 0 ? `+${r.seduta}` : String(r.seduta))}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { FlaskConical } from "lucide-react";
+import { CalendarRange, FlaskConical, LineChart, Sigma, TrendingDown, Waves } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -130,6 +131,27 @@ function RigaVerdetto({ c, finestre }: { c: Confronto; finestre: number }) {
   );
 }
 
+/** Il titolo di una sezione del risultato (2026-12-01): maiuscoletto con una
+ *  riga sottile che lo separa, lo stesso in ogni modello. Resta un h2: le
+ *  intestazioni della pagina scendono h1 → h2 senza salti. */
+function Titolo({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2 text-[0.6765rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <span className="shrink-0">{children}</span>
+      <span aria-hidden className="h-px flex-1 bg-border" />
+    </h2>
+  );
+}
+
+/** L'icona di ogni modello, per gli esempi e l'intestazione del risultato. */
+const ICONA_MODELLO: Record<string, LucideIcon> = {
+  dopo_movimento: LineChart,
+  stagionalita: CalendarRange,
+  evento: Sigma,
+  primo_passaggio: Waves,
+  cali: TrendingDown,
+};
+
 /** Domande d'esempio per chi apre la pagina vuota (D-81). */
 const ESEMPI: { testo: string; parametri: Record<string, string> }[] = [
   { testo: "Cosa ha fatto AAPL nelle 21 sedute dopo un calo del 10% in 5 sedute?",
@@ -150,17 +172,28 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">Scegli un simbolo, oppure parti da una di queste domande:</p>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {ESEMPI.map((e) => (
-          <button
-            key={e.testo}
-            type="button"
-            onClick={() => onScegli(e.parametri)}
-            className="rounded-md border bg-muted/30 p-3 text-left text-sm hover:bg-accent"
-          >
-            {e.testo}
-          </button>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {ESEMPI.map((e) => {
+          const Icona = ICONA_MODELLO[e.parametri.modello] ?? LineChart;
+          const modello = MODELLI.find((m) => m.id === e.parametri.modello)?.label;
+          return (
+            <button
+              key={e.testo}
+              type="button"
+              onClick={() => onScegli(e.parametri)}
+              className="group flex min-h-[6.5rem] flex-col gap-2 rounded-lg border bg-gradient-to-br from-muted/40 to-transparent p-3.5 text-left text-sm transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-primary/50 hover:bg-accent/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+            >
+              <span className="flex items-center gap-2 text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary">
+                  <Icona className="h-3.5 w-3.5" aria-hidden />
+                </span>
+                {modello}
+                <span className="ml-auto font-mono normal-case tracking-normal text-foreground/70">{e.parametri.simbolo}</span>
+              </span>
+              <span className="leading-snug">{e.testo}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -183,7 +216,7 @@ function Distribuzione({ cond, base, fasce }: { cond: Misura; base: Misura; fasc
   const max = Math.max(0.0001, ...(fasce ?? []).flatMap((f) => [f.condizione, f.base]));
   return (
     <div className="space-y-2">
-      <h2 className="text-sm font-semibold">Distribuzione</h2>
+      <Titolo>Distribuzione</Titolo>
       <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
         {([["Peggiore", cond.peggiore], ["10° perc.", cond.p10], ["Mediana", cond.mediana], ["90° perc.", cond.p90], ["Migliore", cond.migliore]] as const).map(([n, v]) => (
           <div key={n} className="rounded-md bg-muted/30 px-2 py-1">
@@ -294,7 +327,9 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "dopo_movimento") {
     const r = q.data as DopoMovimento;
     return (
-      <div className="space-y-2">
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
+        <div className="space-y-2">
         <p className="text-sm">
           {p.orizzonte} sedute dopo ogni giorno in cui {p.simbolo} si era mosso di {sogliaInFrase(p.soglia)}
           {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute
@@ -310,8 +345,12 @@ function Risultato({ p, onEsempio }: {
             {r.escursioni && <FraseEscursioni e={r.escursioni} orizzonte={p.orizzonte} />}
           </div>
         )}
+        </div>
+        <div className="space-y-4">
         <TabellaMisure righe={[["Dopo il movimento", r.condizione], ["Base: tutte le finestre", r.base]]} />
         <Distribuzione cond={r.condizione} base={r.base} fasce={r.istogramma} />
+        </div>
+        </div>
         {r.elenco_casi && (
           <ElencoCasi casi={r.elenco_casi} totale={r.condizione.casi} episodi={r.condizione.finestre}
             simbolo={p.simbolo} modello={p.modello} etichettaMossa="Mossa" />
@@ -322,10 +361,13 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "stagionalita") {
     const r = q.data as Stagionalita;
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
+        <section className="space-y-3" aria-label="Per mese">
+        <Titolo>Per mese</Titolo>
         {/* FA-195: un forest plot. Le barre dicevano «aprile +1,36%» senza dire
             «da +0,1 a +2,6»: ogni mese ha ora il suo intervallo a schermo. */}
-        <div className="h-[220px]">
+        <div className="h-[220px] xl:h-[280px]">
           <GraficoSvg dati={r.mesi} x={(m) => m.mese} formatoY={(v) => pct(v, 1)}
             etichetta={`Rendimento medio per mese di ${p.simbolo}, con l'intervallo al 95%`}
             riferimenti={[{ y: 0, tratteggio: "2 2" }]}
@@ -338,10 +380,11 @@ function Risultato({ p, onEsempio }: {
           {r.confronti ?? 17} confronti (12 mesi e 5 giorni, Benjamini-Hochberg): {r.sopravvissuti ?? 0} su{" "}
           {r.confronti ?? 17}. Senza correzione uno ogni venti uscirebbe per caso.
         </p>
-        <h2 className="text-sm font-semibold">Per mese</h2>
         <TabellaMisure righe={[...r.mesi.map((m) => [m.mese, m] as [string, Misura]), ["Tutti i mesi", r.base_mesi]]} />
-        <h2 className="text-sm font-semibold">Per giorno della settimana</h2>
-        <div className="h-[160px]">
+        </section>
+        <section className="space-y-3" aria-label="Per giorno della settimana">
+        <Titolo>Per giorno della settimana</Titolo>
+        <div className="h-[160px] xl:h-[280px]">
           <GraficoSvg dati={r.giorni} x={(g) => g.giorno} formatoY={(v) => pct(v, 2)}
             etichetta={`Rendimento medio per giorno della settimana di ${p.simbolo}, con l'intervallo al 95%`}
             riferimenti={[{ y: 0, tratteggio: "2 2" }]}
@@ -350,6 +393,8 @@ function Risultato({ p, onEsempio }: {
               colorePunto: (g) => coloreSeEsce(g) }]} />
         </div>
         <TabellaMisure righe={[...r.giorni.map((g) => [g.giorno, g] as [string, Misura]), ["Tutte le sedute", r.base_giorni]]} />
+        </section>
+        </div>
         {/* FA-195: anni per mesi. Un mese «forte» per tre anni eccezionali si
             riconosce qui, non nella media. */}
         {r.calendario && r.calendario.anni.length > 0 && (
@@ -371,7 +416,9 @@ function Risultato({ p, onEsempio }: {
     );
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
+      <div className="space-y-3">
       <p className="text-sm">
         {r.eventi} {p.tipo === "macro" ? `rilasci di ${p.serie}` : "trimestrali passate"}; percorso medio di {p.simbolo}
         {" "}dalla chiusura della seduta precedente{p.netto ? `, in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
@@ -388,13 +435,46 @@ function Risultato({ p, onEsempio }: {
           </p>
         </div>
       )}
+      </div>
+      <div className="space-y-4">
       <RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />
       <TabellaMisure righe={[[`A ${r.orizzonte} sedute dall'evento`, r.a_orizzonte], ["Base: tutte le finestre", r.base]]} />
       <Distribuzione cond={r.a_orizzonte} base={r.base} fasce={r.istogramma} />
+      </div>
+      </div>
       {r.elenco_casi && (
         <ElencoCasi casi={r.elenco_casi} totale={r.a_orizzonte.casi} episodi={r.a_orizzonte.finestre}
           simbolo={p.simbolo} modello={p.modello} />
       )}
+    </div>
+  );
+}
+
+/** L'intestazione del risultato (2026-12-01): il simbolo in grande e la
+ *  domanda in etichette, su una fascia appena tinta del colore primario. */
+function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) {
+  const Icona = ICONA_MODELLO[p.modello] ?? LineChart;
+  const modello = MODELLI.find((m) => m.id === p.modello)?.label;
+  const netto = p.netto && CON_NETTO.includes(p.modello) ? nomeRiferimento(p.netto) : null;
+  return (
+    <div className="relative border-b bg-gradient-to-r from-primary/[0.08] via-primary/[0.03] to-transparent px-4 py-3 xl:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+          <Icona className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+        </span>
+        {/* Il nome accessibile e' la frase intera: il calcolo del nome toglie gli
+            spazi ai bordi di ogni elemento, e «AAPL·Dopo un movimento» non si legge. */}
+        <h2 className="min-w-0 text-lg font-bold tracking-tight"
+          aria-label={`${p.simbolo} · ${modello}${netto ? ` · al netto di ${netto}` : ""}`}>
+          <span className="font-mono">{p.simbolo}</span>
+          <span className="text-muted-foreground" aria-hidden> · </span>
+          <span>{modello}</span>
+        </h2>
+        <span className="flex flex-wrap gap-1.5 text-[0.7059rem]">
+          <span className="rounded-full border bg-background/60 px-2 py-0.5 text-muted-foreground">{riassunto(p).split(" · ").slice(1).join(" · ")}</span>
+          {netto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">al netto di {netto}</span>}
+        </span>
+      </div>
     </div>
   );
 }
@@ -441,7 +521,9 @@ export default function StudioPage() {
   return (
     // FA-199: da lg due colonne, la domanda ferma a sinistra e il risultato a
     // destra; sotto, una colonna sola come prima.
-    <div className="mx-auto max-w-7xl space-y-4 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0">
+    // 2026-12-01: a tutto schermo, senza `max-w-7xl` — su un monitor largo
+    // lasciava due bande vuote ai lati mentre il risultato si stringeva.
+    <div className="space-y-4 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 2xl:grid-cols-[380px_minmax(0,1fr)]">
       <h1 className="sr-only">Studio</h1>
       <Card className="lg:sticky lg:top-4">
         <CardContent className="space-y-3 p-4">
@@ -461,16 +543,11 @@ export default function StudioPage() {
           )}
         </CardContent>
       </Card>
-      <Card>
-        <CardContent className="space-y-3 p-4">
-          {/* D-87: il risultato ripete la domanda, cosi' un link condiviso non
-              apre tabelle senza il titolo che le ha prodotte. */}
-          {p.simbolo !== "" && (
-            <h2 className="text-base font-semibold">
-              {p.simbolo} · {MODELLI.find((m) => m.id === p.modello)?.label}
-              {p.netto && CON_NETTO.includes(p.modello) ? ` · al netto di ${nomeRiferimento(p.netto)}` : ""}
-            </h2>
-          )}
+      <Card className="overflow-hidden">
+        {/* D-87: il risultato ripete la domanda, cosi' un link condiviso non
+            apre tabelle senza il titolo che le ha prodotte. */}
+        {p.simbolo !== "" && <IntestazioneRisultato p={p} />}
+        <CardContent className="space-y-3 p-4 xl:p-5">
           <Risultato
             p={p}
             onEsempio={(q) => {

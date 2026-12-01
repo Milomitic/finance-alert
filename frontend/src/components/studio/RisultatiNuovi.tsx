@@ -88,7 +88,7 @@ export function RisultatoCali({ r }: { r: Cali }) {
           </div>
         ))}
       </dl>
-      <div className="h-[180px] sm:h-[220px]">
+      <div className="h-[180px] sm:h-[220px] xl:h-[280px]">
         <GraficoSvg dati={r.sott_acqua} x={(p) => p.data} formatoX={(d) => d.slice(0, 4)} formatoY={(v) => pct(v, 0)}
           riferimenti={[{ y: -r.soglia_pct / 100, tratteggio: "4 3", colore: GIU }]}
           bande={[{ chiave: "sotto", da: (p) => p.valore, a: () => 0, colore: GIU, opacita: 0.25 }]}
