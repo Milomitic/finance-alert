@@ -72,9 +72,10 @@ describe("RecentAlertsFeed — il target al posto del prezzo", () => {
   it("senza livello di invalidazione il piano non esiste: due trattini, non un numero", () => {
     const c = monta([alert({}, { invalidation: null })]);
     const celle = Array.from(c.querySelectorAll("td")).map((td) => td.textContent);
-    // Target e distanza: il pavimento sulle celle evita che l'asserzione sia
+    // Target e distanza (sei celle dal 2026-12-01: Forza e Probabilita' tolte). Il
+    // pavimento sulle celle evita che l'asserzione sia
     // vera di una riga che non rende niente.
-    expect(celle.length).toBeGreaterThanOrEqual(8);
+    expect(celle.length).toBeGreaterThanOrEqual(6);
     expect(celle.filter((t) => t === "—").length).toBeGreaterThanOrEqual(2);
     expect(c.textContent).not.toMatch(/\$\d/);
   });
@@ -109,5 +110,13 @@ describe("RecentAlertsFeed — la data", () => {
       .find((n) => (n.getAttribute("title") ?? "").startsWith("Comparso il"))!;
     expect(cella.getAttribute("title")).toContain("2026-08-12");
     expect(cella.getAttribute("title")).toContain("2026-08-21");
+  });
+});
+
+describe("RecentAlertsFeed — colonne (2026-12-01)", () => {
+  it("niente Forza ne' Probabilita' nella tabella", () => {
+    const c = monta([alert()]);
+    expect(c.querySelectorAll("tr")[0].querySelectorAll("td")).toHaveLength(6);
+    expect(c.textContent).not.toMatch(/Forza|Probabilit/);
   });
 });

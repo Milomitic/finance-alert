@@ -235,6 +235,21 @@ function HomePageContent() {
           market summary is still in flight (the inline field guards
           double as the TS narrowing — past the validation above a
           settled payload always has all of them). */}
+      {/* 2026-12-01: il battito dei mercati PRIMA dei segnali, su richiesta:
+          la mattina la prima domanda e' cosa si muove (indici, pre-market),
+          poi che cosa e' scattato. */}
+      {avvisoMercato}
+      {/* PROTOTIPO — il battito dei mercati, dedicato al pre-market e alle ore
+          di Wall Street. Sta SOPRA l'intestazione perche' e' la risposta alla
+          domanda per cui questa pagina viene aperta la mattina: cosa sta
+          succedendo adesso. Non fa nessuna richiesta nuova — riusa per chiave
+          le stesse interrogazioni del nastro qui sopra e delle schede sotto. */}
+      <MarketPulseJumbotron
+        global={mercato?.global}
+        byIndex={mercato?.by_index}
+        computedAt={mercato?.computed_at}
+        movers={mercato?.movers}
+      />
       {/* Segnali, above the fold — di nuovo (C-01).
        *
        * Il commento qui sotto lo diceva da mesi, ma conto, battito,
@@ -278,18 +293,6 @@ function HomePageContent() {
            questo mancava. */
         <MarketError label="dei segnali" onRetry={() => summary.refetch()} />
       ) : null}
-      {avvisoMercato}
-      {/* PROTOTIPO — il battito dei mercati, dedicato al pre-market e alle ore
-          di Wall Street. Sta SOPRA l'intestazione perche' e' la risposta alla
-          domanda per cui questa pagina viene aperta la mattina: cosa sta
-          succedendo adesso. Non fa nessuna richiesta nuova — riusa per chiave
-          le stesse interrogazioni del nastro qui sopra e delle schede sotto. */}
-      <MarketPulseJumbotron
-        global={mercato?.global}
-        byIndex={mercato?.by_index}
-        computedAt={mercato?.computed_at}
-        movers={mercato?.movers}
-      />
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
           {/* Nascosto sul telefono: la barra di navigazione dice gia' dove

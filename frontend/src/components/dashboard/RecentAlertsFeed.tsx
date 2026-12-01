@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
 import { barraDiversaDalSegnale, giornoDelSegnale, isAlertDelayed } from "@/lib/alertDates";
-import { FORZA_TOOLTIP, PROBABILITA_TOOLTIP, snapshotForza, snapshotProbabilita } from "@/lib/alertMeta";
 import { pianoDelSegnale, primoTarget } from "@/lib/tradePlaybook";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -36,7 +35,7 @@ function variazione(pct: number): string {
  *
  * Rebuilt as a real <Table> (was a flex <ul>) so its columns align
  * vertically and match the sibling "TOP STOCKS" table in the same panel:
- * Titolo · Natura · Regola · Forza · Prob. · Target · Δ% · Data. A flex list gives each
+ * Titolo · Natura · Regola · Target · Δ% · Data. A flex list gives each
  * row its own widths, so the chips never lined up; a table shares one
  * width per column across all rows, which is exactly the alignment the
  * user asked for. Row click opens the detail dialog; the ticker is a Link
@@ -64,27 +63,13 @@ export function RecentAlertsFeed({ alerts }: Props) {
   return (
     <>
       <Table>
-        {/* L'intestazione visibile e' stata tolta (richiesta dell'utente).
-            ⚠️ Portava DUE spiegazioni — Forza e Probabilita' — e non sono state
-            cancellate: sono risalite accanto al titolo «Feed» della colonna, in
-            `AlertsCompactPanel`. Toglierle sarebbe stato togliere proprio la
-            prosa che dice che la Probabilita' e' un tasso di base per
-            rilevatore, cioe' la parte onesta del numero. */}
+        {/* L'intestazione visibile e' stata tolta (richiesta dell'utente): la
+            legenda delle colonne sta accanto al titolo della colonna, in
+            `AlertsCompactPanel`. */}
         <caption className="sr-only">Segnali più recenti</caption>
         <TableBody>
           {alerts.map((a) => {
             const delayed = isAlertDelayed(a);
-            const snap = a.snapshot as Record<string, unknown> | undefined;
-            const forza = snapshotForza(snap);
-            const forzaTxt =
-              forza == null
-                ? ""
-                : forza >= 70
-                  ? TESTO_SU
-                  : forza >= 50
-                    ? "text-amber-700 dark:text-amber-400"
-                    : TESTO_GIU;
-            const prob = snapshotProbabilita(snap);
             const piano = pianoDelSegnale(a);
             const target = piano ? primoTarget(piano) : null;
             return (
@@ -96,7 +81,7 @@ export function RecentAlertsFeed({ alerts }: Props) {
                 {/* Titolo — identity; ticker links out and stops the row click.
                     max-w caps a very long name so it truncates instead of
                     blowing out the column width. */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   {a.ticker ? (
                     <Link
                       to={`/stocks/${encodeURIComponent(a.ticker)}`}
@@ -111,42 +96,17 @@ export function RecentAlertsFeed({ alerts }: Props) {
                 </TableCell>
                 {/* Natura — continuazione/inversione chip (signals only;
                     renders nothing for non-signal alerts). */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   <AlertNatureChip alert={a} size="sm" breve />
                 </TableCell>
                 {/* Regola — the shared AlertKindChip (same component the
                     alerts-page table uses): friendly label, no "signal:"
                     prefix, colored green/red by the snapshot bull/bear tone. */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   <AlertKindChip alert={a} size="sm" breve />
                 </TableCell>
-                {/* Forza — pattern strength, colored by conviction; em dash when absent. */}
-                <TableCell className="py-2 text-right">
-                  {forza == null ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <span
-                      className={cn("text-[0.7647rem] font-semibold tabular-nums", forzaTxt)}
-                      title={`Forza ${forza}% — ${FORZA_TOOLTIP}`}
-                    >
-                      {forza}%
-                    </span>
-                  )}
-                </TableCell>
-                {/* Probabilità — historical hit-rate, neutral/info (slate); em
-                    dash for legacy alerts lacking it. */}
-                <TableCell className="py-2 text-right">
-                  {prob == null ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <span
-                      className="text-[0.7647rem] font-semibold tabular-nums text-slate-700 dark:text-slate-300"
-                      title={`Probabilità ${prob}% — ${PROBABILITA_TOOLTIP}`}
-                    >
-                      {prob}%
-                    </span>
-                  )}
-                </TableCell>
+                {/* Forza e Probabilita' tolte dalla tabella il 2026-12-01 (richiesta
+                    dell'utente): restano nel dettaglio del segnale. */}
                 {/* Target — il 1° target del piano, e accanto quanto dista
                     dall'ingresso. «—» quando il piano non esiste: il detector
                     non ha emesso un livello di invalidazione, o non e' un
@@ -159,7 +119,7 @@ export function RecentAlertsFeed({ alerts }: Props) {
                     >
                       {formatMoney(target.prezzo, a.currency)}
                     </TableCell>
-                    <TableCell className="py-2 text-right">
+                    <TableCell className="py-1.5 text-right">
                       <span
                         className={cn(
                           "whitespace-nowrap text-[0.7647rem] font-semibold tabular-nums",
@@ -175,15 +135,15 @@ export function RecentAlertsFeed({ alerts }: Props) {
                   </>
                 ) : (
                   <>
-                    <TableCell className="py-2 text-right text-muted-foreground">—</TableCell>
-                    <TableCell className="py-2 text-right text-muted-foreground">—</TableCell>
+                    <TableCell className="py-1.5 text-right text-muted-foreground">—</TableCell>
+                    <TableCell className="py-1.5 text-right text-muted-foreground">—</TableCell>
                   </>
                 )}
                 {/* Data — il giorno in cui il segnale e' COMPARSO, che e'
                     quello del prezzo d'ingresso mostrato qui accanto. La barra
                     di mercato, quando e' un altro giorno, resta nel titolo
                     insieme all'orologio. */}
-                <TableCell className="py-2 text-right pr-4">
+                <TableCell className="py-1.5 text-right pr-4">
                   {(() => {
                     const barra = barraDiversaDalSegnale(a);
                     return (

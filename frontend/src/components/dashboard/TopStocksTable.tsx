@@ -78,7 +78,7 @@ export function TopStocksTable({ data }: Props) {
               <TableRow key={s.stock_id} className="hover:bg-accent/30">
                 {/* Identity cell: logo + ticker (link) + name. Single column
                     means no dead "—" cells when name is missing. */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   <Link
                     to={`/stocks/${encodeURIComponent(s.ticker)}`}
                     className="flex items-center gap-2 group/row hover:underline min-w-0"
@@ -91,7 +91,7 @@ export function TopStocksTable({ data }: Props) {
                     l'iniziale dal 2026-09-22 (richiesta dell'utente): la
                     legenda sta nel suggerimento dell'intestazione «Top
                     stocks», il nome intero nel nome accessibile. */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   {nature ? (
                     <span
                       className={cn(
@@ -108,7 +108,7 @@ export function TopStocksTable({ data }: Props) {
                 </TableCell>
                 {/* Top rule cell: canonical chip with icon + tone (matches
                     the rest of the app — alerts page, stock detail card). */}
-                <TableCell className="py-2">
+                <TableCell className="py-1.5">
                   {meta && Icon ? (
                     <span
                       className={cn(
@@ -124,7 +124,7 @@ export function TopStocksTable({ data }: Props) {
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="py-2 text-right tabular-nums font-semibold pr-4">
+                <TableCell className="py-1.5 text-right tabular-nums font-semibold pr-4">
                   {s.alert_count}
                 </TableCell>
               </TableRow>
