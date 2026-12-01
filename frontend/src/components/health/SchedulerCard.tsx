@@ -108,7 +108,7 @@ export default function SchedulerCard({ jobs }: Props) {
   const totalErrors = jobs.reduce((acc, j) => acc + j.errors, 0);
 
   return (
-    <Card className="h-full overflow-hidden">
+    <Card className="flex h-full flex-col overflow-hidden">
       <CardHeader className="pb-3 border-b bg-muted/20">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-base font-semibold flex items-center gap-1.5">
@@ -133,7 +133,11 @@ export default function SchedulerCard({ jobs }: Props) {
           </div>
         )}
       </CardHeader>
-      <CardContent className="p-0 text-sm max-h-[420px] overflow-auto">
+      {/* Da lg la lista occupa l'altezza della riga senza deciderla: in un
+          contenitore assoluto non conta nel calcolo della griglia, quindi la
+          riga la fanno Scan e Cache e qui non resta vuoto sotto (2026-12-01). */}
+      <CardContent className="relative p-0 text-sm max-h-[420px] overflow-auto lg:max-h-none lg:min-h-[420px] lg:flex-1 lg:overflow-visible">
+        <div className="lg:absolute lg:inset-0 lg:overflow-auto">
         {jobs.length === 0 && (
           <div className="p-4 text-muted-foreground italic text-center text-sm">
             <Circle className="h-4 w-4 mx-auto mb-2 opacity-50" />
@@ -191,6 +195,7 @@ export default function SchedulerCard({ jobs }: Props) {
             </div>
           );
         })}
+        </div>
       </CardContent>
     </Card>
   );
