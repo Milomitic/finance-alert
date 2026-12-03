@@ -80,7 +80,19 @@ function data(iso: string | null): string {
   return `${Number(g)}/${Number(m)}/${a}`;
 }
 
+/** G4: il fondo di ogni calo oltre soglia, sul punto piu' vicino della curva
+ *  (la curva e' campionata a ~600 punti, quindi il giorno esatto puo' mancare). */
+function fondiSullaCurva(r: Cali): Set<Cali["sott_acqua"][number]> {
+  const out = new Set<Cali["sott_acqua"][number]>();
+  for (const e of r.episodi) {
+    const p = r.sott_acqua.find((q) => q.data >= e.minimo);
+    if (p) out.add(p);
+  }
+  return out;
+}
+
 export function RisultatoCali({ r }: { r: Cali }) {
+  const fondi = fondiSullaCurva(r);
   return (
     <Scheletro
       frase={r.corrente ? (
@@ -106,10 +118,16 @@ export function RisultatoCali({ r }: { r: Cali }) {
             riferimenti={[{ y: -r.soglia_pct / 100, tratteggio: "4 3", colore: GIU }]}
             bande={[{ chiave: "sotto", da: (p) => p.valore, a: () => 0, colore: GIU, opacita: 0.25 }]}
             etichetta={`Distanza di ${r.simbolo} dal massimo precedente, nel tempo`}
-            serie={[{ chiave: "valore", nome: "Dal massimo", valore: (p) => p.valore, colore: GIU, spessore: 1 }]} />
+            tooltip={(p) => <span className="tabular-nums">{data(p.data)} · {pct(p.valore, 1)}</span>}
+            serie={[
+              { chiave: "valore", nome: "Dal massimo", valore: (p) => p.valore, colore: GIU, spessore: 1 },
+              { chiave: "fondo", nome: "Fondo di un calo", tipo: "punti", colore: GIU,
+                valore: (p) => (fondi.has(p) ? p.valore : null) },
+            ]} />
         </div>
         <p className="text-xs text-muted-foreground">
-          Quanto il prezzo era sotto il massimo raggiunto fino a quel giorno. Tratteggio: la soglia del {r.soglia_pct}%.
+          Quanto il prezzo era sotto il massimo raggiunto fino a quel giorno. Tratteggio: la soglia del {r.soglia_pct}%;
+          punti: il fondo di ciascuno dei {r.numero} cali. L&apos;ultimo punto della curva è oggi.
         </p>
       </>}
       dettagli={r.episodi.length > 0 ? (

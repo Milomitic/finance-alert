@@ -386,13 +386,20 @@ export default function StockDetailPage() {
           `navigate(-1)`, perche dice DOVE porta ed e l'unico dei due che
           funziona su un caricamento diretto, dove la storia del browser e
           vuota — cioe' esattamente quando si apre un link ricevuto. */}
-      <Link
-        to="/stocks"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Screener
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/stocks"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Screener
+        </Link>
+        {/* U4 (2026-12-03): lo Studio sulla storia di questo titolo. */}
+        <Link to={`/studio?simbolo=${encodeURIComponent(d.stock.ticker)}&modello=cali`}
+          className="text-sm font-medium text-primary hover:underline">
+          Studia la sua storia →
+        </Link>
+      </div>
       {/* Top hero row: identity/price header (left, 2fr) + the Stock score and
           Technical score cards sharing the right column (1fr, split 50/50).
           The [2fr_1fr] template MATCHES the Company-overview / Segnali row

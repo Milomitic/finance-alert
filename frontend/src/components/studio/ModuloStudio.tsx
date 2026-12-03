@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useId } from "react";
+import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
 
 import { api } from "@/api/client";
 import { stocks } from "@/api/stocks";
@@ -22,9 +22,14 @@ const CAMPO = "h-8 rounded-md border border-input bg-background px-1.5 text-sm";
 
 type SerieMacro = { id: string; nome: string; rilasci: number };
 
-/** Il simbolo, con i suggerimenti da titoli del catalogo e mercati. */
+/** Il simbolo, con i suggerimenti da titoli del catalogo e mercati.
+ *  G5 (2026-12-03): un combobox vero invece del `<datalist>` nativo, che
+ *  cambiava aspetto da un browser all'altro, in alcuni non mostrava il nome e
+ *  non distingueva un titolo da un mercato. */
 export function CampoSimbolo({ valore, onCambia }: { valore: string; onCambia: (v: string) => void }) {
   const id = useId();
+  const [aperto, setAperto] = useState(false);
+  const [attivo, setAttivo] = useState(-1);
   const q = valore.trim();
   const mercati = useLiveAssets({ attivo: q.length > 0 });
   const titoli = useQuery({
@@ -37,18 +42,55 @@ export function CampoSimbolo({ valore, onCambia }: { valore: string; onCambia: (
   const suggeriti = [
     ...(mercati.data?.assets ?? [])
       .filter((a) => a.symbol.toLowerCase().includes(qq) || a.name.toLowerCase().includes(qq))
-      .map((a) => ({ valore: a.symbol, nome: a.name })),
-    ...(titoli.data?.items ?? []).map((t) => ({ valore: t.stock.ticker, nome: t.stock.name ?? "" })),
+      .map((a) => ({ valore: a.symbol, nome: a.name, tipo: "Mercato" })),
+    ...(titoli.data?.items ?? []).map((t) => ({ valore: t.stock.ticker, nome: t.stock.name ?? "", tipo: "Titolo" })),
   ].slice(0, 12);
+  const mostra = aperto && q.length > 0 && suggeriti.length > 0;
+  const scegli = (v: string) => {
+    onCambia(v);
+    setAperto(false);
+    setAttivo(-1);
+  };
+  const tasto = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setAperto(true);
+      setAttivo((i) => Math.min(suggeriti.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setAttivo((i) => Math.max(-1, i - 1));
+    } else if (e.key === "Escape") {
+      setAperto(false);
+    } else if (e.key === "Enter" && mostra && attivo >= 0) {
+      // Invio sceglie il suggerimento, non invia il modulo.
+      e.preventDefault();
+      scegli(suggeriti[attivo].valore);
+    }
+  };
   return (
-    <>
-      <input aria-label="Simbolo: un titolo o un mercato" list={id} value={valore} placeholder="AAPL, ^GSPC"
-        onChange={(e) => onCambia(e.target.value)}
+    <span className="relative inline-block">
+      <input aria-label="Simbolo: un titolo o un mercato" value={valore} placeholder="AAPL, ^GSPC"
+        role="combobox" aria-expanded={mostra} aria-controls={`${id}-lista`} aria-autocomplete="list"
+        aria-activedescendant={mostra && attivo >= 0 ? `${id}-${attivo}` : undefined}
+        onChange={(e) => { onCambia(e.target.value); setAperto(true); setAttivo(-1); }}
+        onFocus={() => setAperto(true)} onBlur={() => setAperto(false)} onKeyDown={tasto}
         className={cn(CAMPO, "w-28 font-semibold uppercase")} autoComplete="off" />
-      <datalist id={id}>
-        {suggeriti.map((s) => <option key={s.valore} value={s.valore}>{s.nome}</option>)}
-      </datalist>
-    </>
+      {mostra && (
+        <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti"
+          className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 max-w-[80vw] overflow-y-auto rounded-md border bg-popover py-1 text-sm leading-normal shadow-md">
+          {suggeriti.map((s, i) => (
+            <li key={`${s.tipo}-${s.valore}`} id={`${id}-${i}`} role="option" aria-selected={i === attivo}
+              // mousedown: il clic arriva prima del blur che chiuderebbe la lista.
+              onMouseDown={(e) => { e.preventDefault(); scegli(s.valore); }}
+              className={cn("flex cursor-pointer items-baseline gap-2 px-2 py-1", i === attivo ? "bg-accent" : "hover:bg-accent/60")}>
+              <span className="shrink-0 font-mono font-semibold">{s.valore}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.nome}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{s.tipo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
   );
 }
 

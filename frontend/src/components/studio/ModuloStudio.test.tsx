@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -62,9 +62,15 @@ describe("ModuloStudio", () => {
     monta("modello=stagionalita");
     expect(screen.getByRole("button", { name: "Calcola" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Simbolo/), { target: { value: "s" } });   // «S&P 500»; Apple viene dalla ricerca finta
-    // I suggerimenti stanno in un <datalist>, che jsdom non espone come ruoli.
-    await waitFor(() => expect(document.querySelector('datalist option[value="AAPL"]')?.textContent).toBe("Apple"));
-    expect(document.querySelector('datalist option[value="^GSPC"]')?.textContent).toBe("S&P 500");
+    // G5: un combobox vero, con il nome e il tipo di ogni suggerimento.
+    const apple = await screen.findByRole("option", { name: /AAPL\s*Apple\s*Titolo/ });
+    expect(screen.getByRole("option", { name: /\^GSPC\s*S&P 500\s*Mercato/ })).toBeInTheDocument();
+    // Le frecce e Invio scelgono senza inviare il modulo.
+    const campo = screen.getByRole("combobox", { name: /Simbolo/ });
+    fireEvent.keyDown(campo, { key: "ArrowDown" });
+    expect(campo).toHaveAttribute("aria-activedescendant");
+    fireEvent.mouseDown(apple);
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("toccare prima, cali e recuperi, e al netto di (FA-196/197/198)", () => {

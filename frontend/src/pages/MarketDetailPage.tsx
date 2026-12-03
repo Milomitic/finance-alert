@@ -190,6 +190,12 @@ export default function MarketDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Mercati
         </Link>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {/* U4 (2026-12-03): lo Studio sulla storia di questo mercato. */}
+        <Link to={`/studio?simbolo=${encodeURIComponent(d.symbol)}&modello=cali`}
+          className="text-sm font-medium text-primary hover:underline">
+          Studia la sua storia →
+        </Link>
         {/* FA-187: lo strumento nel confronto in base 100, accanto a un riferimento. */}
         <Link
           to={`/markets?confronta=${encodeURIComponent([d.symbol, d.symbol === "^GSPC" ? "^IXIC" : "^GSPC"].join(","))}&periodo=1a#confronto`}
@@ -197,6 +203,7 @@ export default function MarketDetailPage() {
         >
           Confronta con altri mercati →
         </Link>
+        </span>
       </div>
       {/* Header — full StockHeader-style hero with gradient sparkline +
           prev close + tone-tinted bg + left accent stripe. Same visual
