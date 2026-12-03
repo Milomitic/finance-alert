@@ -144,6 +144,15 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
               <option value="trimestrali">alle sue trimestrali</option>
               <option value="macro">ai rilasci di</option>
             </select>
+            {bozza.tipo === "trimestrali" && (
+              // F3: separare le trimestrali per esito contro la stima.
+              <select aria-label="Esito delle trimestrali" className={CAMPO} value={bozza.sorpresa}
+                onChange={(e) => imposta({ sorpresa: e.target.value as ParametriStudio["sorpresa"] })}>
+                <option value="tutte">tutte</option>
+                <option value="battute">battute</option>
+                <option value="mancate">mancate</option>
+              </select>
+            )}
             {bozza.tipo === "macro" && (
               <select aria-label="Serie macro" className={cn(CAMPO, "max-w-full")} value={bozza.serie}
                 onChange={(e) => imposta({ serie: e.target.value })}>

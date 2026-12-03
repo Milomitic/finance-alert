@@ -9,7 +9,10 @@ import StudioPage from "./StudioPage";
 
 /* FA-157: la pagina Studio. Lo stato e' nell'URL, e ogni numero ha il suo caso base. */
 
-const risposte: Record<string, unknown> = {};
+const risposte: Record<string, unknown> = {
+  // F2: ogni studio «dopo un movimento» chiede anche la griglia.
+  "/api/studio/sensibilita": { simbolo: "AAPL", netto: null, sedute: 5, soglie: [-10], orizzonti: [21], celle: [], confronti: 0, sopravvissuti: 0 },
+};
 vi.mock("@/api/client", async () => {
   const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
   return { ...actual, api: async (url: string) => risposte[url.split("?")[0]] };
@@ -203,5 +206,96 @@ describe("StudioPage", () => {
     expect(await screen.findByRole("heading", { name: /AAPL · Dopo un movimento · al netto di S&P 500/ })).toBeInTheDocument();
     // Il titolo c'e' subito, la frase arriva con i dati.
     expect(await screen.findByText(/misurate in eccesso su S&P 500/)).toBeInTheDocument();
+  });
+
+  it("gli studi recenti stanno nella colonna della domanda, senza ripetere il corrente (2026-12-03)", async () => {
+    localStorage.setItem("studio.recenti", JSON.stringify([
+      { query: "simbolo=MSFT&modello=stagionalita", testo: "MSFT · stagionalità" },
+    ]));
+    risposte["/api/studio/dopo_movimento"] = {
+      simbolo: "AAPL", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
+    };
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21");
+    const nav = await screen.findByRole("navigation", { name: "Studi recenti" });
+    expect(nav).toHaveTextContent("MSFT · stagionalità");
+    expect(nav).not.toHaveTextContent("AAPL");
+    // Il corrente e' stato ricordato per la prossima visita.
+    expect(JSON.parse(localStorage.getItem("studio.recenti") ?? "[]")[0].testo).toBe("AAPL · −10% in 5 · 21 sedute");
+    expect(screen.getByRole("button", { name: /Copia link/ })).toBeInTheDocument();
+    // U1: il verdetto viene prima dei numeri.
+    const verdetto = await screen.findByText("Non concludente");
+    const numeri = screen.getByText("Mediana a 21 sedute");
+    expect(verdetto.compareDocumentPosition(numeri) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("ondata 2: la condizione di oggi, la griglia di sensibilita' colorata solo dove regge (F1, F2)", async () => {
+    risposte["/api/studio/dopo_movimento"] = {
+      simbolo: "AAPL", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
+      oggi: { data: "2026-12-02", mossa: -0.112, dentro: true },
+    };
+    const cella = (soglia_pct: number, orizzonte: number, differenza: number, significativo: boolean) => ({
+      soglia_pct, orizzonte, casi: 40, finestre: 25, differenza, intervallo_differenza: null, mediana: null,
+      verdetto: significativo ? "diversa_dalla_base" : "compatibile_con_zero", p_valore: 0.01, significativo,
+    });
+    risposte["/api/studio/sensibilita"] = {
+      simbolo: "AAPL", netto: null, sedute: 5, soglie: [-8, -10], orizzonti: [5, 21],
+      celle: [cella(-8, 5, 0.004, false), cella(-8, 21, 0.031, true), cella(-10, 5, -0.02, true), cella(-10, 21, 0.012, false)],
+      confronti: 4, sopravvissuti: 2,
+    };
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21");
+    expect(await screen.findByText("La condizione è vera oggi")).toBeInTheDocument();
+    expect(screen.getByText("−11,2%")).toBeInTheDocument();
+    const griglia = await screen.findByRole("region", { name: /Sensibilità alla soglia/ });
+    const su = (await screen.findByText("+3,1%")).closest("td")!;
+    const giu = screen.getByText("−2,0%").closest("td")!;
+    const grigia = screen.getByText("+0,4%").closest("td")!;
+    expect(su.className).toMatch(/emerald/);
+    expect(giu.className).toMatch(/rose/);
+    expect(grigia.className).not.toMatch(/emerald|rose/);
+    // La domanda fatta e' segnata nella griglia.
+    expect(screen.getByText("+1,2%").closest("td")).toHaveAttribute("aria-current", "true");
+    expect(griglia).toHaveTextContent("2 su 4");
+  });
+
+  it("fuori dalla condizione oggi, una riga e non un avviso (F1)", async () => {
+    risposte["/api/studio/dopo_movimento"] = {
+      simbolo: "AAPL", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
+      oggi: { data: "2026-12-02", mossa: 0.013, dentro: false },
+    };
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21");
+    expect(await screen.findByText(/Oggi la condizione non c'è/)).toBeInTheDocument();
+    expect(screen.queryByText("La condizione è vera oggi")).toBeNull();
+  });
+
+  it("trimestrali battute: nell'URL, nella frase e con i conteggi (F3)", async () => {
+    risposte["/api/studio/evento"] = {
+      simbolo: "NVDA", tipo: "trimestrali", serie_macro: null, eventi: 2,
+      percorso: [{ seduta: -1, media: 0 }, { seduta: 0, media: 0.01, n: 2 }],
+      a_orizzonte: misura(0.02), base: misura(0.001), orizzonte: 5,
+      differenza: 0.019, intervallo_differenza: [-0.01, 0.04], verdetto: "non_concludente",
+      sorpresa: "battute", sorprese: { battute: 30, mancate: 8, senza_stima: 2 },
+    };
+    monta("/studio?simbolo=NVDA&modello=evento&tipo=trimestrali&orizzonte=5&sorpresa=battute");
+    expect(await screen.findByText(/trimestrali passate battute/)).toBeInTheDocument();
+    expect(screen.getByText(/In tutto 30 battute, 8 mancate, 2 senza stima/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Esito delle trimestrali" })).toHaveValue("battute");
+  });
+
+  it("toccare prima in R, accanto alla quota che darebbe il caso (F8)", async () => {
+    risposte["/api/studio/primo_passaggio"] = {
+      simbolo: "AAPL", disponibile: true, finestre: 120, target: 48, stop: 42, nessuno: 30,
+      intervallo_target: [0.31, 0.49], intervallo_stop: [0.27, 0.44], intervallo_nessuno: [0.18, 0.33],
+      dal: "2016-05-05", al: "2026-11-26", verdetto: "descritto",
+      rapporto_r: 1.6, esito_medio_nessuno: 0.01, r_atteso: 0.29, quota_target_casuale: 0.384,
+    };
+    monta("/studio?simbolo=AAPL&modello=primo_passaggio&target=8&stop=5&orizzonte=21");
+    expect(await screen.findByText("+0,29 R")).toBeInTheDocument();
+    expect(screen.getByText("a caso 38% obiettivo · rapporto 1,6")).toBeInTheDocument();
   });
 });

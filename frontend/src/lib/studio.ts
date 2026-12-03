@@ -40,6 +40,8 @@ export type ParametriStudio = {
   netto: string;
   /** FA-198 */
   sogliaCali: number;
+  /** F3 (2026-12-03): solo per le trimestrali. */
+  sorpresa: "tutte" | "battute" | "mancate";
 };
 
 function num(v: string | null, def: number, lo: number, hi: number): number {
@@ -65,6 +67,7 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     stop: num(sp.get("stop"), 5, 0.5, 90),
     netto: (sp.get("netto") ?? "").trim().toUpperCase(),
     sogliaCali: num(sp.get("soglia_cali"), 10, 2, 90),
+    sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
   };
 }
 
@@ -82,6 +85,7 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
     n.set("tipo", p.tipo);
     n.set("orizzonte", String(Math.min(p.orizzonte, 10)));
     if (p.tipo === "macro") n.set("serie", p.serie.trim().toUpperCase());
+    if (p.tipo === "trimestrali" && p.sorpresa !== "tutte") n.set("sorpresa", p.sorpresa);
   }
   if (p.modello === "primo_passaggio") {
     n.set("lato", p.lato);

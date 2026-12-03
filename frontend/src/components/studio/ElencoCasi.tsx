@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { Caso } from "@/api/studio";
 import { Button } from "@/components/ui/button";
+import { Dettagli } from "@/components/studio/parti";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { csvDeiCasi, nomeFileCasi } from "@/lib/csvCasi";
 import { pct } from "@/lib/studio";
@@ -40,11 +41,8 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
   const visibili = soloPrimi ? casi.filter((c) => c.primo) : casi;
   const conMossa = etichettaMossa != null;
   return (
-    <details className="rounded-md border">
-      <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold">
-        I {totale} casi ({episodi} episodi)
-      </summary>
-      <div className="space-y-2 border-t px-3 py-2">
+    <Dettagli titolo={`I ${totale} casi (${episodi} episodi)`}>
+      <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={soloPrimi} onChange={(e) => setSoloPrimi(e.target.checked)} />
@@ -93,6 +91,6 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
           )}
         </div>
       </div>
-    </details>
+    </Dettagli>
   );
 }

@@ -1,6 +1,11 @@
+import { AlertTriangle, CircleDashed } from "lucide-react";
+
 import type { Cali, PrimoPassaggio } from "@/api/studio";
+import { Avviso, Dettagli, Scheletro, Tessere, Titolo } from "@/components/studio/parti";
+import { SPIEGAZIONI, tono } from "@/lib/studioParti";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { GIU } from "@/lib/coloriGrafico";
+import { numero } from "@/lib/numeri";
 import { pct } from "@/lib/studio";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { cn } from "@/lib/utils";
@@ -29,30 +34,43 @@ export function RisultatoPrimoPassaggio({ r, orizzonte }: { r: PrimoPassaggio; o
     { nome: "nessuno dei due", k: r.nessuno ?? 0, iv: r.intervallo_nessuno, colore: "bg-muted-foreground/40", testo: "" },
   ];
   return (
-    <div className="space-y-3">
-      {r.verdetto === "non_concludente" && (
-        <div className="rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/30">
-          <strong>Non concludente</strong> — {n} finestre indipendenti: ne servono almeno 20 per dire qualcosa.
-        </div>
+    <Scheletro
+      verdetto={r.verdetto === "non_concludente" ? (
+        <Avviso titolo="Non concludente" livello="attenzione" icona={AlertTriangle}>
+          {" "}— {n} finestre indipendenti: ne servono almeno 20 per dire qualcosa.
+        </Avviso>
+      ) : (
+        <Avviso titolo="Descritto" livello="neutro" icona={CircleDashed}>
+          {" "}— {n} finestre di {orizzonte} sedute che non si sovrappongono, dal {data(r.dal ?? null)} al {data(r.al ?? null)}.
+          È la storia del titolo con queste distanze, non una probabilità per domani.
+        </Avviso>
       )}
-      <div className="flex h-4 overflow-hidden rounded-full" role="img"
-        aria-label={parti.map((p) => `${p.nome} ${quota(p.k, n)}`).join(", ")}>
-        {parti.map((p) => <div key={p.nome} className={p.colore} style={{ width: `${n ? (p.k / n) * 100 : 0}%` }} />)}
-      </div>
-      <ul className="grid gap-2 sm:grid-cols-3">
-        {parti.map((p) => (
-          <li key={p.nome} className="rounded-md bg-muted/30 px-3 py-2">
-            <div className="text-xs text-muted-foreground">{p.nome}</div>
-            <div className={cn("text-lg font-bold tabular-nums", p.testo)}>{quota(p.k, n)}</div>
-            <div className="text-xs tabular-nums text-muted-foreground">{p.k} su {n} · {iv(p.iv)}</div>
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs text-muted-foreground">
-        {n} finestre di {orizzonte} sedute che non si sovrappongono, dal {r.dal} al {r.al}; obiettivo e stop nella stessa
-        seduta contano come stop. È la storia del titolo con queste distanze, non una probabilità per domani.
-      </p>
-    </div>
+      numeri={<Tessere tessere={[
+        ...parti.map((p) => ({ nome: p.nome, valore: quota(p.k, n), sotto: `${p.k} su ${n} · ${iv(p.iv)}`, tono: p.testo })),
+        // F8: il risultato in R (R = la distanza dello stop), con le finestre
+        // senza tocco al loro rendimento finale. Accanto, la quota di
+        // obiettivi che darebbe un prezzo senza deriva: il confronto onesto.
+        r.r_atteso != null
+          ? { nome: "Risultato medio", valore: `${r.r_atteso > 0 ? "+" : r.r_atteso < 0 ? "−" : ""}${numero(Math.abs(r.r_atteso), 2)} R`,
+              tono: tono(r.r_atteso),
+              sotto: r.quota_target_casuale != null
+                ? `a caso ${Math.round(r.quota_target_casuale * 100)}% obiettivo · rapporto ${numero(r.rapporto_r ?? 0, 1)}`
+                : undefined,
+              aiuto: "La media per finestra in multipli di R, la distanza dello stop: +1 R è un obiettivo pieno a pari distanza, −1 R uno stop. Le finestre senza tocco contano col loro rendimento finale. «A caso» è la quota di obiettivi che darebbe un prezzo che non sale né scende in media: è il numero da battere." }
+          : { nome: "Campione", valore: `${n} finestre`, sotto: "disgiunte", aiuto: SPIEGAZIONI.finestre },
+      ]} />}
+      grafico={<>
+        <Titolo>Come sono finite le finestre</Titolo>
+        <div className="flex h-5 overflow-hidden rounded-full" role="img"
+          aria-label={parti.map((p) => `${p.nome} ${quota(p.k, n)}`).join(", ")}>
+          {parti.map((p) => <div key={p.nome} className={p.colore} style={{ width: `${n ? (p.k / n) * 100 : 0}%` }} />)}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Obiettivo e stop nella stessa seduta contano come stop.
+          {r.verdetto === "non_concludente" && " È la storia del titolo con queste distanze, non una probabilità per domani."}
+        </p>
+      </>}
+    />
   );
 }
 
@@ -64,67 +82,64 @@ function data(iso: string | null): string {
 
 export function RisultatoCali({ r }: { r: Cali }) {
   return (
-    <div className="space-y-3">
-      {r.corrente && (
-        <p className="text-sm">
+    <Scheletro
+      frase={r.corrente ? (
+        <>
           Oggi {r.simbolo} è{" "}
           <strong className="tabular-nums">{pct(r.corrente.profondita, 1)}</strong> sotto il massimo del {data(r.corrente.picco)}
           {r.numero > 0 && (
             <>; il calo di oggi è più profondo di <strong>{r.episodi_piu_profondi_del_corrente}</strong> dei {r.numero} cali oltre il{" "}
               {r.soglia_pct}% dal {data(r.dal)}</>
-          )}.
-        </p>
-      )}
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          ["Cali oltre la soglia", String(r.numero)],
-          ["Profondità tipica", pct(r.profondita_mediana, 1)],
-          ["Sedute di discesa tipiche", r.sedute_discesa_mediane == null ? "—" : String(Math.round(r.sedute_discesa_mediane))],
-          ["Sedute per recuperare", r.sedute_recupero_mediane == null ? "—" : `${Math.round(r.sedute_recupero_mediane)} (${r.recuperati} recuperati)`],
-        ].map(([n, v]) => (
-          <div key={n} className="rounded-md bg-muted/30 px-2.5 py-2">
-            <dt className="text-xs text-muted-foreground">{n}</dt>
-            <dd className="font-semibold tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="h-[180px] sm:h-[220px] xl:h-[280px]">
-        <GraficoSvg dati={r.sott_acqua} x={(p) => p.data} formatoX={(d) => d.slice(0, 4)} formatoY={(v) => pct(v, 0)}
-          riferimenti={[{ y: -r.soglia_pct / 100, tratteggio: "4 3", colore: GIU }]}
-          bande={[{ chiave: "sotto", da: (p) => p.valore, a: () => 0, colore: GIU, opacita: 0.25 }]}
-          etichetta={`Distanza di ${r.simbolo} dal massimo precedente, nel tempo`}
-          serie={[{ chiave: "valore", nome: "Dal massimo", valore: (p) => p.valore, colore: GIU, spessore: 1 }]} />
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Sott&apos;acqua: quanto il prezzo era sotto il massimo raggiunto fino a quel giorno. Tratteggio: la soglia del {r.soglia_pct}%.
-      </p>
-      {r.episodi.length > 0 && (
-        <div className="max-h-72 overflow-y-auto">
-          <table className="w-full text-sm tabular-nums">
-            <thead className="sticky top-0 bg-card">
-              <tr className="border-b text-left text-xs text-muted-foreground">
-                <th className="py-1 pr-2 font-medium">Massimo</th>
-                <th className="py-1 pr-2 font-medium">Minimo</th>
-                <th className="py-1 pr-2 text-right font-medium">Calo</th>
-                <th className="py-1 pr-2 text-right font-medium">Discesa</th>
-                <th className="py-1 text-right font-medium">Recupero</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.episodi.map((e) => (
-                <tr key={e.picco} className="border-b last:border-0">
-                  <td className="py-1 pr-2">{data(e.picco)}</td>
-                  <td className="py-1 pr-2">{data(e.minimo)}</td>
-                  <td className={cn("py-1 pr-2 text-right font-semibold", TESTO_GIU)}>{pct(e.profondita, 1)}</td>
-                  <td className="py-1 pr-2 text-right">{e.sedute_discesa} sedute</td>
-                  <td className="py-1 text-right">{e.sedute_recupero == null ? "non ancora" : `${e.sedute_recupero} sedute`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          )}. Descrive il passato, non lo prevede.
+        </>
+      ) : undefined}
+      numeri={<Tessere tessere={[
+        { nome: "Cali oltre la soglia", valore: String(r.numero), sotto: `dal ${data(r.dal)}` },
+        { nome: "Profondità tipica", valore: pct(r.profondita_mediana, 1), tono: tono(r.profondita_mediana), sotto: "mediana" },
+        { nome: "Discesa tipica", valore: r.sedute_discesa_mediane == null ? "—" : `${Math.round(r.sedute_discesa_mediane)} sedute`, sotto: "dal massimo al minimo" },
+        { nome: "Recupero tipico", valore: r.sedute_recupero_mediane == null ? "—" : `${Math.round(r.sedute_recupero_mediane)} sedute`, sotto: `${r.recuperati} su ${r.numero} recuperati` },
+      ]} />}
+      grafico={<>
+        <Titolo>Sott&apos;acqua</Titolo>
+        <div className="h-[180px] sm:h-[220px] xl:h-[280px]">
+          <GraficoSvg dati={r.sott_acqua} x={(p) => p.data} formatoX={(d) => d.slice(0, 4)} formatoY={(v) => pct(v, 0)}
+            riferimenti={[{ y: -r.soglia_pct / 100, tratteggio: "4 3", colore: GIU }]}
+            bande={[{ chiave: "sotto", da: (p) => p.valore, a: () => 0, colore: GIU, opacita: 0.25 }]}
+            etichetta={`Distanza di ${r.simbolo} dal massimo precedente, nel tempo`}
+            serie={[{ chiave: "valore", nome: "Dal massimo", valore: (p) => p.valore, colore: GIU, spessore: 1 }]} />
         </div>
-      )}
-      <p className="text-xs text-muted-foreground">Descrive il passato, non lo prevede.</p>
-    </div>
+        <p className="text-xs text-muted-foreground">
+          Quanto il prezzo era sotto il massimo raggiunto fino a quel giorno. Tratteggio: la soglia del {r.soglia_pct}%.
+        </p>
+      </>}
+      dettagli={r.episodi.length > 0 ? (
+        <Dettagli titolo={`I ${r.episodi.length} cali, dal più recente`} aperto>
+          <div className="max-h-72 overflow-y-auto">
+            <table className="w-full text-sm tabular-nums">
+              <thead className="sticky top-0 bg-card">
+                <tr className="border-b text-left text-xs text-muted-foreground">
+                  <th className="py-1 pr-2 font-medium">Massimo</th>
+                  <th className="py-1 pr-2 font-medium">Minimo</th>
+                  <th className="py-1 pr-2 text-right font-medium">Calo</th>
+                  <th className="py-1 pr-2 text-right font-medium">Discesa</th>
+                  <th className="py-1 text-right font-medium">Recupero</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...r.episodi].reverse().map((e) => (
+                  <tr key={e.picco} className="border-b last:border-0">
+                    <td className="py-1 pr-2">{data(e.picco)}</td>
+                    <td className="py-1 pr-2">{data(e.minimo)}</td>
+                    <td className={cn("py-1 pr-2 text-right font-semibold", TESTO_GIU)}>{pct(e.profondita, 1)}</td>
+                    <td className="py-1 pr-2 text-right">{e.sedute_discesa} sedute</td>
+                    <td className="py-1 text-right">{e.sedute_recupero == null ? "non ancora" : `${e.sedute_recupero} sedute`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Dettagli>
+      ) : undefined}
+    />
   );
 }

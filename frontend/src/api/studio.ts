@@ -54,6 +54,21 @@ export type DopoMovimento = Confronto & {
   elenco_casi?: Caso[];
   percorso?: PuntoPercorso[];
   escursioni?: Escursioni | null;
+  /** F1 (2026-12-03): la stessa condizione calcolata sull'ultima seduta. */
+  oggi?: { data: string; mossa: number; dentro: boolean } | null;
+};
+
+/** F2 (2026-12-03): lo stesso studio su soglie e orizzonti vicini. */
+export type CellaSensibilita = {
+  soglia_pct: number; orizzonte: number; casi: number; finestre: number;
+  differenza: number | null; intervallo_differenza: [number, number] | null;
+  mediana: number | null; verdetto: Verdetto; p_valore: number | null; significativo: boolean;
+};
+
+export type Sensibilita = {
+  simbolo: string; netto: string | null; sedute: number;
+  soglie: number[]; orizzonti: number[]; celle: CellaSensibilita[];
+  confronti: number; sopravvissuti: number;
 };
 
 export type Stagionalita = {
@@ -78,6 +93,9 @@ export type Evento = Confronto & {
   elenco_casi?: Caso[];
   a_orizzonte: Misura;
   base: Misura;
+  /** F3: solo per le trimestrali. */
+  sorpresa?: string | null;
+  sorprese?: { battute: number; mancate: number; senza_stima: number } | null;
   orizzonte: number;
 };
 
@@ -96,6 +114,11 @@ export type PrimoPassaggio = {
   dal?: string;
   al?: string;
   verdetto?: "non_concludente" | "descritto";
+  /** F8 (2026-12-03): in multipli di R, e il confronto con il caso. */
+  rapporto_r?: number;
+  esito_medio_nessuno?: number | null;
+  r_atteso?: number | null;
+  quota_target_casuale?: number;
 };
 
 /** FA-198 */
@@ -130,7 +153,9 @@ export const studio = {
     api<DopoMovimento>(`/api/studio/dopo_movimento?${q(p)}`, { signal }),
   stagionalita: (simbolo: string, signal?: AbortSignal, netto?: string) =>
     api<Stagionalita>(`/api/studio/stagionalita?${q({ simbolo, netto })}`, { signal }),
-  evento: (p: { simbolo: string; tipo: string; serie_macro?: string; orizzonte: number; netto?: string }, signal?: AbortSignal) =>
+  sensibilita: (p: { simbolo: string; sedute: number; soglia_pct: number; netto?: string }, signal?: AbortSignal) =>
+    api<Sensibilita>(`/api/studio/sensibilita?${q(p)}`, { signal }),
+  evento: (p: { simbolo: string; tipo: string; serie_macro?: string; orizzonte: number; netto?: string; sorpresa?: string }, signal?: AbortSignal) =>
     api<Evento>(`/api/studio/evento?${q(p)}`, { signal }),
   primoPassaggio: (p: { simbolo: string; lato: string; target_pct: number; stop_pct: number; orizzonte: number }, signal?: AbortSignal) =>
     api<PrimoPassaggio>(`/api/studio/primo_passaggio?${q(p)}`, { signal }),

@@ -1,24 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarRange, CheckCircle2, CircleDashed, FlaskConical, LineChart, Sigma, TrendingDown, Waves } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Check, FlaskConical, History, Link2, LineChart, Radar } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
-import { type Cali, type Confronto, type DopoMovimento, type Evento, type Fascia, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
+import { type Cali, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
 import { ApiError } from "@/api/client";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
-import { CON_NETTO, intervallo, MODELLI, parametriDaUrl, pct, posizioneSulleFasce, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
-import { cn } from "@/lib/utils";
-import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { CON_NETTO, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
+import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
+import { ICONA_COLONNA, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
 import { Button } from "@/components/ui/button";
 import { ElencoCasi } from "@/components/studio/ElencoCasi";
 import { ModuloStudio } from "@/components/studio/ModuloStudio";
+import { Avviso, Dettagli, Distribuzione, Riepilogo, RigaVerdetto, Scheletro, TabellaMisure, Titolo } from "@/components/studio/parti";
+import { ICONA_MODELLO } from "@/lib/studioParti";
 import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/RisultatiNuovi";
+import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { FraseEscursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 
@@ -30,163 +32,6 @@ import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
  * ha fatto +2,5%. Lo stato vive nell'URL: un link riapre lo stesso studio. */
 
 const DOPO_MAX = 10;
-
-/** Il tono di un rendimento: il verso, rose/emerald come nel resto dell'app. */
-function tono(v: number | null | undefined): string {
-  return v == null || v === 0 ? "" : v > 0 ? TESTO_SU : TESTO_GIU;
-}
-
-function RigaMisura({ nome, m, prima }: { nome: string; m: Misura; prima: boolean }) {
-  return (
-    <tr className={cn("border-b last:border-0", prima && "bg-primary/[0.04]")}>
-      <td className={cn("py-1.5 pl-3 pr-3", prima ? "font-semibold" : "font-medium text-muted-foreground")}>{nome}</td>
-      <td className="py-1.5 pr-3 text-right tabular-nums">{m.casi}</td>
-      <td className="py-1.5 pr-3 text-right tabular-nums">{m.finestre}</td>
-      <td className={cn("py-1.5 pr-3 text-right font-semibold tabular-nums", tono(m.media))}>{pct(m.media, 2)}</td>
-      <td className={cn("py-1.5 pr-3 text-right tabular-nums", tono(m.mediana))}>{pct(m.mediana, 2)}</td>
-      <td className="py-1.5 pr-3 text-right tabular-nums">{m.quota_positivi == null ? "—" : `${Math.round(m.quota_positivi * 100)}%`}</td>
-      <td className="py-1.5 pr-3 text-xs text-muted-foreground">{intervallo(m)}</td>
-    </tr>
-  );
-}
-
-function TabellaMisure({ righe }: { righe: [string, Misura][] }) {
-  const isPhone = useIsPhone();
-  if (isPhone) {
-    // D-87: a 375px la tabella era larga 560 e scorreva di lato, con il nome
-    // della riga che usciva per primo. Su telefono una scheda per riga.
-    return (
-      <ul className="space-y-2">
-        {righe.map(([n, m]) => (
-          <li key={n} className="rounded-md border p-2 text-sm">
-            <div className="font-medium">{n}</div>
-            <dl className="mt-1 grid grid-cols-3 gap-x-2 gap-y-1 text-xs">
-              <div><dt className="text-muted-foreground">Media</dt><dd className="font-semibold tabular-nums">{pct(m.media, 2)}</dd></div>
-              <div><dt className="text-muted-foreground">Mediana</dt><dd className="tabular-nums">{pct(m.mediana, 2)}</dd></div>
-              <div><dt className="text-muted-foreground">Positivi</dt><dd className="tabular-nums">{m.quota_positivi == null ? "—" : `${Math.round(m.quota_positivi * 100)}%`}</dd></div>
-              <div><dt className="text-muted-foreground">Casi</dt><dd className="tabular-nums">{m.casi}</dd></div>
-              <div className="col-span-2"><dt className="text-muted-foreground">Finestre indip.</dt><dd className="tabular-nums">{m.finestre}</dd></div>
-              <div className="col-span-3"><dt className="text-muted-foreground">Intervallo della media (95%)</dt><dd>{intervallo(m)}</dd></div>
-            </dl>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[560px] text-sm">
-        <thead>
-          <tr className="border-b bg-muted/30 text-left text-xs text-muted-foreground">
-            <th className="py-1.5 pl-3 pr-3 font-medium" />
-            <th className="py-1.5 pr-3 text-right font-medium">Casi</th>
-            <th className="py-1.5 pr-3 text-right font-medium">Finestre indip.</th>
-            <th className="py-1.5 pr-3 text-right font-medium">Media</th>
-            <th className="py-1.5 pr-3 text-right font-medium">Mediana</th>
-            <th className="py-1.5 pr-3 text-right font-medium">Positivi</th>
-            <th className="py-1.5 pr-3 font-medium">Intervallo della media (95%)</th>
-          </tr>
-        </thead>
-        <tbody>{righe.map(([n, m], i) => <RigaMisura key={n} nome={n} m={m} prima={i === 0 && righe.length === 2} />)}</tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Il verdetto sopra i numeri (D-84): tre stati, mai «conviene». */
-const TESTO_VERDETTO: Record<Confronto["verdetto"], { titolo: string; tono: string; icona: LucideIcon; colore: string }> = {
-  non_concludente: { titolo: "Non concludente", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30", icona: AlertTriangle, colore: "text-amber-700 dark:text-amber-300" },
-  compatibile_con_zero: { titolo: "Compatibile con zero", tono: "border-border bg-muted/40", icona: CircleDashed, colore: "text-muted-foreground" },
-  instabile: { titolo: "Non regge nelle due metà", tono: "border-amber-500/50 bg-amber-50 dark:bg-amber-950/30", icona: AlertTriangle, colore: "text-amber-700 dark:text-amber-300" },
-  diversa_dalla_base: { titolo: "Diversa dalla base", tono: "border-sky-500/50 bg-sky-50 dark:bg-sky-950/30", icona: CheckCircle2, colore: "text-sky-700 dark:text-sky-300" },
-};
-
-function RigaVerdetto({ c, finestre }: { c: Confronto; finestre: number }) {
-  const v = TESTO_VERDETTO[c.verdetto];
-  const iv = c.intervallo_differenza;
-  const perche =
-    c.verdetto === "non_concludente"
-      ? finestre < 20
-        ? `${finestre} finestre indipendenti: ne servono almeno 20 per dire qualcosa.`
-        : "l'intervallo non è stimabile."
-      : c.verdetto === "compatibile_con_zero"
-        ? "l'intervallo della differenza contiene lo zero: potrebbe essere caso."
-        : c.verdetto === "instabile"
-          ? "nel complesso esclude lo zero, ma nelle due metà della storia la differenza cambia segno."
-          : "l'intervallo della differenza esclude lo zero e regge nelle due metà. Descrive il passato, non lo prevede.";
-  const st = c.stabilita;
-  return (
-    <div className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm", v.tono)}>
-      <v.icona className={cn("mt-0.5 h-4 w-4 shrink-0", v.colore)} aria-hidden />
-      <div className="min-w-0">
-      <strong>{v.titolo}</strong> — {perche}
-      {c.differenza != null && (
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          Differenza dalla base{" "}
-          <span className={cn("tabular-nums", c.verdetto === "diversa_dalla_base" && "font-semibold text-foreground")}>
-            {pct(c.differenza, 2)}
-          </span>
-          {iv && <span className="tabular-nums"> (da {pct(iv[0], 2)} a {pct(iv[1], 2)}, 95%)</span>}
-        </div>
-      )}
-      {st && (st.prima != null || st.seconda != null) && (
-        <div className="text-xs text-muted-foreground tabular-nums">
-          {/* F4: la stessa differenza sulla prima e sulla seconda metà della storia. */}
-          Prima metà {pct(st.prima, 2)} · seconda metà {pct(st.seconda, 2)}
-        </div>
-      )}
-      </div>
-    </div>
-  );
-}
-
-/** Il riepilogo in testa al risultato (2026-12-01): quattro numeri che si
- *  leggono prima della tabella, ciascuno accanto alla base. La tabella resta
- *  sotto, completa. Una decimale qui, due nella tabella. */
-function Riepilogo({ cond, base, etichetta }: { cond: Misura; base: Misura; etichetta: string }) {
-  if (cond.casi === 0) return null;
-  const quota = (m: Misura) => (m.quota_positivi == null ? "—" : `${Math.round(m.quota_positivi * 100)}%`);
-  const tessere: { nome: string; valore: string; base: string; tono?: string }[] = [
-    { nome: `Mediana ${etichetta}`, valore: pct(cond.mediana, 1), base: pct(base.mediana, 1), tono: tono(cond.mediana) },
-    { nome: "Media", valore: pct(cond.media, 1), base: pct(base.media, 1), tono: tono(cond.media) },
-    { nome: "In positivo", valore: quota(cond), base: quota(base) },
-    { nome: "Campione", valore: `${cond.casi} casi`, base: `${cond.finestre} finestre indip.` },
-  ];
-  return (
-    <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      {tessere.map((t) => (
-        <div key={t.nome} className="rounded-lg border bg-gradient-to-b from-muted/40 to-transparent px-3 py-2">
-          <dt className="text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">{t.nome}</dt>
-          <dd className={cn("text-xl font-bold tabular-nums leading-tight", t.tono)}>{t.valore}</dd>
-          <dd className="text-xs tabular-nums text-muted-foreground">
-            {t.nome === "Campione" ? t.base : <>base {t.base}</>}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** Il titolo di una sezione del risultato (2026-12-01): maiuscoletto con una
- *  riga sottile che lo separa, lo stesso in ogni modello. Resta un h2: le
- *  intestazioni della pagina scendono h1 → h2 senza salti. */
-function Titolo({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="flex items-center gap-2 text-[0.6765rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-      <span className="shrink-0">{children}</span>
-      <span aria-hidden className="h-px flex-1 bg-border" />
-    </h2>
-  );
-}
-
-/** L'icona di ogni modello, per gli esempi e l'intestazione del risultato. */
-const ICONA_MODELLO: Record<string, LucideIcon> = {
-  dopo_movimento: LineChart,
-  stagionalita: CalendarRange,
-  evento: Sigma,
-  primo_passaggio: Waves,
-  cali: TrendingDown,
-};
 
 /** Domande d'esempio per chi apre la pagina vuota (D-81). */
 const ESEMPI: { testo: string; parametri: Record<string, string> }[] = [
@@ -219,7 +64,7 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
               onClick={() => onScegli(e.parametri)}
               className="group flex min-h-[6.5rem] flex-col gap-2 rounded-lg border bg-gradient-to-br from-muted/40 to-transparent p-3.5 text-left text-sm transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-primary/50 hover:bg-accent/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
             >
-              <span className="flex items-center gap-2 text-[0.6765rem] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary">
                   <Icona className="h-3.5 w-3.5" aria-hidden />
                 </span>
@@ -245,91 +90,20 @@ function coloreSeEsce(m: Misura): string {
   return (m.media ?? 0) >= 0 ? SU : GIU;
 }
 
-/** La forma della distribuzione (F1): percentili e un istogramma della
- *  condizione sopra quello della base, sulla stessa griglia. */
-function Distribuzione({ cond, base, fasce }: { cond: Misura; base: Misura; fasce?: Fascia[] }) {
-  if (cond.casi === 0) return null;
-  const max = Math.max(0.0001, ...(fasce ?? []).flatMap((f) => [f.condizione, f.base]));
-  return (
-    <div className="space-y-2">
-      <Titolo>Distribuzione</Titolo>
-      <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
-        {([["Peggiore", cond.peggiore], ["10° perc.", cond.p10], ["Mediana", cond.mediana], ["90° perc.", cond.p90], ["Migliore", cond.migliore]] as const).map(([n, v]) => (
-          <div key={n} className="rounded-md bg-muted/30 px-2 py-1">
-            <dt className="text-xs text-muted-foreground">{n}</dt>
-            <dd className="font-semibold tabular-nums">{pct(v ?? null, 1)}</dd>
-          </div>
-        ))}
-      </dl>
-      {fasce && fasce.length > 0 && <Istogramma fasce={fasce} max={max} cond={cond} base={base} />}
-      <p className="sr-only">
-        Peggiore {pct(cond.peggiore ?? null, 1)}, mediana {pct(cond.mediana ?? null, 1)}, migliore {pct(cond.migliore ?? null, 1)};
-        nella base la mediana è {pct(base.mediana ?? null, 1)}.
-      </p>
-    </div>
-  );
-}
-
-/** FA-192: l'istogramma con la linea dello zero, le due mediane segnate e
- *  l'asse in percentuale. Prima c'erano solo i due estremi, e la mediana —
- *  il numero che l'ondata 1 ha messo accanto alla media — non si vedeva. */
-function Istogramma({ fasce, max, cond, base }: { fasce: Fascia[]; max: number; cond: Misura; base: Misura }) {
-  const L = fasce.length * 20;
-  const zero = posizioneSulleFasce(0, fasce);
-  const medCond = posizioneSulleFasce(cond.mediana, fasce);
-  const medBase = posizioneSulleFasce(base.mediana, fasce);
-  return (
-    <figure>
-      <svg viewBox={`0 0 ${L} 72`} className="h-20 w-full" preserveAspectRatio="none" role="img"
-        aria-label="Quota dei casi per fascia di rendimento: dopo la condizione e in tutte le finestre">
-        {fasce.map((f, i) => (
-          <g key={i}>
-            <rect x={i * 20 + 2} y={68 - (f.base / max) * 60} width={7} height={(f.base / max) * 60} fill={NEUTRO} opacity={0.5} />
-            <rect x={i * 20 + 10} y={68 - (f.condizione / max) * 60} width={7} height={(f.condizione / max) * 60} fill="hsl(var(--primary))" />
-          </g>
-        ))}
-        <line x1={0} x2={L} y1={68.5} y2={68.5} stroke="currentColor" className="text-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        {zero != null && (
-          <line x1={zero * L} x2={zero * L} y1={0} y2={68} stroke="currentColor" className="text-muted-foreground"
-            strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
-        )}
-        {medBase != null && (
-          <line x1={medBase * L} x2={medBase * L} y1={4} y2={68} stroke={NEUTRO} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        )}
-        {medCond != null && (
-          <line x1={medCond * L} x2={medCond * L} y1={4} y2={68} stroke="hsl(var(--primary))" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        )}
-      </svg>
-      <div className="relative mt-1 h-4 text-xs text-muted-foreground tabular-nums">
-        <span className="absolute left-0">{pct(fasce[0].da, 1)}</span>
-        {zero != null && zero > 0.12 && zero < 0.88 && (
-          <span className="absolute -translate-x-1/2" style={{ left: `${zero * 100}%` }}>0</span>
-        )}
-        <span className="absolute right-0">{pct(fasce[fasce.length - 1].a, 1)}</span>
-      </div>
-      <figcaption className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-        <span><span className="text-primary">■</span> dopo la condizione (linea: mediana {pct(cond.mediana ?? null, 1)})</span>
-        <span><span style={{ color: NEUTRO }}>■</span> base (mediana {pct(base.mediana ?? null, 1)})</span>
-        {zero != null && <span>tratteggio: zero</span>}
-      </figcaption>
-    </figure>
-  );
-}
-
 function Risultato({ p, onEsempio }: {
   p: ReturnType<typeof parametriDaUrl>;
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
   const q = useQuery<DopoMovimento | Stagionalita | Evento | PrimoPassaggio | Cali>({
-    queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie,
+    queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa,
       p.lato, p.target, p.stop, p.netto, p.sogliaCali],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
       if (p.modello === "evento") {
         return studio.evento({ simbolo: p.simbolo, tipo: p.tipo, serie_macro: p.serie || undefined,
-          orizzonte: orizzonteEvento, netto }, signal);
+          orizzonte: orizzonteEvento, netto, sorpresa: p.tipo === "trimestrali" && p.sorpresa !== "tutte" ? p.sorpresa : undefined }, signal);
       }
       if (p.modello === "primo_passaggio") {
         return studio.primoPassaggio({ simbolo: p.simbolo, lato: p.lato, target_pct: p.target,
@@ -363,81 +137,91 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "dopo_movimento") {
     const r = q.data as DopoMovimento;
     return (
-      <div className="space-y-4">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
-        <div className="space-y-2">
-        <p className="text-sm">
+      <Scheletro
+        frase={<>
           {p.orizzonte} sedute dopo ogni giorno in cui {p.simbolo} si era mosso di {sogliaInFrase(p.soglia)}
           {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute
           {p.netto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
-        </p>
-        <Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />
-        <RigaVerdetto c={r} finestre={r.condizione.finestre} />
-        {r.percorso && r.percorso.length > 1 && r.condizione.casi > 0 && (
-          <div className="space-y-1">
+        </>}
+        verdetto={<>
+          {r.oggi && <CondizioneOggi oggi={r.oggi} simbolo={p.simbolo} sedute={p.sedute} />}
+          <RigaVerdetto c={r} finestre={r.condizione.finestre} />
+        </>}
+        numeri={<Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />}
+        grafico={r.percorso && r.percorso.length > 1 && r.condizione.casi > 0 ? (
+          <>
+            <Titolo>Percorso</Titolo>
             {/* FA-194: il percorso, non solo il punto d'arrivo. */}
             <GraficoPercorso percorso={r.percorso}
               etichetta={`Rendimento cumulato di ${p.simbolo} nelle ${p.orizzonte} sedute dopo il movimento`} />
             <LegendaPercorso conSingoli={false} />
             {r.escursioni && <FraseEscursioni e={r.escursioni} orizzonte={p.orizzonte} />}
-          </div>
-        )}
-        </div>
-        <div className="space-y-4">
-        <TabellaMisure righe={[["Dopo il movimento", r.condizione], ["Base: tutte le finestre", r.base]]} />
-        <Distribuzione cond={r.condizione} base={r.base} fasce={r.istogramma} />
-        </div>
-        </div>
-        {r.elenco_casi && (
-          <ElencoCasi casi={r.elenco_casi} totale={r.condizione.casi} episodi={r.condizione.finestre}
-            simbolo={p.simbolo} modello={p.modello} etichettaMossa="Mossa" />
-        )}
-      </div>
+          </>
+        ) : undefined}
+        affianco={<Distribuzione cond={r.condizione} base={r.base} fasce={r.istogramma} />}
+        dettagli={<>
+          <GrigliaSensibilita simbolo={p.simbolo} sedute={p.sedute} soglia={p.soglia} orizzonte={p.orizzonte}
+            netto={p.netto || undefined} />
+          <Dettagli titolo="Tabella completa">
+            <TabellaMisure righe={[["Dopo il movimento", r.condizione], ["Base: tutte le finestre", r.base]]} />
+          </Dettagli>
+          {r.elenco_casi && (
+            <ElencoCasi casi={r.elenco_casi} totale={r.condizione.casi} episodi={r.condizione.finestre}
+              simbolo={p.simbolo} modello={p.modello} etichettaMossa="Mossa" />
+          )}
+        </>}
+      />
     );
   }
   if (p.modello === "stagionalita") {
     const r = q.data as Stagionalita;
     return (
-      <div className="space-y-5">
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
-        <section className="space-y-3" aria-label="Per mese">
-        <Titolo>Per mese</Titolo>
-        {/* FA-195: un forest plot. Le barre dicevano «aprile +1,36%» senza dire
-            «da +0,1 a +2,6»: ogni mese ha ora il suo intervallo a schermo. */}
-        <div className="h-[220px] xl:h-[280px]">
-          <GraficoSvg dati={r.mesi} x={(m) => m.mese} formatoY={(v) => pct(v, 1)}
-            etichetta={`Rendimento medio per mese di ${p.simbolo}, con l'intervallo al 95%`}
-            riferimenti={[{ y: 0, tratteggio: "2 2" }]}
-            baffi={[{ chiave: "iv", da: (m) => m.intervallo?.[0], a: (m) => m.intervallo?.[1], colore: (m) => coloreSeEsce(m) }]}
-            serie={[{ chiave: "media", nome: "Media", valore: (m) => m.media, colore: NEUTRO, tipo: "punti",
-              colorePunto: (m) => coloreSeEsce(m) }]} />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Punto: media del mese; barra: intervallo al 95%. Colorati solo i mesi che reggono alla correzione per{" "}
-          {r.confronti ?? 17} confronti (12 mesi e 5 giorni, Benjamini-Hochberg): {r.sopravvissuti ?? 0} su{" "}
-          {r.confronti ?? 17}. Senza correzione uno ogni venti uscirebbe per caso.
-        </p>
-        <TabellaMisure righe={[...r.mesi.map((m) => [m.mese, m] as [string, Misura]), ["Tutti i mesi", r.base_mesi]]} />
-        </section>
-        <section className="space-y-3" aria-label="Per giorno della settimana">
-        <Titolo>Per giorno della settimana</Titolo>
-        <div className="h-[160px] xl:h-[280px]">
-          <GraficoSvg dati={r.giorni} x={(g) => g.giorno} formatoY={(v) => pct(v, 2)}
-            etichetta={`Rendimento medio per giorno della settimana di ${p.simbolo}, con l'intervallo al 95%`}
-            riferimenti={[{ y: 0, tratteggio: "2 2" }]}
-            baffi={[{ chiave: "iv", da: (g) => g.intervallo?.[0], a: (g) => g.intervallo?.[1], colore: (g) => coloreSeEsce(g) }]}
-            serie={[{ chiave: "media", nome: "Media", valore: (g) => g.media, colore: NEUTRO, tipo: "punti",
-              colorePunto: (g) => coloreSeEsce(g) }]} />
-        </div>
-        <TabellaMisure righe={[...r.giorni.map((g) => [g.giorno, g] as [string, Misura]), ["Tutte le sedute", r.base_giorni]]} />
-        </section>
-        </div>
-        {/* FA-195: anni per mesi. Un mese «forte» per tre anni eccezionali si
-            riconosce qui, non nella media. */}
-        {r.calendario && r.calendario.anni.length > 0 && (
-          <CalendarioRendimenti calendario={r.calendario} titolo="Anno per anno" />
-        )}
-      </div>
+      <Scheletro
+        frase={<>
+          Rendimento medio di {p.simbolo} per mese dell&apos;anno e per giorno della settimana
+          {p.netto ? `, in eccesso su ${nomeRiferimento(p.netto)}` : ""}. Colorati solo i mesi e i giorni che reggono
+          alla correzione per {r.confronti ?? 17} confronti: {r.sopravvissuti ?? 0} su {r.confronti ?? 17}.
+        </>}
+        grafico={<>
+          <Titolo>Per mese</Titolo>
+          {/* FA-195: un forest plot, ogni mese col suo intervallo. */}
+          <div className="h-[220px] xl:h-[280px]">
+            <GraficoSvg dati={r.mesi} x={(m) => m.mese} formatoY={(v) => pct(v, 1)}
+              etichetta={`Rendimento medio per mese di ${p.simbolo}, con l'intervallo al 95%`}
+              riferimenti={[{ y: 0, tratteggio: "2 2" }]}
+              baffi={[{ chiave: "iv", da: (m) => m.intervallo?.[0], a: (m) => m.intervallo?.[1], colore: (m) => coloreSeEsce(m) }]}
+              serie={[{ chiave: "media", nome: "Media", valore: (m) => m.media, colore: NEUTRO, tipo: "punti",
+                colorePunto: (m) => coloreSeEsce(m) }]} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Punto: media del mese; barra: intervallo al 95%. Correzione di Benjamini-Hochberg su 12 mesi e 5 giorni:
+            senza, uno ogni venti uscirebbe per caso.
+          </p>
+        </>}
+        affianco={<>
+          <Titolo>Per giorno della settimana</Titolo>
+          <div className="h-[160px] xl:h-[280px]">
+            <GraficoSvg dati={r.giorni} x={(g) => g.giorno} formatoY={(v) => pct(v, 2)}
+              etichetta={`Rendimento medio per giorno della settimana di ${p.simbolo}, con l'intervallo al 95%`}
+              riferimenti={[{ y: 0, tratteggio: "2 2" }]}
+              baffi={[{ chiave: "iv", da: (g) => g.intervallo?.[0], a: (g) => g.intervallo?.[1], colore: (g) => coloreSeEsce(g) }]}
+              serie={[{ chiave: "media", nome: "Media", valore: (g) => g.media, colore: NEUTRO, tipo: "punti",
+                colorePunto: (g) => coloreSeEsce(g) }]} />
+          </div>
+        </>}
+        dettagli={<>
+          {/* FA-195: anni per mesi. Un mese «forte» per tre anni eccezionali si riconosce qui. */}
+          {r.calendario && r.calendario.anni.length > 0 && (
+            <CalendarioRendimenti calendario={r.calendario} titolo="Anno per anno" />
+          )}
+          <Dettagli titolo="Tabella per mese">
+            <TabellaMisure righe={[...r.mesi.map((m) => [m.mese, m] as [string, Misura]), ["Tutti i mesi", r.base_mesi]]} />
+          </Dettagli>
+          <Dettagli titolo="Tabella per giorno della settimana">
+            <TabellaMisure righe={[...r.giorni.map((g) => [g.giorno, g] as [string, Misura]), ["Tutte le sedute", r.base_giorni]]} />
+          </Dettagli>
+        </>}
+      />
     );
   }
   const r = q.data as Evento;
@@ -448,20 +232,29 @@ function Risultato({ p, onEsempio }: {
       <p className="text-sm text-muted-foreground">
         {r.tipo === "macro"
           ? `Nessun rilascio di ${p.serie} nella storia di ${p.simbolo}.`
-          : `Nessuna trimestrale nota per ${p.simbolo}: lo studio sulle trimestrali vale per i titoli del catalogo con i fondamentali in cache.`}
+          : p.sorpresa !== "tutte"
+            ? `Nessuna trimestrale ${p.sorpresa === "battute" ? "battuta" : "mancata"} per ${p.simbolo}.`
+            : `Nessuna trimestrale nota per ${p.simbolo}: lo studio sulle trimestrali vale per i titoli del catalogo con i fondamentali in cache.`}
       </p>
     );
   }
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
-      <div className="space-y-3">
-      <p className="text-sm">
-        {r.eventi} {p.tipo === "macro" ? `rilasci di ${p.serie}` : "trimestrali passate"}; percorso medio di {p.simbolo}
+    <Scheletro
+      frase={<>
+        {r.eventi} {p.tipo === "macro" ? `rilasci di ${p.serie}` : `trimestrali passate${SORPRESA_IN_FRASE[p.sorpresa]}`}; percorso di {p.simbolo}
         {" "}dalla chiusura della seduta precedente{p.netto ? `, in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
-      </p>
-      {r.percorso.length > 1 && (
-        <div className="space-y-1">
+        {r.sorprese && (
+          <span className="text-muted-foreground">
+            {" "}In tutto {r.sorprese.battute} battute, {r.sorprese.mancate} mancate
+            {r.sorprese.senza_stima > 0 ? `, ${r.sorprese.senza_stima} senza stima` : ""}.
+          </span>
+        )}
+      </>}
+      verdetto={<RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />}
+      numeri={<Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />}
+      grafico={r.percorso.length > 1 ? (
+        <>
+          <Titolo>Percorso attorno all&apos;evento</Titolo>
           {/* FA-194 (D-86): banda, mediana e i singoli eventi, non solo la media. */}
           <GraficoPercorso percorso={r.percorso} singoli={r.singoli} conBase={false}
             giornoEvento={r.percorso.findIndex((s) => s.seduta === 0)}
@@ -470,21 +263,19 @@ function Risultato({ p, onEsempio }: {
           <p className="text-xs text-muted-foreground">
             {r.percorso[0].n ?? r.eventi} eventi in ogni seduta; la linea verticale è il giorno dell&apos;evento.
           </p>
-        </div>
-      )}
-      </div>
-      <div className="space-y-4">
-      <Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />
-      <RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />
-      <TabellaMisure righe={[[`A ${r.orizzonte} sedute dall'evento`, r.a_orizzonte], ["Base: tutte le finestre", r.base]]} />
-      <Distribuzione cond={r.a_orizzonte} base={r.base} fasce={r.istogramma} />
-      </div>
-      </div>
-      {r.elenco_casi && (
-        <ElencoCasi casi={r.elenco_casi} totale={r.a_orizzonte.casi} episodi={r.a_orizzonte.finestre}
-          simbolo={p.simbolo} modello={p.modello} />
-      )}
-    </div>
+        </>
+      ) : undefined}
+      affianco={<Distribuzione cond={r.a_orizzonte} base={r.base} fasce={r.istogramma} />}
+      dettagli={<>
+        <Dettagli titolo="Tabella completa">
+          <TabellaMisure righe={[[`A ${r.orizzonte} sedute dall'evento`, r.a_orizzonte], ["Base: tutte le finestre", r.base]]} />
+        </Dettagli>
+        {r.elenco_casi && (
+          <ElencoCasi casi={r.elenco_casi} totale={r.a_orizzonte.casi} episodi={r.a_orizzonte.finestre}
+            simbolo={p.simbolo} modello={p.modello} />
+        )}
+      </>}
+    />
   );
 }
 
@@ -508,12 +299,82 @@ function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) 
           <span className="text-muted-foreground" aria-hidden> · </span>
           <span>{modello}</span>
         </h2>
-        <span className="flex flex-wrap gap-1.5 text-[0.7059rem]">
+        <span className="flex flex-wrap gap-1.5 text-xs">
           <span className="rounded-full border bg-background/60 px-2 py-0.5 text-muted-foreground">{riassunto(p).split(" · ").slice(1).join(" · ")}</span>
           {netto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">al netto di {netto}</span>}
         </span>
+        <CopiaLink />
       </div>
     </div>
+  );
+}
+
+/** U3: lo stato e' tutto nell'URL, quindi il link e' lo studio. */
+function CopiaLink() {
+  const [copiato, setCopiato] = useState(false);
+  const copia = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiato(true);
+      window.setTimeout(() => setCopiato(false), 2000);
+    } catch {
+      // Appunti non disponibili (pagina non sicura o permesso negato): il link resta nella barra.
+    }
+  };
+  return (
+    <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" onClick={copia}>
+      {copiato ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Link2 className="h-3.5 w-3.5" aria-hidden />}
+      {copiato ? "Copiato" : "Copia link"}
+    </Button>
+  );
+}
+
+/** G6, U3: gli ultimi studi, nella colonna della domanda che sotto il modulo
+ *  restava vuota. Il corrente non si ripete. */
+function Recenti({ lista, corrente }: { lista: StudioRecente[]; corrente: string }) {
+  const altri = lista.filter((r) => r.query !== corrente);
+  if (altri.length === 0) return null;
+  return (
+    <nav aria-label="Studi recenti" className="space-y-1.5 border-t pt-3">
+      <span className={TESTATA_COLONNA}>
+        <History className={ICONA_COLONNA} aria-hidden />
+        Recenti
+      </span>
+      <ul className="space-y-0.5">
+        {altri.map((r) => (
+          <li key={r.query}>
+            <Link to={`/studio?${r.query}`}
+              className="block truncate rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+              {r.testo}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+const SORPRESA_IN_FRASE: Record<"tutte" | "battute" | "mancate", string> = {
+  tutte: "", battute: " battute (EPS reale pari o sopra la stima)", mancate: " mancate (EPS reale sotto la stima)",
+};
+
+/** F1: la condizione dello studio e' vera oggi? Se si', i casi descrivono la
+ *  situazione di adesso; se no, una che adesso non c'e'. */
+function CondizioneOggi({ oggi, simbolo, sedute }: {
+  oggi: { data: string; mossa: number; dentro: boolean }; simbolo: string; sedute: number;
+}) {
+  const [a, m, g] = oggi.data.split("-");
+  const quando = `${Number(g)}/${Number(m)}/${a}`;
+  return oggi.dentro ? (
+    <Avviso titolo="La condizione è vera oggi" livello="esce" icona={Radar}>
+      {" "}— {simbolo} ha fatto <span className="font-semibold tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
+      ultime {sedute} sedute (al {quando}): i casi qui sotto descrivono situazioni come quella di adesso.
+    </Avviso>
+  ) : (
+    <p className="text-xs text-muted-foreground">
+      Oggi la condizione non c&apos;è: {simbolo} ha fatto <span className="tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
+      ultime {sedute} sedute (al {quando}).
+    </p>
   );
 }
 
@@ -527,7 +388,8 @@ function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
   if (p.modello === "primo_passaggio") return `${p.simbolo} · +${p.target}% / −${p.stop}% · ${p.orizzonte} sedute`;
   if (p.modello === "cali") return `${p.simbolo} · cali oltre il ${p.sogliaCali}%`;
   if (p.modello === "evento") {
-    return `${p.simbolo} · ${p.tipo === "macro" ? `rilasci ${p.serie}` : "trimestrali"} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;
+    const trim = p.sorpresa === "tutte" ? "trimestrali" : `trimestrali ${p.sorpresa}`;
+    return `${p.simbolo} · ${p.tipo === "macro" ? `rilasci ${p.serie}` : trim} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;
   }
   return `${p.simbolo} · ${sogliaInFrase(p.soglia)} in ${p.sedute} · ${p.orizzonte} sedute`;
 }
@@ -546,10 +408,28 @@ export default function StudioPage() {
   // un effetto (la regola dei hook gatta set-state-in-effect).
   const chiaveUrl = sp.toString();
   const [urlPrec, setUrlPrec] = useState(chiaveUrl);
+  const voce = (q: URLSearchParams): StudioRecente | null => {
+    const pp = parametriDaUrl(q);
+    return pp.simbolo === "" ? null : { query: urlDaParametri(pp).toString(), testo: riassunto(pp) };
+  };
+  // U3: la lista a schermo si aggiorna in render (pura), la scrittura nel
+  // browser in un effetto che non tocca lo stato.
+  const [recenti, setRecenti] = useState<StudioRecente[]>(() => {
+    const v = voce(sp);
+    return v ? unisci(v, studiRecenti()) : studiRecenti();
+  });
   if (chiaveUrl !== urlPrec) {
     setUrlPrec(chiaveUrl);
     setBozza(parametriDaUrl(sp));
+    const v = voce(sp);
+    if (v) setRecenti((l) => unisci(v, l));
   }
+  const correnteRecente = voce(sp);
+  const queryCorrente = correnteRecente?.query ?? "";
+  const testoCorrente = correnteRecente?.testo ?? "";
+  useEffect(() => {
+    if (queryCorrente) ricordaStudio({ query: queryCorrente, testo: testoCorrente });
+  }, [queryCorrente, testoCorrente]);
 
   const calcola = () => {
     setSp(urlDaParametri(bozza));
@@ -574,6 +454,7 @@ export default function StudioPage() {
           ) : (
             <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola} />
           )}
+          {!chiuso && <Recenti lista={recenti} corrente={queryCorrente} />}
         </CardContent>
       </Card>
       <Card className="overflow-hidden">
