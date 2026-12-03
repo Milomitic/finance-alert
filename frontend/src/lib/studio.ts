@@ -47,7 +47,7 @@ export type ParametriStudio = {
   /** F4 (2026-12-03) */
   condizione: Condizione;
   /** F5: "" = nessun filtro. */
-  contesto: Contesto | "";
+  contesto: ContestoMacro | "";
 };
 
 /** F4: gli stati in cui il prezzo puo' ENTRARE (il caso e' il primo giorno). */
@@ -68,7 +68,7 @@ export const CONTESTI = [
   { id: "curva_invertita", label: "curva dei tassi invertita (10 anni sotto i 2)" },
   { id: "curva_positiva", label: "curva dei tassi positiva" },
 ] as const;
-export type Contesto = (typeof CONTESTI)[number]["id"];
+export type ContestoMacro = (typeof CONTESTI)[number]["id"];
 
 /** Le domande che accettano il filtro di contesto. */
 export const CON_CONTESTO: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
