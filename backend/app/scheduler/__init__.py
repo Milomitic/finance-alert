@@ -20,6 +20,7 @@ from app.scheduler.jobs.health_probes_job import (
 )
 from app.scheduler.jobs.kpi_rollup import run_kpi_rollup
 from app.scheduler.jobs.live_movers_sweep import run_live_universe_sweep
+from app.scheduler.jobs.macro_stato import run_aggiorna_macro_stato
 from app.scheduler.jobs.modelli_ombra import run_addestra_modelli_ombra
 from app.scheduler.jobs.promemoria_trimestrali import run_promemoria_trimestrali
 from app.scheduler.jobs.refresh_catalog import run_refresh_all
@@ -131,6 +132,15 @@ def get_scheduler() -> BackgroundScheduler:
             run_archivia_fondamentali,
             trigger=_cron(day_of_week="*", hour=0, minute=30),
             id="archivia_fondamentali",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+        # Le serie macro di stato per il filtro di contesto dello Studio.
+        _scheduler.add_job(
+            run_aggiorna_macro_stato,
+            trigger=_cron(day_of_week="*", hour=1, minute=15),
+            id="aggiorna_macro_stato",
             replace_existing=True,
             max_instances=1,
             coalesce=True,

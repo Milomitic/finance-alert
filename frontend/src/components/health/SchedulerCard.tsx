@@ -44,6 +44,7 @@ const JOB_LABEL: Record<string, string> = {
   riallinea_esiti: "Riallineamento esiti ai dati correnti",
   costi_tipici: "Costi tipici eToro per titolo",
   archivia_fondamentali: "Archivio analisti / scoperto / insider",
+  aggiorna_macro_stato: "Serie macro di stato (VIX, curva)",
   archivia_opzioni: "Archivio volatilità implicita (opzioni USA)",
   archivia_consenso_macro: "Archivio consensi macro (Forexfactory)",
 };
