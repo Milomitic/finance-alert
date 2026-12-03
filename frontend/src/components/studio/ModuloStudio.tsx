@@ -6,7 +6,7 @@ import { stocks } from "@/api/stocks";
 import { Button } from "@/components/ui/button";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
-import { CON_NETTO, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI } from "@/lib/studio";
+import { CON_CONTESTO, CON_NETTO, type Condizione, CONDIZIONI, CONTESTI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -170,6 +170,27 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
             <span>dopo?</span>
           </>
         )}
+        {bozza.modello === "dopo_livello" && (
+          <>
+            {/* F4: il caso e' il primo giorno nello stato, non ogni giorno dentro. */}
+            <span>Quando</span>{simbolo}<span>è entrato</span>
+            <select aria-label="Stato in cui entra il prezzo" className={cn(CAMPO, "max-w-full")} value={bozza.condizione}
+              onChange={(e) => imposta({ condizione: e.target.value as Condizione })}>
+              {CONDIZIONI.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+            <span>, cosa è successo nelle</span>
+            <Numero etichetta="Sedute dopo" valore={bozza.orizzonte} min={1} max={252} onCambia={(v) => imposta({ orizzonte: v })} />
+            <span>dopo?</span>
+          </>
+        )}
+        {bozza.modello === "cono" && (
+          <>
+            {/* F7 */}
+            <span>Quanto si è mosso</span>{simbolo}<span>in</span>
+            <Numero etichetta="Sedute" valore={bozza.orizzonte} min={1} max={252} onCambia={(v) => imposta({ orizzonte: v })} />
+            <span>sedute, nella sua storia?</span>
+          </>
+        )}
         {bozza.modello === "stagionalita" && (
           <>
             <span>In quali mesi e giorni</span>{simbolo}<span>è andato meglio, e con quale regolarità?</span>
@@ -237,6 +258,17 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
         )}
       </p>
 
+      {CON_CONTESTO.includes(bozza.modello) && (
+        // F5: i casi ristretti a un contesto macro letto il giorno prima.
+        <label className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground">Solo con</span>
+          <select aria-label="Contesto di mercato" className={cn(CAMPO, "min-w-0 max-w-full")} value={bozza.contesto}
+            onChange={(e) => imposta({ contesto: e.target.value as ParametriStudio["contesto"] })}>
+            <option value="">qualunque contesto</option>
+            {CONTESTI.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </label>
+      )}
       {CON_NETTO.includes(bozza.modello) && (
         // FA-197: l'esito al netto di un riferimento; la condizione resta sul prezzo.
         <label className="flex flex-wrap items-center gap-1.5 text-sm">

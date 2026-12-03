@@ -3,14 +3,14 @@ import { Check, FlaskConical, History, Link2, LineChart, Radar } from "lucide-re
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { type Cali, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
+import { type Cali, type Cono, type DopoLivello, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
 import { ApiError } from "@/api/client";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
-import { CON_NETTO, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
+import { CON_NETTO, CONDIZIONI, CONTESTI, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { ICONA_COLONNA, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -21,6 +21,7 @@ import { Avviso, Dettagli, Distribuzione, Riepilogo, RigaVerdetto, Scheletro, Ta
 import { ICONA_MODELLO } from "@/lib/studioParti";
 import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/RisultatiNuovi";
 import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
+import { RisultatoCono } from "@/components/studio/RisultatoCono";
 import { FraseEscursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 
@@ -95,8 +96,8 @@ function Risultato({ p, onEsempio }: {
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
-  const q = useQuery<DopoMovimento | Stagionalita | Evento | PrimoPassaggio | Cali>({
-    queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa,
+  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono>({
+    queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
       p.lato, p.target, p.stop, p.netto, p.sogliaCali],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
@@ -110,8 +111,13 @@ function Risultato({ p, onEsempio }: {
           stop_pct: p.stop, orizzonte: p.orizzonte }, signal);
       }
       if (p.modello === "cali") return studio.cali({ simbolo: p.simbolo, soglia_pct: p.sogliaCali }, signal);
+      if (p.modello === "cono") return studio.cono({ simbolo: p.simbolo, orizzonte: p.orizzonte }, signal);
+      const contesto = p.contesto || undefined;
+      if (p.modello === "dopo_livello") {
+        return studio.dopoLivello({ simbolo: p.simbolo, condizione: p.condizione, orizzonte: p.orizzonte, netto, contesto }, signal);
+      }
       return studio.dopoMovimento({ simbolo: p.simbolo, sedute: p.sedute, soglia_pct: p.soglia,
-        orizzonte: p.orizzonte, netto }, signal);
+        orizzonte: p.orizzonte, netto, contesto }, signal);
     },
     enabled: p.simbolo !== "" && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
     staleTime: 10 * 60_000,
@@ -133,18 +139,33 @@ function Risultato({ p, onEsempio }: {
   // FA-196, FA-198
   if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={q.data as PrimoPassaggio} orizzonte={p.orizzonte} />;
   if (p.modello === "cali") return <RisultatoCali r={q.data as Cali} />;
+  if (p.modello === "cono") return <RisultatoCono r={q.data as Cono} />;
 
-  if (p.modello === "dopo_movimento") {
-    const r = q.data as DopoMovimento;
+  if (p.modello === "dopo_movimento" || p.modello === "dopo_livello") {
+    const livello = p.modello === "dopo_livello";
+    const r = q.data as DopoMovimento & DopoLivello;
+    const stato = CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione;
+    const contesto = r.contesto ? CONTESTI.find((c) => c.id === r.contesto?.nome)?.label ?? r.contesto.nome : null;
     return (
       <Scheletro
         frase={<>
-          {p.orizzonte} sedute dopo ogni giorno in cui {p.simbolo} si era mosso di {sogliaInFrase(p.soglia)}
-          {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute
+          {livello
+            ? <>{p.orizzonte} sedute dopo ogni volta che {p.simbolo} è entrato {stato} (il primo giorno, non ogni giorno dentro)</>
+            : <>{p.orizzonte} sedute dopo ogni giorno in cui {p.simbolo} si era mosso di {sogliaInFrase(p.soglia)}
+              {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute</>}
+          {contesto ? `, solo con ${contesto} il giorno prima` : ""}
           {p.netto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
+          {r.contesto && r.base_contesto && (
+            <span className="text-muted-foreground">
+              {" "}Il solo contesto, in ogni giorno, dà una mediana di {pct(r.base_contesto.mediana, 1)}: è il confronto per capire
+              se conta la condizione o il contesto.
+              {r.contesto.casi_esclusi_senza_dato > 0 && ` ${r.contesto.casi_esclusi_senza_dato} casi esclusi per mancanza del dato macro.`}
+            </span>
+          )}
         </>}
         verdetto={<>
-          {r.oggi && <CondizioneOggi oggi={r.oggi} simbolo={p.simbolo} sedute={p.sedute} />}
+          {livello && r.oggi && <StatoOggi oggi={r.oggi} simbolo={p.simbolo} stato={stato} />}
+          {!livello && r.oggi && <CondizioneOggi oggi={r.oggi as NonNullable<DopoMovimento["oggi"]>} simbolo={p.simbolo} sedute={p.sedute} />}
           <RigaVerdetto c={r} finestre={r.condizione.finestre} />
         </>}
         numeri={<Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />}
@@ -160,14 +181,20 @@ function Risultato({ p, onEsempio }: {
         ) : undefined}
         affianco={<Distribuzione cond={r.condizione} base={r.base} fasce={r.istogramma} />}
         dettagli={<>
-          <GrigliaSensibilita simbolo={p.simbolo} sedute={p.sedute} soglia={p.soglia} orizzonte={p.orizzonte}
-            netto={p.netto || undefined} />
+          {!livello && (
+            <GrigliaSensibilita simbolo={p.simbolo} sedute={p.sedute} soglia={p.soglia} orizzonte={p.orizzonte}
+              netto={p.netto || undefined} />
+          )}
           <Dettagli titolo="Tabella completa">
-            <TabellaMisure righe={[["Dopo il movimento", r.condizione], ["Base: tutte le finestre", r.base]]} />
+            <TabellaMisure righe={[
+              [livello ? "Dopo l'ingresso" : "Dopo il movimento", r.condizione],
+              ["Base: tutte le finestre", r.base],
+              ...(r.base_contesto ? [["Solo il contesto, ogni giorno", r.base_contesto] as [string, Misura]] : []),
+            ]} />
           </Dettagli>
           {r.elenco_casi && (
             <ElencoCasi casi={r.elenco_casi} totale={r.condizione.casi} episodi={r.condizione.finestre}
-              simbolo={p.simbolo} modello={p.modello} etichettaMossa="Mossa" />
+              simbolo={p.simbolo} modello={p.modello} etichettaMossa={livello ? undefined : "Mossa"} />
           )}
         </>}
       />
@@ -378,6 +405,22 @@ function CondizioneOggi({ oggi, simbolo, sedute }: {
   );
 }
 
+/** F4: il prezzo e' nello stato oggi? `valore` e' l'RSI o uno scarto. */
+function StatoOggi({ oggi, simbolo, stato }: {
+  oggi: { data: string; dentro: boolean; valore: number | null }; simbolo: string; stato: string;
+}) {
+  const [a, m, g] = oggi.data.split("-");
+  const quando = `${Number(g)}/${Number(m)}/${a}`;
+  const testo = `${simbolo} oggi (al ${quando}) ${oggi.dentro ? "è" : "non è"} ${stato}.`;
+  return oggi.dentro ? (
+    <Avviso titolo="Lo stato c'è oggi" livello="esce" icona={Radar}>
+      {" "}— {testo} I casi contano solo il primo giorno di ogni ingresso.
+    </Avviso>
+  ) : (
+    <p className="text-xs text-muted-foreground">{testo}</p>
+  );
+}
+
 /** La domanda in una riga, per il modulo chiuso su telefono. */
 function nomeRiferimento(s: string): string {
   return RIFERIMENTI.find((r) => r.id === s)?.label ?? s;
@@ -387,6 +430,8 @@ function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
   if (p.modello === "stagionalita") return `${p.simbolo} · stagionalità`;
   if (p.modello === "primo_passaggio") return `${p.simbolo} · +${p.target}% / −${p.stop}% · ${p.orizzonte} sedute`;
   if (p.modello === "cali") return `${p.simbolo} · cali oltre il ${p.sogliaCali}%`;
+  if (p.modello === "cono") return `${p.simbolo} · cono a ${p.orizzonte} sedute`;
+  if (p.modello === "dopo_livello") return `${p.simbolo} · entrato ${CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione} · ${p.orizzonte} sedute`;
   if (p.modello === "evento") {
     const trim = p.sorpresa === "tutte" ? "trimestrali" : `trimestrali ${p.sorpresa}`;
     return `${p.simbolo} · ${p.tipo === "macro" ? `rilasci ${p.serie}` : trim} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;

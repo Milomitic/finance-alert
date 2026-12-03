@@ -56,6 +56,23 @@ export type DopoMovimento = Confronto & {
   escursioni?: Escursioni | null;
   /** F1 (2026-12-03): la stessa condizione calcolata sull'ultima seduta. */
   oggi?: { data: string; mossa: number; dentro: boolean } | null;
+  /** F5: i casi ristretti a un contesto macro; la base resta tutte le finestre. */
+  contesto?: { nome: string; casi_esclusi_senza_dato: number };
+  base_contesto?: Misura;
+};
+
+/** F4 (2026-12-03): dopo che il prezzo ENTRA in uno stato. */
+export type DopoLivello = Omit<DopoMovimento, "oggi" | "parametri"> & {
+  parametri: { condizione: string; orizzonte: number };
+  /** `valore`: l'RSI, o lo scarto dalla media o dal massimo/minimo. */
+  oggi?: { data: string; dentro: boolean; valore: number | null } | null;
+};
+
+/** F7 (2026-12-03): la distribuzione passata dei rendimenti a k sedute. */
+export type Cono = {
+  simbolo: string; orizzonte: number; finestre_disgiunte: number;
+  punti: { seduta: number; n: number; p5: number; p25: number; p50: number; p75: number; p95: number }[];
+  oggi: { data: string; chiusura: number; livelli: { p5: number; p50: number; p95: number } } | null;
 };
 
 /** F2 (2026-12-03): lo stesso studio su soglie e orizzonti vicini. */
@@ -149,10 +166,14 @@ function q(p: Record<string, string | number | undefined>): string {
 }
 
 export const studio = {
-  dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string }, signal?: AbortSignal) =>
+  dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoMovimento>(`/api/studio/dopo_movimento?${q(p)}`, { signal }),
   stagionalita: (simbolo: string, signal?: AbortSignal, netto?: string) =>
     api<Stagionalita>(`/api/studio/stagionalita?${q({ simbolo, netto })}`, { signal }),
+  dopoLivello: (p: { simbolo: string; condizione: string; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
+    api<DopoLivello>(`/api/studio/dopo_livello?${q(p)}`, { signal }),
+  cono: (p: { simbolo: string; orizzonte: number }, signal?: AbortSignal) =>
+    api<Cono>(`/api/studio/cono?${q(p)}`, { signal }),
   sensibilita: (p: { simbolo: string; sedute: number; soglia_pct: number; netto?: string }, signal?: AbortSignal) =>
     api<Sensibilita>(`/api/studio/sensibilita?${q(p)}`, { signal }),
   evento: (p: { simbolo: string; tipo: string; serie_macro?: string; orizzonte: number; netto?: string; sorpresa?: string }, signal?: AbortSignal) =>

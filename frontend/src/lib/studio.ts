@@ -2,14 +2,16 @@ import type { Misura } from "@/api/studio";
 
 /* Formati e lettura dei parametri della pagina Studio (FA-157). */
 
-export type Modello = "dopo_movimento" | "stagionalita" | "evento" | "primo_passaggio" | "cali";
+export type Modello = "dopo_movimento" | "dopo_livello" | "stagionalita" | "evento" | "primo_passaggio" | "cali" | "cono";
 
 export const MODELLI: { id: Modello; label: string }[] = [
   { id: "dopo_movimento", label: "Dopo un movimento" },
+  { id: "dopo_livello", label: "Dopo un livello" },
   { id: "stagionalita", label: "Stagionalità" },
   { id: "evento", label: "Attorno a un evento" },
   { id: "primo_passaggio", label: "Toccare prima" },
   { id: "cali", label: "Cali e recuperi" },
+  { id: "cono", label: "Cono dei movimenti" },
 ];
 
 /** FA-197: i riferimenti per «al netto di». */
@@ -22,7 +24,7 @@ export const RIFERIMENTI: { id: string; label: string }[] = [
 ];
 
 /** Le domande che accettano «al netto di». */
-export const CON_NETTO: readonly Modello[] = ["dopo_movimento", "stagionalita", "evento"];
+export const CON_NETTO: readonly Modello[] = ["dopo_movimento", "dopo_livello", "stagionalita", "evento"];
 
 export type ParametriStudio = {
   simbolo: string;
@@ -42,7 +44,34 @@ export type ParametriStudio = {
   sogliaCali: number;
   /** F3 (2026-12-03): solo per le trimestrali. */
   sorpresa: "tutte" | "battute" | "mancate";
+  /** F4 (2026-12-03) */
+  condizione: Condizione;
+  /** F5: "" = nessun filtro. */
+  contesto: Contesto | "";
 };
+
+/** F4: gli stati in cui il prezzo puo' ENTRARE (il caso e' il primo giorno). */
+export const CONDIZIONI = [
+  { id: "rsi_sotto_30", label: "sotto 30 di RSI" },
+  { id: "rsi_sopra_70", label: "sopra 70 di RSI" },
+  { id: "sotto_ema200", label: "sotto la media a 200 sedute" },
+  { id: "sopra_ema200", label: "sopra la media a 200 sedute" },
+  { id: "massimo_52s", label: "su un nuovo massimo a 52 settimane" },
+  { id: "minimo_52s", label: "su un nuovo minimo a 52 settimane" },
+] as const;
+export type Condizione = (typeof CONDIZIONI)[number]["id"];
+
+/** F5: il contesto macro letto il giorno prima di ogni caso. */
+export const CONTESTI = [
+  { id: "vix_alto", label: "VIX alto (terzo superiore della sua storia fino ad allora)" },
+  { id: "vix_basso", label: "VIX basso (terzo inferiore della sua storia fino ad allora)" },
+  { id: "curva_invertita", label: "curva dei tassi invertita (10 anni sotto i 2)" },
+  { id: "curva_positiva", label: "curva dei tassi positiva" },
+] as const;
+export type Contesto = (typeof CONTESTI)[number]["id"];
+
+/** Le domande che accettano il filtro di contesto. */
+export const CON_CONTESTO: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
 
 function num(v: string | null, def: number, lo: number, hi: number): number {
   const n = Number(v);
@@ -68,6 +97,8 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     netto: (sp.get("netto") ?? "").trim().toUpperCase(),
     sogliaCali: num(sp.get("soglia_cali"), 10, 2, 90),
     sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
+    condizione: CONDIZIONI.find((c) => c.id === sp.get("condizione"))?.id ?? "rsi_sotto_30",
+    contesto: CONTESTI.find((c) => c.id === sp.get("contesto"))?.id ?? "",
   };
 }
 
@@ -94,6 +125,12 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
     n.set("orizzonte", String(p.orizzonte));
   }
   if (p.modello === "cali") n.set("soglia_cali", String(p.sogliaCali));
+  if (p.modello === "dopo_livello") {
+    n.set("condizione", p.condizione);
+    n.set("orizzonte", String(p.orizzonte));
+  }
+  if (p.modello === "cono") n.set("orizzonte", String(p.orizzonte));
+  if (CON_CONTESTO.includes(p.modello) && p.contesto) n.set("contesto", p.contesto);
   if (CON_NETTO.includes(p.modello) && p.netto) n.set("netto", p.netto);
   return n;
 }

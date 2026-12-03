@@ -298,4 +298,41 @@ describe("StudioPage", () => {
     expect(await screen.findByText("+0,29 R")).toBeInTheDocument();
     expect(screen.getByText("a caso 38% obiettivo · rapporto 1,6")).toBeInTheDocument();
   });
+
+  it("dopo un livello, con il contesto e la sua base (F4, F5)", async () => {
+    risposte["/api/studio/dopo_livello"] = {
+      simbolo: "AAPL", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { condizione: "rsi_sotto_30", orizzonte: 21 },
+      oggi: { data: "2026-12-02", dentro: true, valore: 27.4 },
+      contesto: { nome: "vix_alto", casi_esclusi_senza_dato: 3 },
+      base_contesto: { ...misura(0.015), mediana: 0.017 },
+    };
+    monta("/studio?simbolo=AAPL&modello=dopo_livello&condizione=rsi_sotto_30&orizzonte=21&contesto=vix_alto");
+    expect(await screen.findByText(/è entrato sotto 30 di RSI \(il primo giorno/)).toBeInTheDocument();
+    expect(screen.getByText(/solo con VIX alto/)).toBeInTheDocument();
+    expect(screen.getByText(/Il solo contesto, in ogni giorno, dà una mediana di \+1,7%/)).toBeInTheDocument();
+    expect(screen.getByText(/3 casi esclusi/)).toBeInTheDocument();
+    expect(screen.getByText("Lo stato c'è oggi")).toBeInTheDocument();
+    expect(screen.getByText("Solo il contesto, ogni giorno")).toBeInTheDocument();
+    // Niente griglia di sensibilita': non ha una soglia da far variare.
+    expect(screen.queryByRole("region", { name: /Sensibilità/ })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Contesto di mercato" })).toHaveValue("vix_alto");
+  });
+
+  it("il cono: percentili e livelli da oggi (F7)", async () => {
+    risposte["/api/studio/cono"] = {
+      simbolo: "AAPL", orizzonte: 2, finestre_disgiunte: 1200,
+      punti: [
+        { seduta: 1, n: 2500, p5: -0.03, p25: -0.01, p50: 0.001, p75: 0.012, p95: 0.031 },
+        { seduta: 2, n: 2499, p5: -0.042, p25: -0.013, p50: 0.002, p75: 0.016, p95: 0.044 },
+      ],
+      oggi: { data: "2026-12-02", chiusura: 200, livelli: { p5: 191.6, p50: 200.4, p95: 208.8 } },
+    };
+    monta("/studio?simbolo=AAPL&modello=cono&orizzonte=2");
+    expect(await screen.findByText("−4,2% / +4,4%")).toBeInTheDocument();
+    expect(screen.getByText("192 – 209")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Percentili del rendimento di AAPL a 1-2 sedute/ })).toBeInTheDocument();
+    expect(screen.getByText(/1200 finestre\s+disgiunte/)).toBeInTheDocument();
+  });
 });

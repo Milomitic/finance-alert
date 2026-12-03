@@ -1,4 +1,4 @@
-import { CalendarRange, LineChart, Sigma, TrendingDown, Waves } from "lucide-react";
+import { CalendarRange, Gauge, LineChart, Sigma, Triangle, TrendingDown, Waves } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import type { Misura } from "@/api/studio";
@@ -23,6 +23,8 @@ export const ICONA_MODELLO: Record<string, LucideIcon> = {
   evento: Sigma,
   primo_passaggio: Waves,
   cali: TrendingDown,
+  dopo_livello: Gauge,
+  cono: Triangle,
 };
 
 /** Le spiegazioni dei tre termini che ogni risposta usa. */
