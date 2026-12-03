@@ -57,6 +57,24 @@ def dopo_movimento(
         s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti)}
 
 
+@router.get("/sensibilita")
+def sensibilita(
+    simbolo: str,
+    sedute: int = Query(5, ge=1, le=63),
+    soglia_pct: float = Query(-10.0, ge=-90, le=500),
+    netto: str | None = None,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """La stessa domanda di `dopo_movimento` su soglie e orizzonti vicini, con
+    la correzione per famiglia su tutte le celle."""
+    if soglia_pct == 0:
+        raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
+    s, esiti = _al_netto(db, _serie(db, simbolo), netto)
+    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None,
+            "sedute": sedute, **ss.sensibilita(s, sedute=sedute, soglia_pct=soglia_pct, esiti=esiti)}
+
+
 @router.get("/stagionalita")
 def stagionalita(
     simbolo: str,
@@ -77,21 +95,26 @@ def evento(
     simbolo: str,
     tipo: str = Query("trimestrali", pattern="^(trimestrali|macro)$"),
     serie_macro: str | None = None,
+    sorpresa: str = Query("tutte", pattern="^(tutte|battute|mancate)$"),
     orizzonte: int = Query(5, ge=1, le=ss.DOPO),
     netto: str | None = None,
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """`tipo=trimestrali`: le trimestrali passate del titolo. `tipo=macro` con
-    `serie_macro` (id FRED, es. CPIAUCSL): i rilasci di quella serie."""
+    `serie_macro` (id FRED, es. CPIAUCSL): i rilasci di quella serie.
+    `sorpresa` vale solo per le trimestrali: battute o mancate rispetto alla
+    stima dell'EPS."""
+    sorprese = None
     if tipo == "macro":
         if not serie_macro:
             raise HTTPException(status_code=422, detail="serve serie_macro")
         date_ = ss.date_macro(db, serie_macro)
     else:
-        date_ = ss.date_trimestrali(simbolo)
+        date_, sorprese = ss.date_trimestrali_e_sorprese(simbolo, sorpresa)
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    return {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro, "netto": netto.upper() if netto else None,
+    return {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro,
+            "sorpresa": sorpresa if tipo == "trimestrali" else None, "sorprese": sorprese, "netto": netto.upper() if netto else None,
             "eventi": len(date_), **ss.evento(s, date_, orizzonte=orizzonte, esiti=esiti)}
 
 

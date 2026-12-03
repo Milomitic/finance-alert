@@ -192,7 +192,11 @@ def test_studio_sceglie_la_rotta_e_limita_l_orizzonte_dell_evento(monkeypatch) -
     monkeypatch.setattr(srv, "chiama", lambda p, q=None: chiamate.append((p, q)) or {})
     srv.studio("evento", " aapl ", orizzonte=30)
     assert chiamate[-1] == ("/api/studio/evento", {"simbolo": "AAPL", "tipo": "trimestrali",
-                                                   "serie_macro": None, "orizzonte": 10})
+                                                   "serie_macro": None, "sorpresa": "tutte", "orizzonte": 10})
+    srv.studio("evento", "AAPL", sorpresa="mancate")
+    assert chiamate[-1][1]["sorpresa"] == "mancate"
+    srv.studio("sensibilita", "SOXL", soglia_pct=-20)
+    assert chiamate[-1] == ("/api/studio/sensibilita", {"simbolo": "SOXL", "sedute": 5, "soglia_pct": -20})
     srv.studio("stagionalita", "^GSPC")
     assert chiamate[-1][0] == "/api/studio/stagionalita"
     srv.studio("dopo_movimento", "SOXL", soglia_pct=-20)

@@ -309,27 +309,35 @@ def esiti_piani() -> Any:
 
 @mcp.tool(annotations=SOLA_LETTURA)
 def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.0,
-           orizzonte: int = 21, tipo: str = "trimestrali", serie_macro: str | None = None) -> Any:
+           orizzonte: int = 21, tipo: str = "trimestrali", serie_macro: str | None = None,
+           sorpresa: str = "tutte") -> Any:
     """Statistica storica di un simbolo (pagina Studio). modello:
     - "dopo_movimento": le `orizzonte` sedute dopo ogni variazione di almeno
-      `soglia_pct`% in `sedute` sedute (negativa = un calo);
+      `soglia_pct`% in `sedute` sedute (negativa = un calo); la risposta dice
+      anche se la condizione e' vera oggi (`oggi`);
+    - "sensibilita": la stessa domanda su soglie (0,6x-1,5x) e orizzonti
+      (5/10/21/63) vicini, con la correzione per famiglia: dice se la
+      conclusione regge o dipende dalla soglia scelta;
     - "stagionalita": rendimento per mese e per giorno della settimana;
     - "evento": percorso attorno alle trimestrali (tipo="trimestrali") o ai
       rilasci di una serie FRED (tipo="macro", serie_macro="CPIAUCSL");
-      orizzonte al massimo 10.
+      orizzonte al massimo 10; `sorpresa` ("tutte", "battute", "mancate")
+      restringe le trimestrali a quelle con EPS sopra o sotto la stima.
     Ogni risposta ha casi, finestre indipendenti, intervallo e il caso base:
     confrontare sempre con la base."""
     s = simbolo.strip().upper()
     if modello == "dopo_movimento":
         return chiama("/api/studio/dopo_movimento", {"simbolo": s, "sedute": sedute,
                                                       "soglia_pct": soglia_pct, "orizzonte": orizzonte})
+    if modello == "sensibilita":
+        return chiama("/api/studio/sensibilita", {"simbolo": s, "sedute": sedute, "soglia_pct": soglia_pct})
     if modello == "stagionalita":
         return chiama("/api/studio/stagionalita", {"simbolo": s})
     if modello == "evento":
         return chiama("/api/studio/evento", {"simbolo": s, "tipo": tipo, "serie_macro": serie_macro,
-                                             "orizzonte": min(orizzonte, 10)})
+                                             "sorpresa": sorpresa, "orizzonte": min(orizzonte, 10)})
     return {"errore": f"modello sconosciuto: {modello}",
-            "modelli": ["dopo_movimento", "stagionalita", "evento"]}
+            "modelli": ["dopo_movimento", "sensibilita", "stagionalita", "evento"]}
 
 
 #: I simboli non-azionari che l'app sa servire (`LIVE_ASSET_DEFINITIONS` in

@@ -137,6 +137,7 @@ def primo_passaggio(
         return None
     lungo = lato == "long"
     stop_n = target_n = nessuno = 0
+    esiti_nessuno: list[float] = []
     i = 0
     while i + orizzonte < len(barre):
         ingresso = barre[i].chiusura
@@ -164,6 +165,9 @@ def primo_passaggio(
             target_n += 1
         else:
             nessuno += 1
+            # Il rendimento a fine finestra, col segno di chi e' in posizione.
+            rend = barre[i + orizzonte].chiusura / ingresso - 1.0
+            esiti_nessuno.append(rend if lungo else -rend)
         i += orizzonte
     n = stop_n + target_n + nessuno
     if n == 0:
@@ -172,6 +176,7 @@ def primo_passaggio(
     return {
         "finestre": n, "stop": stop_n, "target": target_n, "nessuno": nessuno,
         "orizzonte": orizzonte,
+        "rendimento_nessuno": sum(esiti_nessuno) / len(esiti_nessuno) if esiti_nessuno else None,
         "stop_pct_ci": (round(lo * 100, 1), round(hi * 100, 1)),
         "dal": barre[0].data, "al": barre[-1].data,
     }

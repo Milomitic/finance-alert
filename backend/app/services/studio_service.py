@@ -245,8 +245,21 @@ def confronto(cond: dict, base: dict, stab: dict | None = None) -> dict:
     return {"differenza": diff, "intervallo_differenza": intervallo, "verdetto": verdetto}
 
 
+def _condizione(mossa: float, soglia: float) -> bool:
+    """La condizione dei casi storici: una variazione almeno pari alla soglia,
+    nel suo verso (negativa = un calo almeno pari). Proprietario unico, cosi'
+    «oggi» e la storia non possono divergere."""
+    return (soglia < 0 and mossa <= soglia) or (soglia > 0 and mossa >= soglia)
+
+
 def dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
                    esiti: list[float] | None = None) -> dict:
+    """Vedi `_dopo_movimento`: la risposta senza i valori grezzi dei casi."""
+    return _dopo_movimento(s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti)[0]
+
+
+def _dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
+                    esiti: list[float] | None = None) -> tuple[dict, list[float]]:
     """Le H sedute dopo ogni giorno in cui la variazione delle N sedute
     precedenti e' stata almeno `soglia_pct` (negativa = un calo almeno pari).
 
@@ -267,7 +280,7 @@ def dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
         date_base.append(d[t])
         partenze_base.append(t)
         mossa = c[t] / c[t - sedute] - 1.0
-        if (soglia < 0 and mossa <= soglia) or (soglia > 0 and mossa >= soglia):
+        if _condizione(mossa, soglia):
             casi.append(avanti)
             date_casi.append(d[t])
             mosse.append(mossa)
@@ -285,7 +298,55 @@ def dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
     passo = max(1, len(partenze_base) // 400)
     out["percorso"] = percorso_cumulato(e, partenze, orizzonte, partenze_base[::passo])
     out["escursioni"] = escursioni(e, partenze, orizzonte)
-    return out
+    # La condizione e' vera ADESSO? Stessa variazione, stessa soglia, calcolata
+    # sull'ultima seduta: dice se i casi di sopra descrivono la situazione di
+    # oggi o una che oggi non c'e'. Resta sul prezzo anche al netto.
+    oggi = None
+    if len(c) > sedute and c[-1] > 0 and c[-1 - sedute] > 0:
+        m_oggi = c[-1] / c[-1 - sedute] - 1.0
+        oggi = {"data": d[-1].isoformat(), "mossa": m_oggi, "dentro": _condizione(m_oggi, soglia)}
+    out["oggi"] = oggi
+    return out, casi
+
+
+# ─── Sensibilita' alla scelta di soglia e orizzonte ────────────────────────
+
+MOLTIPLICATORI_SOGLIA = (0.6, 0.8, 1.0, 1.25, 1.5)
+ORIZZONTI_SENSIBILITA = (5, 10, 21, 63)
+SOGLIA_MIN, SOGLIA_MAX = -90.0, 500.0   # il campo valido della rotta
+
+
+def sensibilita(s: Serie, *, sedute: int, soglia_pct: float, esiti: list[float] | None = None) -> dict:
+    """Lo stesso studio su una griglia di soglie e orizzonti vicini. Una
+    conclusione che regge solo per UNA soglia e' una scelta dei parametri,
+    non un fatto: la griglia lo mostra. Le celle sono una famiglia di
+    confronti, quindi `significativo` e' cio' che sopravvive a
+    Benjamini-Hochberg su TUTTE, e solo se il verdetto della cella e'
+    «diversa_dalla_base». Come in `stagionalita` il p-valore e' la t della
+    media contro zero con le finestre indipendenti per gradi di liberta',
+    qui sugli scarti dei casi dalla media della base."""
+    soglie: list[float] = []
+    for k in MOLTIPLICATORI_SOGLIA:
+        v = round(min(SOGLIA_MAX, max(SOGLIA_MIN, soglia_pct * k)), 1)
+        if v != 0 and v not in soglie:
+            soglie.append(v)
+    celle, pv = [], []
+    for sg in soglie:
+        for h in ORIZZONTI_SENSIBILITA:
+            r, casi = _dopo_movimento(s, sedute=sedute, soglia_pct=sg, orizzonte=h, esiti=esiti)
+            cond, base = r["condizione"], r["base"]
+            scarti = [v - base["media"] for v in casi] if base["media"] is not None else []
+            pv.append(p_valore(scarti, cond["finestre"]))
+            celle.append({
+                "soglia_pct": sg, "orizzonte": h, "casi": cond["casi"], "finestre": cond["finestre"],
+                "differenza": r["differenza"], "intervallo_differenza": r["intervallo_differenza"],
+                "mediana": cond["mediana"], "verdetto": r["verdetto"], "p_valore": pv[-1],
+            })
+    passano = benjamini_hochberg(pv)
+    for cella, ok in zip(celle, passano, strict=True):
+        cella["significativo"] = bool(ok and cella["verdetto"] == "diversa_dalla_base")
+    return {"soglie": soglie, "orizzonti": list(ORIZZONTI_SENSIBILITA), "celle": celle,
+            "confronti": len(celle), "sopravvissuti": sum(1 for c in celle if c["significativo"])}
 
 
 def stagionalita(s: Serie) -> dict:
@@ -427,7 +488,18 @@ def primo_passaggio(s: Serie, *, lato: str, target_pct: float, stop_pct: float, 
         lo, hi = wilson_interval(k, n)
         return [lo, hi]
 
+    # F8: in multipli di R (R = la distanza dello stop). Le quote sono sulle
+    # finestre; chi non ha toccato niente porta il suo rendimento a fine
+    # finestra, col segno di chi e' in posizione.
+    q_t, q_s, q_n = r["target"] / n, r["stop"] / n, r["nessuno"] / n
+    medio_n = r["rendimento_nessuno"]
+    r_atteso = (q_t * target_pct - q_s * stop_pct
+                + q_n * (medio_n * 100.0 if medio_n is not None else 0.0)) / stop_pct
     return {"disponibile": True, "finestre": n, "target": r["target"], "stop": r["stop"], "nessuno": r["nessuno"],
+            "rapporto_r": target_pct / stop_pct, "esito_medio_nessuno": medio_n, "r_atteso": r_atteso,
+            # La quota di target che darebbe una passeggiata SENZA deriva
+            # (rovina del giocatore): il confronto onesto per `target`/finestre.
+            "quota_target_casuale": stop_pct / (target_pct + stop_pct),
             "intervallo_target": iv(r["target"]), "intervallo_stop": iv(r["stop"]),
             "intervallo_nessuno": iv(r["nessuno"]), "dal": r["dal"], "al": r["al"],
             "verdetto": "non_concludente" if n < MIN_FINESTRE else "descritto",
@@ -519,19 +591,36 @@ def serie_di(db: Session, simbolo: str) -> Serie | None:
     return serie
 
 
-def date_trimestrali(simbolo: str) -> list[date]:
+def date_trimestrali(simbolo: str, sorpresa: str = "tutte") -> list[date]:
+    """Le date delle trimestrali passate. `sorpresa`: «battute» (EPS reale >=
+    stima), «mancate» (< stima); gli eventi senza stima non sono ne' l'una ne'
+    l'altra e restano solo in «tutte»."""
+    return date_trimestrali_e_sorprese(simbolo, sorpresa)[0]
+
+
+def date_trimestrali_e_sorprese(simbolo: str, sorpresa: str = "tutte") -> tuple[list[date], dict]:
+    """Come `date_trimestrali`, piu' i conteggi su TUTTE le trimestrali con un
+    EPS reale: {"battute", "mancate", "senza_stima"}."""
     from app.services import stock_fundamentals_service as sfs  # noqa: PLC0415
 
     f = sfs._CACHE.get(simbolo.strip().upper())
-    out = []
+    out: list[date] = []
+    conti = {"battute": 0, "mancate": 0, "senza_stima": 0}
     for e in (f.earnings if f is not None else []):
         if e.eps_reported is None:
             continue
         try:
-            out.append(date.fromisoformat(str(e.date)[:10]))
+            g = date.fromisoformat(str(e.date)[:10])
         except ValueError:
             continue
-    return out
+        if e.eps_estimate is None:
+            esito = "senza_stima"
+        else:
+            esito = "battute" if e.eps_reported >= e.eps_estimate else "mancate"
+        conti[esito] += 1
+        if sorpresa == "tutte" or sorpresa == esito:
+            out.append(g)
+    return out, conti
 
 
 def date_macro(db: Session, serie: str) -> list[date]:
