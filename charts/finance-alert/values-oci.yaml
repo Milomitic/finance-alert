@@ -7,7 +7,7 @@ image:
   # GHCR, public package → the node pulls anonymously (OCIR is 403 on a pure
   # Always-Free tenancy). The tag below is stamped by CI (full commit sha).
   repository: ghcr.io/milomitic/finance-alert
-  tag: "6686a437733273b57ff328de839420529852d9e8"
+  tag: "b2b2471166283db6c383e66d793621c5ec9d3a9a"
   pullPolicy: IfNotPresent
 
 persistence:
