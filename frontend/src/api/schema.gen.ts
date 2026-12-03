@@ -184,6 +184,7 @@ export interface BorsaOut {
   prossima_fase: string | null;
   dalle: string | null;
   festivita_note: boolean;
+  prossime_chiusure?: ChiusuraOut[];
 }
 
 export interface BulkAction {
@@ -272,6 +273,12 @@ export interface CatalogoOut {
   senza_settore: number;
   senza_capitalizzazione: number;
   fermi?: TitoloFermoOut[];
+}
+
+export interface ChiusuraOut {
+  data: string;
+  tipo: string;
+  chiude_alle: string | null;
 }
 
 export interface CompanyProfileOut {

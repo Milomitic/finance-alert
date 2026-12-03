@@ -56,10 +56,36 @@ def stato(regione: str, adesso: datetime) -> dict:
     return {"fase": "chiusa", "fino_alle": None, "prossima_fase": None, "dalle": None}
 
 
+#: Quanti giorni avanti si guardano le chiusure imminenti.
+GIORNI_AVANTI = 30
+
+
+def prossime_chiusure(regione: str, oggi: date, giorni: int = GIORNI_AVANTI) -> list[dict]:
+    """Le feste e le chiusure anticipate fra oggi (compreso) e `giorni` avanti,
+    in ordine. Solo dove il calendario dell'app le ha (`chiusure_borsa`): per
+    le altre borse l'elenco e' vuoto, e `festivita_note` dice perche'.
+
+    [{"data": "AAAA-MM-GG", "tipo": "festa"|"anticipata", "chiude_alle": "HH:MM" | None}]
+    """
+    out: list[dict] = []
+    for k in range(giorni + 1):
+        g = oggi + timedelta(days=k)
+        if g.weekday() >= 5:
+            continue
+        if chiusure_borsa.chiusa(regione, g):
+            out.append({"data": g.isoformat(), "tipo": "festa", "chiude_alle": None})
+        elif (ora := chiusure_borsa.chiusura_anticipata(regione, g)) is not None:
+            out.append({"data": g.isoformat(), "tipo": "anticipata", "chiude_alle": ora.strftime("%H:%M")})
+    return out
+
+
 def sessioni(adesso: datetime | None = None) -> dict:
+    from app.services.live_quote_service import _MARKET_HOURS_LOCAL  # noqa: PLC0415
+
     adesso = adesso or datetime.now(UTC)
-    return {
-        "adesso": adesso.isoformat(),
-        "borse": [{"regione": r, "nome": n, "festivita_note": r in chiusure_borsa.CHIUSURE, **stato(r, adesso)}
-                  for r, n in BORSE],
-    }
+    borse = []
+    for r, n in BORSE:
+        oggi_locale = adesso.astimezone(ZoneInfo(_MARKET_HOURS_LOCAL[r][0])).date()
+        borse.append({"regione": r, "nome": n, "festivita_note": r in chiusure_borsa.CHIUSURE,
+                      "prossime_chiusure": prossime_chiusure(r, oggi_locale), **stato(r, adesso)})
+    return {"adesso": adesso.isoformat(), "borse": borse}

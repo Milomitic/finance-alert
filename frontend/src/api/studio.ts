@@ -34,7 +34,13 @@ export type Confronto = {
 
 /** FA-193: un caso, dal piu' recente. `episodio` e' la finestra indipendente
  *  (numerata in ordine di tempo da 1), `primo` il suo primo giorno. */
-export type Caso = { data: string; esito: number; episodio: number; primo: boolean; mossa?: number };
+export type Caso = {
+  data: string; esito: number; episodio: number; primo: boolean; mossa?: number;
+  /** Il punto peggiore e il migliore della finestra, dal prezzo d'ingresso. */
+  mae?: number; mfe?: number;
+  /** Il calo piu' profondo subito PRIMA del giorno del massimo della finestra. */
+  calo_prima_del_massimo?: number;
+};
 
 /** FA-194: il rendimento cumulato seduta per seduta. */
 export type PuntoPercorso = {
@@ -44,6 +50,13 @@ export type PuntoPercorso = {
 
 export type Escursioni = {
   mae_mediana: number; mae_p10: number; mfe_mediana: number; mfe_p90: number; casi: number;
+  /** Il calo subito prima di arrivare al massimo della finestra (2026-12-03). */
+  calo_prima_mediana?: number; calo_prima_p10?: number;
+};
+
+/** Le stesse mediane su tutte le finestre della stessa lunghezza: il caso base. */
+export type EscursioniBase = {
+  mae_mediana: number; mfe_mediana: number; calo_prima_mediana: number; casi: number;
 };
 
 export type DopoMovimento = Confronto & {
@@ -54,6 +67,7 @@ export type DopoMovimento = Confronto & {
   elenco_casi?: Caso[];
   percorso?: PuntoPercorso[];
   escursioni?: Escursioni | null;
+  escursioni_base?: EscursioniBase | null;
   /** F1 (2026-12-03): la stessa condizione calcolata sull'ultima seduta. */
   oggi?: { data: string; mossa: number; dentro: boolean } | null;
   /** F5: i casi ristretti a un contesto macro; la base resta tutte le finestre. */
@@ -114,6 +128,8 @@ export type Evento = Confronto & {
   sorpresa?: string | null;
   sorprese?: { battute: number; mancate: number; senza_stima: number } | null;
   orizzonte: number;
+  escursioni?: Escursioni | null;
+  escursioni_base?: EscursioniBase | null;
 };
 
 /** FA-196 */
@@ -155,7 +171,13 @@ export type Cali = {
   sedute_recupero_mediane: number | null;
   sedute_discesa_mediane: number | null;
   corrente: { profondita: number; picco: string; sedute_dal_picco: number } | null;
+  /** Quanti cali PASSATI (escluso quello in corso) sono stati piu' profondi di oggi. */
   episodi_piu_profondi_del_corrente: number;
+  /** I cali passati oltre la soglia, escluso quello in corso. */
+  cali_passati?: number;
+  /** Quanti cali passati sono stati meno profondi di oggi. */
+  meno_profondi_del_corrente?: number;
+  corrente_in_corso?: boolean;
   sott_acqua: { data: string; valore: number }[];
 };
 

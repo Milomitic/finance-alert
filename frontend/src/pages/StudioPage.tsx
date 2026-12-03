@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, FlaskConical, History, Link2, LineChart, Radar } from "lucide-react";
+import { Check, FlaskConical, History, Link2, LineChart, PanelLeftClose, PanelLeftOpen, Radar } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -9,10 +9,11 @@ import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
-import { SectionTitle } from "@/components/ui/section-title";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
+import { cn } from "@/lib/utils";
 import { CON_NETTO, CONDIZIONI, CONTESTI, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
-import { ICONA_COLONNA, TESTATA_COLONNA } from "@/lib/stileScheda";
+import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
 import { Button } from "@/components/ui/button";
 import { ElencoCasi } from "@/components/studio/ElencoCasi";
@@ -22,7 +23,7 @@ import { ICONA_MODELLO } from "@/lib/studioParti";
 import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/RisultatiNuovi";
 import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { RisultatoCono } from "@/components/studio/RisultatoCono";
-import { FraseEscursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
+import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 
 /* ─── Studio: statistica storica di un simbolo (FA-157) ───────────────────
@@ -168,7 +169,10 @@ function Risultato({ p, onEsempio }: {
           {!livello && r.oggi && <CondizioneOggi oggi={r.oggi as NonNullable<DopoMovimento["oggi"]>} simbolo={p.simbolo} sedute={p.sedute} />}
           <RigaVerdetto c={r} finestre={r.condizione.finestre} />
         </>}
-        numeri={<Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />}
+        numeri={<>
+          <Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />
+          {r.escursioni && r.condizione.casi > 0 && <Escursioni e={r.escursioni} base={r.escursioni_base} orizzonte={p.orizzonte} />}
+        </>}
         grafico={r.percorso && r.percorso.length > 1 && r.condizione.casi > 0 ? (
           <>
             <Titolo>Percorso</Titolo>
@@ -176,7 +180,6 @@ function Risultato({ p, onEsempio }: {
             <GraficoPercorso percorso={r.percorso}
               etichetta={`Rendimento cumulato di ${p.simbolo} nelle ${p.orizzonte} sedute dopo il movimento`} />
             <LegendaPercorso conSingoli={false} />
-            {r.escursioni && <FraseEscursioni e={r.escursioni} orizzonte={p.orizzonte} />}
           </>
         ) : undefined}
         affianco={<Distribuzione cond={r.condizione} base={r.base} fasce={r.istogramma} />}
@@ -278,7 +281,10 @@ function Risultato({ p, onEsempio }: {
         )}
       </>}
       verdetto={<RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />}
-      numeri={<Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />}
+      numeri={<>
+        <Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />
+        {r.escursioni && r.a_orizzonte.casi > 0 && <Escursioni e={r.escursioni} base={r.escursioni_base} orizzonte={r.orizzonte} />}
+      </>}
       grafico={r.percorso.length > 1 ? (
         <>
           <Titolo>Percorso attorno all&apos;evento</Titolo>
@@ -439,6 +445,8 @@ function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
   return `${p.simbolo} · ${sogliaInFrase(p.soglia)} in ${p.sedute} · ${p.orizzonte} sedute`;
 }
 
+const CHIAVE_DOMANDA_CHIUSA = "studio.domandaChiusa";
+
 export default function StudioPage() {
   const [sp, setSp] = useSearchParams();
   const p = parametriDaUrl(sp);
@@ -481,42 +489,79 @@ export default function StudioPage() {
     setModuloAperto(false);
   };
 
+  // 2026-12-03: la colonna della domanda si chiude verso sinistra e il
+  // risultato prende tutta la larghezza. Solo da lg: sotto e' una colonna sola.
+  const [domandaChiusa, setDomandaChiusa] = useState(() => compattaSalvata(CHIAVE_DOMANDA_CHIUSA));
+  const chiudiDomanda = (v: boolean) => {
+    setDomandaChiusa(v);
+    salvaCompatta(CHIAVE_DOMANDA_CHIUSA, v);
+  };
+  const ristretta = domandaChiusa && !isPhone;
+
   return (
-    // FA-199: da lg due colonne, la domanda ferma a sinistra e il risultato a
-    // destra; sotto, una colonna sola come prima.
-    // 2026-12-01: a tutto schermo, senza `max-w-7xl` — su un monitor largo
-    // lasciava due bande vuote ai lati mentre il risultato si stringeva.
-    <div className="space-y-4 lg:grid lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 2xl:grid-cols-[440px_minmax(0,1fr)]">
-      <h1 className="sr-only">Studio</h1>
-      <Card className="lg:sticky lg:top-4">
-        <CardContent className="space-y-3 p-4">
-          <SectionTitle icon={FlaskConical} label="Studio" />
-          {chiuso ? (
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate font-medium">{riassunto(p)}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => setModuloAperto(true)}>Modifica</Button>
-            </div>
-          ) : (
-            <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola} />
-          )}
-          {!chiuso && <Recenti lista={recenti} corrente={queryCorrente} />}
-        </CardContent>
-      </Card>
-      <Card className="overflow-hidden">
-        {/* D-87: il risultato ripete la domanda, cosi' un link condiviso non
-            apre tabelle senza il titolo che le ha prodotte. */}
-        {p.simbolo !== "" && <IntestazioneRisultato p={p} />}
-        <CardContent className="space-y-3 p-4 xl:p-5">
-          <Risultato
-            p={p}
-            onEsempio={(q) => {
-              const n = new URLSearchParams(q);
-              setSp(n);
-              setBozza(parametriDaUrl(n));
-            }}
-          />
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      <TitoloPagina icona={FlaskConical} titolo="Studio"
+        descrizione="Come si è comportato un titolo o un mercato dopo un evento, contro il caso base della sua storia." />
+      {/* FA-199: da lg due colonne, la domanda ferma a sinistra e il risultato
+          a destra; sotto, una colonna sola. Il risultato e' alto al massimo
+          quanto la finestra e scorre al suo interno. ⚠️ Classi letterali: il
+          purger di Tailwind non vede una griglia composta a runtime. */}
+      <div className={cn(
+        "space-y-4 lg:grid lg:items-start lg:gap-4 lg:space-y-0",
+        ristretta
+          ? "lg:grid-cols-[2.75rem_minmax(0,1fr)]"
+          : "lg:grid-cols-[460px_minmax(0,1fr)] 2xl:grid-cols-[520px_minmax(0,1fr)]",
+      )}>
+        {ristretta ? (
+          <Card className="hidden lg:sticky lg:top-0 lg:flex lg:justify-center lg:py-3">
+            <button type="button" onClick={() => chiudiDomanda(false)}
+              aria-label="Mostra la domanda" title="Mostra la domanda"
+              className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+              <PanelLeftOpen className="h-4 w-4" aria-hidden />
+            </button>
+          </Card>
+        ) : (
+          <Card className="lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10.5rem)] lg:overflow-y-auto">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className={TESTATA_COLONNA}>
+                  <FlaskConical className={ICONA_COLONNA} aria-hidden />
+                  La domanda
+                </span>
+                <button type="button" onClick={() => chiudiDomanda(true)}
+                  aria-label="Nascondi la domanda" title="Nascondi la domanda"
+                  className="hidden h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground lg:grid">
+                  <PanelLeftClose className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+              {chiuso ? (
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate font-medium">{riassunto(p)}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setModuloAperto(true)}>Modifica</Button>
+                </div>
+              ) : (
+                <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola} />
+              )}
+              {!chiuso && <Recenti lista={recenti} corrente={queryCorrente} />}
+            </CardContent>
+          </Card>
+        )}
+        <Card className="overflow-hidden lg:flex lg:max-h-[calc(100dvh-10.5rem)] lg:flex-col">
+          {/* D-87: il risultato ripete la domanda, cosi' un link condiviso non
+              apre tabelle senza il titolo che le ha prodotte. */}
+          {p.simbolo !== "" && <IntestazioneRisultato p={p} />}
+          <CardContent className="space-y-3 p-4 lg:min-h-0 lg:overflow-y-auto xl:p-5">
+            <Risultato
+              p={p}
+              onEsempio={(q) => {
+                const n = new URLSearchParams(q);
+                setSp(n);
+                setBozza(parametriDaUrl(n));
+              }}
+            />
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

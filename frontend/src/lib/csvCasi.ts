@@ -15,11 +15,14 @@ function cella(v: number | null | undefined): string {
 }
 
 export function csvDeiCasi(casi: readonly Caso[], conMossa: boolean): string {
-  const intestazione = ["data", ...(conMossa ? ["mossa_pct"] : []), "esito_pct", "episodio", "primo_giorno_episodio"];
+  const conEsc = casi.some((c) => c.mae != null);
+  const intestazione = ["data", ...(conMossa ? ["mossa_pct"] : []), "esito_pct",
+    ...(conEsc ? ["peggio_pct", "meglio_pct", "calo_prima_del_massimo_pct"] : []), "episodio", "primo_giorno_episodio"];
   const righe = casi.map((c) => [
     c.data,
     ...(conMossa ? [cella(c.mossa)] : []),
     cella(c.esito),
+    ...(conEsc ? [cella(c.mae), cella(c.mfe), cella(c.calo_prima_del_massimo)] : []),
     String(c.episodio),
     c.primo ? "si" : "no",
   ].join(";"));

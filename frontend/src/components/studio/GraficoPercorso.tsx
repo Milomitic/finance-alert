@@ -1,7 +1,9 @@
-import type { Escursioni, PuntoPercorso } from "@/api/studio";
+import type { Escursioni as EscursioniT, EscursioniBase, PuntoPercorso } from "@/api/studio";
+import { Tessere, Titolo } from "@/components/studio/parti";
 import { GraficoSvg, type SerieGrafico } from "@/components/ui/grafico-svg";
 import { NEUTRO } from "@/lib/coloriGrafico";
 import { pct } from "@/lib/studio";
+import { tono } from "@/lib/studioParti";
 
 /* ─── Il percorso di uno studio, con la banda (FA-194) ────────────────────
  *
@@ -64,13 +66,29 @@ export function LegendaPercorso({ conSingoli, conBase = true }: { conSingoli: bo
 
 /** «Nel caso tipico la discesa massima e' stata −4,1%; in un caso su dieci
  *  ha superato −11,2%.» */
-export function FraseEscursioni({ e, orizzonte }: { e: Escursioni; orizzonte: number }) {
+/** Quanto si e' dovuto sopportare lungo la strada (2026-12-03): la discesa
+ *  massima, la salita massima e il calo subito PRIMA di arrivare al massimo,
+ *  ognuno accanto alla stessa misura su tutte le finestre. Il terzo e' quello
+ *  che dice se il guadagno migliore era raggiungibile senza saltare uno stop. */
+export function Escursioni({ e, base, orizzonte }: { e: EscursioniT; base?: EscursioniBase | null; orizzonte: number }) {
+  const sottoBase = (v: number | undefined) => (base && v != null ? `base ${pct(v, 1)}` : undefined);
   return (
-    <p className="text-sm">
-      Lungo le {orizzonte} sedute, nel caso tipico la discesa massima è stata{" "}
-      <strong className="tabular-nums">{pct(e.mae_mediana, 1)}</strong>; in un caso su dieci ha superato{" "}
-      <strong className="tabular-nums">{pct(e.mae_p10, 1)}</strong>. La salita massima tipica è stata{" "}
-      <span className="tabular-nums">{pct(e.mfe_mediana, 1)}</span>.
-    </p>
+    <div className="space-y-2">
+      <Titolo>Lungo le {orizzonte} sedute</Titolo>
+      <Tessere tessere={[
+        { nome: "Discesa massima", valore: pct(e.mae_mediana, 1), tono: tono(e.mae_mediana),
+          sotto: [sottoBase(base?.mae_mediana), `1 su 10 oltre ${pct(e.mae_p10, 1)}`].filter(Boolean).join(" · "),
+          aiuto: "Il punto più basso toccato nella finestra, dal prezzo d'ingresso. Mediana dei casi." },
+        { nome: "Salita massima", valore: pct(e.mfe_mediana, 1), tono: tono(e.mfe_mediana),
+          sotto: [sottoBase(base?.mfe_mediana), `1 su 10 oltre ${pct(e.mfe_p90, 1)}`].filter(Boolean).join(" · "),
+          aiuto: "Il punto più alto toccato nella finestra, dal prezzo d'ingresso. Mediana dei casi." },
+        ...(e.calo_prima_mediana != null ? [{
+          nome: "Calo prima del massimo", valore: pct(e.calo_prima_mediana, 1), tono: tono(e.calo_prima_mediana),
+          sotto: [sottoBase(base?.calo_prima_mediana),
+            e.calo_prima_p10 != null ? `1 su 10 oltre ${pct(e.calo_prima_p10, 1)}` : undefined].filter(Boolean).join(" · "),
+          aiuto: "Il calo più profondo subito prima del giorno in cui la finestra ha toccato il suo massimo: quanto bisognava reggere per arrivarci. Misurato sulle chiusure.",
+        }] : []),
+      ]} />
+    </div>
   );
 }

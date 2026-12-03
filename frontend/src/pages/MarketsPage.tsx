@@ -9,7 +9,7 @@ import { OrariBorse } from "@/components/markets/OrariBorse";
 import { TabellaPanoramica } from "@/components/markets/TabellaPanoramica";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryError } from "@/components/ui/query-error";
-import { SectionTitle } from "@/components/ui/section-title";
+import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { useLiveAssets, useMercatiEstesi } from "@/hooks/useLiveAssets";
 import { usePanoramica } from "@/hooks/useMercati";
 import { unisciRighe } from "@/lib/panoramica";
@@ -39,10 +39,10 @@ export default function MarketsPage() {
   }, [hash, pronta]);
   return (
     <div className="space-y-4">
-      <h1 className="sr-only">Mercati</h1>
+      <TitoloPagina icona={Globe2} titolo="Mercati"
+        descrizione="Indici, materie prime, valute e crypto: a che punto sono, su settimane e mesi." />
       <Card>
         <CardContent className="space-y-3 p-3 sm:p-4">
-          <SectionTitle icon={Globe2} label="Mercati" />
           {/* FA-191: in che fase e' ogni borsa, e quanto manca al cambio. */}
           <OrariBorse />
           {/* FA-188: tassi, volatilita' attesa, ampiezza, dollaro. */}

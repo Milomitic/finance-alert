@@ -283,7 +283,15 @@ export function Scheletro({ frase, verdetto, numeri, grafico, affianco, dettagli
 }) {
   return (
     <div className="space-y-4">
-      {frase && <p className="text-sm">{frase}</p>}
+      {/* 2026-12-03: la frase e' la risposta, quindi sta in evidenza: un
+          riquadro col filo del colore primario, corpo piu' grande, e i
+          numeri in grassetto ovunque la frase li metta. */}
+      {frase && (
+        <div className="rounded-lg border border-primary/25 border-l-4 border-l-primary bg-primary/[0.06] px-4 py-3">
+          <span className="mb-1 block text-[0.6875rem] font-semibold uppercase tracking-wider text-primary">In sintesi</span>
+          <p className="text-[0.95rem] leading-relaxed text-foreground [&_.tabular-nums]:font-semibold">{frase}</p>
+        </div>
+      )}
       {verdetto}
       {numeri}
       {(grafico || affianco) && (

@@ -2,6 +2,7 @@ import { AlertTriangle, CircleDashed } from "lucide-react";
 
 import type { Cali, PrimoPassaggio } from "@/api/studio";
 import { Avviso, Dettagli, Scheletro, Tessere, Titolo } from "@/components/studio/parti";
+import { TabellaDivisa } from "@/components/studio/TabellaDivisa";
 import { SPIEGAZIONI, tono } from "@/lib/studioParti";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { GIU } from "@/lib/coloriGrafico";
@@ -99,9 +100,12 @@ export function RisultatoCali({ r }: { r: Cali }) {
         <>
           Oggi {r.simbolo} è{" "}
           <strong className="tabular-nums">{pct(r.corrente.profondita, 1)}</strong> sotto il massimo del {data(r.corrente.picco)}
-          {r.numero > 0 && (
-            <>; il calo di oggi è più profondo di <strong>{r.episodi_piu_profondi_del_corrente}</strong> dei {r.numero} cali oltre il{" "}
-              {r.soglia_pct}% dal {data(r.dal)}</>
+          {r.cali_passati != null && r.meno_profondi_del_corrente != null && r.cali_passati > 0 && (
+            <>: un calo più profondo di <strong className="tabular-nums">{r.meno_profondi_del_corrente}</strong> dei{" "}
+              {r.cali_passati} cali passati oltre il {r.soglia_pct}% dal {data(r.dal)}
+              {r.episodi_piu_profondi_del_corrente === 0
+                ? ", il più profondo di tutti"
+                : <> (più profondi: <span className="tabular-nums">{r.episodi_piu_profondi_del_corrente}</span>)</>}</>
           )}. Descrive il passato, non lo prevede.
         </>
       ) : undefined}
@@ -132,30 +136,26 @@ export function RisultatoCali({ r }: { r: Cali }) {
       </>}
       dettagli={r.episodi.length > 0 ? (
         <Dettagli titolo={`I ${r.episodi.length} cali, dal più recente`} aperto>
-          <div className="max-h-72 overflow-y-auto">
-            <table className="w-full text-sm tabular-nums">
-              <thead className="sticky top-0 bg-card">
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="py-1 pr-2 font-medium">Massimo</th>
-                  <th className="py-1 pr-2 font-medium">Minimo</th>
-                  <th className="py-1 pr-2 text-right font-medium">Calo</th>
-                  <th className="py-1 pr-2 text-right font-medium">Discesa</th>
-                  <th className="py-1 text-right font-medium">Recupero</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...r.episodi].reverse().map((e) => (
-                  <tr key={e.picco} className="border-b last:border-0">
-                    <td className="py-1 pr-2">{data(e.picco)}</td>
-                    <td className="py-1 pr-2">{data(e.minimo)}</td>
-                    <td className={cn("py-1 pr-2 text-right font-semibold", TESTO_GIU)}>{pct(e.profondita, 1)}</td>
-                    <td className="py-1 pr-2 text-right">{e.sedute_discesa} sedute</td>
-                    <td className="py-1 text-right">{e.sedute_recupero == null ? "non ancora" : `${e.sedute_recupero} sedute`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* Dal piu' recente, per data del massimo: non si conta sull'ordine
+              in cui arrivano dal server. */}
+          <TabellaDivisa
+            righe={[...r.episodi].sort((a, b) => b.picco.localeCompare(a.picco))}
+            intestazione={<>
+              <th className="py-1 pr-2 font-medium">Massimo</th>
+              <th className="py-1 pr-2 font-medium">Minimo</th>
+              <th className="py-1 pr-2 text-right font-medium">Calo</th>
+              <th className="py-1 pr-2 text-right font-medium">Discesa</th>
+              <th className="py-1 text-right font-medium">Recupero</th>
+            </>}
+            riga={(e) => (
+              <tr key={e.picco} className="border-b last:border-0">
+                <td className="py-1 pr-2">{data(e.picco)}</td>
+                <td className="py-1 pr-2">{data(e.minimo)}</td>
+                <td className={cn("py-1 pr-2 text-right font-semibold", TESTO_GIU)}>{pct(e.profondita, 1)}</td>
+                <td className="py-1 pr-2 text-right">{e.sedute_discesa} sedute</td>
+                <td className="py-1 text-right">{e.sedute_recupero == null ? "in corso" : `${e.sedute_recupero} sedute`}</td>
+              </tr>
+            )} />
         </Dettagli>
       ) : undefined}
     />

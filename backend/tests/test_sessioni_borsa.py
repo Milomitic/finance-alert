@@ -42,3 +42,28 @@ def test_il_fine_settimana_porta_al_lunedi_e_le_borse_senza_calendario_lo_dicono
     borse = {b["regione"]: b for b in sb.sessioni(sab)["borse"]}
     assert borse["US"]["festivita_note"] is True and borse["JP"]["festivita_note"] is False
     assert [b["nome"] for b in sb.sessioni(sab)["borse"]] == ["Tokyo", "Hong Kong", "Europa", "Londra", "New York"]
+
+
+
+def test_le_chiusure_imminenti_di_new_york_in_ordine_con_la_mezza_giornata():
+    """Dal 20/11/2026, trenta giorni: il Ringraziamento e il giorno dopo alle
+    13. La vigilia di Natale (24/12) e' oltre la finestra."""
+    from datetime import date
+
+    assert sb.prossime_chiusure("US", date(2026, 11, 20)) == [
+        {"data": "2026-11-26", "tipo": "festa", "chiude_alle": None},
+        {"data": "2026-11-27", "tipo": "anticipata", "chiude_alle": "13:00"},
+    ]
+
+
+def test_una_borsa_senza_calendario_non_inventa_chiusure_e_new_york_le_porta():
+    from datetime import date
+
+    assert sb.prossime_chiusure("JP", date(2026, 12, 20)) == []
+    r = sb.sessioni(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+    us = next(b for b in r["borse"] if b["regione"] == "US")
+    assert [(x["data"], x["tipo"]) for x in us["prossime_chiusure"]] == [
+        ("2026-12-24", "anticipata"), ("2026-12-25", "festa"),
+        ("2027-01-01", "festa"), ("2027-01-18", "festa"),
+    ]
+    assert next(b for b in r["borse"] if b["regione"] == "JP")["prossime_chiusure"] == []

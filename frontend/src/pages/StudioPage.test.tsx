@@ -132,17 +132,24 @@ describe("StudioPage", () => {
       intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
       parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
       percorso: [0, 1, 2].map((k) => ({ seduta: k, media: 0.01 * k, mediana: 0.008 * k, p10: -0.02 * k, p90: 0.03 * k, base: 0.002 * k })),
-      escursioni: { mae_mediana: -0.041, mae_p10: -0.112, mfe_mediana: 0.065, mfe_p90: 0.2, casi: 12 },
+      escursioni: { mae_mediana: -0.041, mae_p10: -0.112, mfe_mediana: 0.065, mfe_p90: 0.2, casi: 12,
+        calo_prima_mediana: -0.023, calo_prima_p10: -0.087 },
+      escursioni_base: { mae_mediana: -0.031, mfe_mediana: 0.052, calo_prima_mediana: -0.015, casi: 900 },
       elenco_casi: [
-        { data: "2025-04-07", esito: 0.05, episodio: 6, primo: false, mossa: -0.12 },
+        { data: "2025-04-07", esito: 0.05, episodio: 6, primo: false, mossa: -0.12, mae: -0.064, mfe: 0.071, calo_prima_del_massimo: -0.033 },
         { data: "2025-04-04", esito: 0.08, episodio: 6, primo: true, mossa: -0.14 },
         { data: "2020-03-12", esito: -0.03, episodio: 5, primo: true, mossa: -0.2 },
       ],
     };
     monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21");
-    expect(await screen.findByText(/nel caso tipico la discesa massima è stata/)).toBeInTheDocument();
+    // 2026-12-03: le escursioni in tessere, ognuna col suo caso base.
+    expect(await screen.findByText("Calo prima del massimo")).toBeInTheDocument();
     expect(screen.getByText("−4,1%")).toBeInTheDocument();
-    expect(screen.getByText("−11,2%")).toBeInTheDocument();
+    expect(screen.getByText(/1 su 10 oltre −11,2%/)).toBeInTheDocument();
+    expect(screen.getByText(/base −1,5%/)).toBeInTheDocument();
+    // E caso per caso, nella tabella.
+    expect(screen.getByRole("columnheader", { name: "Calo prima del max" })).toBeInTheDocument();
+    expect(screen.getByText("−3,3%")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Rendimento cumulato di AAPL nelle 21 sedute/ })).toBeInTheDocument();
     expect(screen.getByText("I 12 casi (6 episodi)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Esporta CSV/ })).toBeInTheDocument();
@@ -186,11 +193,15 @@ describe("StudioPage", () => {
       simbolo: "^GSPC", soglia_pct: 10, dal: "1927-12-30",
       episodi: [{ picco: "2020-02-19", minimo: "2020-03-23", recupero: "2020-08-18", profondita: -0.339, sedute_discesa: 23, sedute_recupero: 103 }],
       numero: 30, recuperati: 29, profondita_mediana: -0.19, sedute_recupero_mediane: 250, sedute_discesa_mediane: 60,
-      corrente: { profondita: -0.063, picco: "2026-10-06", sedute_dal_picco: 36 }, episodi_piu_profondi_del_corrente: 0,
+      corrente: { profondita: -0.063, picco: "2026-10-06", sedute_dal_picco: 36 }, episodi_piu_profondi_del_corrente: 26,
+      cali_passati: 29, meno_profondi_del_corrente: 3, corrente_in_corso: true,
       sott_acqua: [{ data: "2020-01-02", valore: 0 }, { data: "2020-03-23", valore: -0.339 }, { data: "2026-11-26", valore: -0.063 }],
     };
     monta("/studio?simbolo=%5EGSPC&modello=cali&soglia_cali=10");
     expect(await screen.findByText(/sotto il massimo del 6\/10\/2026/)).toBeInTheDocument();
+    // 2026-12-03: il calo di oggi contro i cali PASSATI, e nel verso giusto.
+    expect(screen.getByText(/cali passati oltre il 10%/))
+      .toHaveTextContent(/più profondo di 3 dei 29 cali passati.*\(più profondi: 26\)/);
     expect(screen.getByText("−33,9%")).toBeInTheDocument();
     expect(screen.getByText("103 sedute")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Distanza di \^GSPC dal massimo precedente/ })).toBeInTheDocument();

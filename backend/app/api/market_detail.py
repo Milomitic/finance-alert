@@ -297,6 +297,14 @@ def get_confronto(
         raise HTTPException(status_code=404, detail=f"Nessuna storia per {e.simbolo}") from e
 
 
+class ChiusuraOut(BaseModel):
+    data: str
+    #: «festa» | «anticipata»
+    tipo: str
+    #: Ora locale della borsa, per una chiusura anticipata.
+    chiude_alle: str | None
+
+
 class BorsaOut(BaseModel):
     regione: str
     nome: str
@@ -307,6 +315,8 @@ class BorsaOut(BaseModel):
     dalle: str | None
     #: False: per questa borsa le festivita' non sono nel calendario dell'app.
     festivita_note: bool
+    #: Feste e chiusure anticipate dei prossimi 30 giorni (vuoto se non note).
+    prossime_chiusure: list[ChiusuraOut] = []
 
 
 class SessioniOut(BaseModel):
