@@ -69,6 +69,32 @@ class TestTheCovidLesson:
         assert _SPLIT_MIN_RATIO == 3.0
 
 
+class TestTheToleranceAppliesBelowThreeToo:
+    """SOXX, 2026-11-02: a 3:1 that landed BELOW 3 went unseen.
+
+    Three bars sat on the pre-split basis inside an adjusted series: price
+    x2.886, volume x0.19. That is 3.8% off 3:1 — inside the 8% tolerance, and
+    the opposite-direction volume is the split signature — but the floor was
+    checked on the raw ratio before the tolerance, so anything under 3.0 was
+    thrown away. Real splits land a few percent off on BOTH sides, because the
+    price moves that day in either direction.
+    """
+
+    def test_soxx_shape_is_detected(self):
+        b = find_basis_breaks(*_series((2.886, 0.19)))
+        assert len(b) == 1 and b[0].matched_ratio == 3.0
+
+    def test_forward_three_for_one_on_an_up_day_is_detected(self):
+        """Same thing mirrored: 3:1 forward with a +4% session -> x1/2.886."""
+        b = find_basis_breaks(*_series((1 / 2.886, 5.2)))
+        assert len(b) == 1 and b[0].matched_ratio == 3.0
+
+    def test_just_outside_the_tolerance_is_still_ignored(self):
+        """3 x (1 - 0.08) = 2.76: below it nothing matches, so the floor moved
+        by exactly the tolerance and not one step further toward 2:1."""
+        assert find_basis_breaks(*_series((2.74, 0.3))) == []
+
+
 class TestVolumeIsTheDiscriminator:
     def test_price_and_volume_must_move_in_opposite_directions(self):
         """A split does not change the money traded, only the share count. A

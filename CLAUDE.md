@@ -1701,6 +1701,22 @@ positives**, dozens dated 9-18 March 2020 — any ~30% single-day fall matches a
 separates a split from a crash: a split conserves dollar volume, a crash does
 not. **A 2:1 split is therefore NOT detected. That is the accepted cost.**
 
+⚠️ **The floor is 3 x (1 - tol) = 2.76, not 3.0** (2026-12-03). Until then the
+3.0 floor was checked BEFORE the tolerance, so a 3:1 on a day that moved
+against the split was thrown away: SOXX sat a month with three bars on the
+pre-split basis (x2.886 in, x1/3.41 out — the second 14% off, from a real −12%
+day), and the detector said "nessuna discontinuita'". Measured on the
+catalogue after the change: 3 hits -> 5, none lost; the two new ones (CAPR
+2026-07-27, CMPX 2026-04-27, both x0.356 on biotech news) are labelled REAL MOVE
+by `_source_verdict`. Repaired by overwriting just the three bars with the
+fresh download, which agreed with the other 2,509 shared bars (close within 0.5%); backup in
+`backend/data/basis-repair-backups/SOXX_pre_2026-12-03.csv`.
+
+⚠️ `_source_verdict` calls CAPR 2026-11-23 (x0.253) "dati sbagliati, indaga"
+because turnover was only x2.4 its six-month median. It is real: an FDA
+rejection, no declared split, no reversion. Thin turnover on a crash is the
+known limit of that heuristic, not a defect to repair.
+
 ### Two repair modes, and picking the wrong one destroys data
 
 - `--apply` wipes the series and re-downloads it. Correct ONLY when a fresh

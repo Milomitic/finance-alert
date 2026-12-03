@@ -365,7 +365,10 @@ def _near_split_ratio(ratio: float) -> float | None:
     if ratio <= 0:
         return None
     candidate = ratio if ratio >= 1.0 else 1.0 / ratio
-    if candidate < _SPLIT_MIN_RATIO:
+    # The tolerance applies to the floor too: a 3:1 on a day that moved
+    # against the split lands BELOW 3 (SOXX, 2026-11-02: x2.886, unseen until
+    # this). 3 x 0.92 = 2.76 stays far from 2:1, so the blind spot is unchanged.
+    if candidate < _SPLIT_MIN_RATIO * (1.0 - _SPLIT_TOLERANCE):
         return None
     for r in _SPLIT_RATIOS:
         if abs(candidate - r) / r <= _SPLIT_TOLERANCE:
