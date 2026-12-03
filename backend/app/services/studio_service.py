@@ -86,11 +86,13 @@ MAX_CASI = 500
 
 
 def elenco_casi(date_: list[date], valori: list[float], orizzonte: int,
-                mosse: list[float] | None = None) -> list[dict]:
+                mosse: list[float] | None = None, per_caso: list[dict] | None = None) -> list[dict]:
     """I casi uno per uno, dal piu' recente (FA-193): data, esito, episodio
     (la finestra indipendente a cui appartiene, numerata in ordine di tempo
     da 1) e se e' il primo giorno del suo episodio. `mosse`, se c'e', e' la
-    variazione che ha fatto scattare la condizione."""
+    variazione che ha fatto scattare la condizione. `per_caso`, se c'e', porta
+    per ogni caso (allineato a `valori`) le escursioni `mae`, `mfe` e
+    `calo_prima_del_massimo` (vedi `escursioni_per_caso`)."""
     if not valori:
         return []
     blocchi = blocco_di_ogni_data(date_, orizzonte)
@@ -99,7 +101,8 @@ def elenco_casi(date_: list[date], valori: list[float], orizzonte: int,
     for i in sorted(range(len(date_)), key=lambda k: date_[k]):
         b = blocchi[i]
         righe.append({"data": date_[i].isoformat(), "esito": valori[i], "episodio": b + 1,
-                      "primo": b not in visti, **({"mossa": mosse[i]} if mosse is not None else {})})
+                      "primo": b not in visti, **({"mossa": mosse[i]} if mosse is not None else {}),
+                      **(per_caso[i] if per_caso is not None else {})})
         visti.add(b)
     return list(reversed(righe))[:MAX_CASI]
 
@@ -127,20 +130,57 @@ def percorso_cumulato(chiusure: list[float], partenze: list[int], orizzonte: int
     return out
 
 
-def escursioni(chiusure: list[float], partenze: list[int], orizzonte: int) -> dict | None:
-    """FA-194: per ogni caso la discesa massima (MAE, <= 0) e la salita
-    massima (MFE, >= 0) LUNGO il percorso, riassunte. Dice quanto bisognava
-    sopportare per arrivare all'esito, cioe' la geometria di uno stop."""
-    if not partenze:
-        return None
-    mae, mfe = [], []
+def escursioni_per_caso(chiusure: list[float], partenze: list[int], orizzonte: int) -> list[dict]:
+    """Per ogni partenza t le tre escursioni LUNGO le `orizzonte` sedute
+    successive, in frazione dell'ingresso `chiusure[t]`:
+
+    - `mae`: la discesa massima, min(prezzo/ingresso - 1), al piu' 0;
+    - `mfe`: la salita massima, max(prezzo/ingresso - 1), almeno 0;
+    - `calo_prima_del_massimo`: il calo peggiore subito dall'ingresso FINO al
+      giorno (compreso) in cui la finestra tocca il suo massimo, al piu' 0:
+      quanto bisognava sopportare per arrivarci. Se il massimo viene prima
+      della discesa vale 0 anche quando `mae` e' negativo.
+
+    ⚠️ Misure sul lato LUNGO del prezzo, non di chi vende allo scoperto, e
+    sulle CHIUSURE (non su massimi e minimi di giornata): la serie e' la
+    stessa su cui si misurano gli esiti, che al netto di un riferimento e' il
+    RAPPORTO, per il quale massimi e minimi non esistono. Con piu' sedute
+    allo stesso massimo vale la prima."""
+    out = []
     for t in partenze:
         tratto = [chiusure[t + k] / chiusure[t] - 1.0 for k in range(1, orizzonte + 1)]
-        mae.append(min(0.0, min(tratto)))
-        mfe.append(max(0.0, max(tratto)))
-    om, of = sorted(mae), sorted(mfe)
+        k_max = max(range(len(tratto)), key=lambda k: (tratto[k], -k))
+        out.append({"mae": min(0.0, min(tratto)), "mfe": max(0.0, max(tratto)),
+                    "calo_prima_del_massimo": min(0.0, min(tratto[:k_max + 1]))})
+    return out
+
+
+def escursioni(chiusure: list[float], partenze: list[int], orizzonte: int) -> dict | None:
+    """FA-194: per ogni caso la discesa massima (MAE, <= 0) e la salita
+    massima (MFE, >= 0) LUNGO il percorso, riassunte, piu' il calo subito
+    prima del massimo (`calo_prima_mediana`, `calo_prima_p10`: il 10° e'
+    un caso brutto). Dice quanto bisognava sopportare per arrivare
+    all'esito, cioe' la geometria di uno stop. Definizioni e avvertenze in
+    `escursioni_per_caso`."""
+    if not partenze:
+        return None
+    per_caso = escursioni_per_caso(chiusure, partenze, orizzonte)
+    om = sorted(x["mae"] for x in per_caso)
+    of = sorted(x["mfe"] for x in per_caso)
+    oc = sorted(x["calo_prima_del_massimo"] for x in per_caso)
     return {"mae_mediana": median(om), "mae_p10": _percentile(om, 0.10),
-            "mfe_mediana": median(of), "mfe_p90": _percentile(of, 0.90), "casi": len(partenze)}
+            "mfe_mediana": median(of), "mfe_p90": _percentile(of, 0.90),
+            "calo_prima_mediana": median(oc), "calo_prima_p10": _percentile(oc, 0.10),
+            "casi": len(partenze)}
+
+
+def escursioni_base(chiusure: list[float], tutti: list[int], orizzonte: int) -> dict | None:
+    """Le stesse mediane su TUTTE le finestre della stessa lunghezza: il caso
+    base con cui confrontare `escursioni`, come per ogni altro numero."""
+    e = escursioni(chiusure, tutti, orizzonte)
+    if e is None:
+        return None
+    return {k: e[k] for k in ("mae_mediana", "mfe_mediana", "calo_prima_mediana", "casi")}
 
 
 def istogramma(cond: list[float], base: list[float], fasce: int = 12) -> list[dict]:
@@ -272,12 +312,14 @@ def _risposta_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[in
     out.update(confronto(out["condizione"], out["base"], stab))
     out["stabilita"] = stab
     out["istogramma"] = istogramma(casi, base)
-    out["elenco_casi"] = elenco_casi(date_casi, casi, orizzonte, mosse)
+    out["elenco_casi"] = elenco_casi(date_casi, casi, orizzonte, mosse,
+                                     escursioni_per_caso(e, casi_idx, orizzonte))
     # La base del percorso: un campione regolare delle finestre (al massimo
     # ~400), che per una media basta e tiene il calcolo sotto i millisecondi.
     passo = max(1, len(tutti) // 400)
     out["percorso"] = percorso_cumulato(e, casi_idx, orizzonte, tutti[::passo])
     out["escursioni"] = escursioni(e, casi_idx, orizzonte)
+    out["escursioni_base"] = escursioni_base(e, tutti, orizzonte)
     return out
 
 
@@ -646,7 +688,7 @@ def evento(s: Serie, date_eventi: list[date], *, orizzonte: int = 5,
     misura a `orizzonte` sedute contro il caso base. FA-197: con `esiti` si
     misura sul rapporto col riferimento (l'eccesso)."""
     c = esiti if esiti is not None else s.chiusure
-    percorsi, a_h, date_h, date_ev = [], [], [], []
+    percorsi, a_h, date_h, date_ev, partenze = [], [], [], [], []
     for g in sorted(set(date_eventi)):
         # La seduta dell'evento: la prima in data g o dopo (un annuncio di
         # sabato reagisce il lunedi').
@@ -658,11 +700,13 @@ def evento(s: Serie, date_eventi: list[date], *, orizzonte: int = 5,
         a_h.append(c[t0 - 1 + orizzonte] / rif - 1.0)
         date_h.append(g)
         date_ev.append(s.date[t0])
-    base, date_base = [], []
+        partenze.append(t0 - 1)
+    base, date_base, partenze_base = [], [], []
     for t in range(1, len(c) - orizzonte):
         if c[t - 1] > 0:
             base.append(c[t - 1 + orizzonte] / c[t - 1] - 1.0)
             date_base.append(s.date[t])
+            partenze_base.append(t - 1)
     # FA-194: per ogni seduta anche mediana, 10° e 90° percentile e quanti
     # eventi contribuiscono (tutti, qui: i bordi sono gia' esclusi sopra).
     percorso = [
@@ -678,7 +722,12 @@ def evento(s: Serie, date_eventi: list[date], *, orizzonte: int = 5,
     stab = stabilita(a_h, date_h, base, date_base)
     return {"percorso": percorso, "singoli": singoli, "a_orizzonte": a_orizzonte, "base": base_m,
             "orizzonte": orizzonte, **confronto(a_orizzonte, base_m, stab), "stabilita": stab,
-            "istogramma": istogramma(a_h, base), "elenco_casi": elenco_casi(date_h, a_h, orizzonte)}
+            "istogramma": istogramma(a_h, base), "elenco_casi": elenco_casi(date_h, a_h, orizzonte, None,
+                                       escursioni_per_caso(c, partenze, orizzonte)),
+            # Come in `dopo_movimento`: l'ingresso e' la chiusura prima
+            # dell'evento, le sedute successive sono `orizzonte`.
+            "escursioni": escursioni(c, partenze, orizzonte),
+            "escursioni_base": escursioni_base(c, partenze_base, orizzonte)}
 
 
 # ─── FA-197: al netto di un riferimento ────────────────────────────────────
@@ -745,7 +794,13 @@ MAX_PUNTI_SOTT_ACQUA = 600
 def cali_e_recuperi(s: Serie, *, soglia_pct: float) -> dict:
     """I cali oltre `soglia_pct` dal massimo, con i tempi di discesa e di
     recupero; la curva «sott'acqua» (distanza dal massimo nel tempo); e dove
-    sta il calo di oggi fra quelli della storia."""
+    sta il calo di oggi fra quelli della storia.
+
+    `episodi` e' ordinato per `picco` DECRESCENTE (il piu' recente per primo).
+    `cali_passati` conta gli episodi CHIUSI (esclusi quello in corso);
+    `episodi_piu_profondi_del_corrente` e `meno_profondi_del_corrente` sono
+    quanti di quei cali passati furono piu' profondi / meno profondi di oggi.
+    `corrente_in_corso`: c'e' un episodio aperto oltre la soglia."""
     from app.stats import drawdown as dd  # noqa: PLC0415
 
     c, d = s.chiusure, s.date
@@ -759,9 +814,17 @@ def cali_e_recuperi(s: Serie, *, soglia_pct: float) -> dict:
     punti = sotto[::passo]
     if punti[-1] != sotto[-1]:
         punti.append(sotto[-1])
+    # Piu' recente per primo, per picco (contratto di `episodi`, reso esplicito).
+    episodi = sorted(episodi, key=lambda e: e["picco"], reverse=True)
     chiusi = [e for e in episodi if e["recupero"] is not None]
     prof = sorted(e["profondita"] for e in episodi)
-    piu_profondi = sum(1 for e in episodi if corrente and e["profondita"] < corrente["profondita"])
+    # ⚠️ L'episodio IN CORSO (recupero None) e' il calo di oggi: confrontarlo
+    # con se stesso gonfiava il conteggio di uno (il suo minimo e' sempre
+    # almeno profondo quanto oggi). Il confronto e' coi soli cali PASSATI.
+    passati = [e for e in episodi if e["recupero"] is not None]
+    oggi = corrente["profondita"] if corrente else None
+    piu_profondi = sum(1 for e in passati if oggi is not None and e["profondita"] < oggi)
+    meno_profondi = sum(1 for e in passati if oggi is not None and e["profondita"] > oggi)
     return {
         "soglia_pct": soglia_pct, "dal": d[0].isoformat(), "episodi": episodi,
         "numero": len(episodi), "recuperati": len(chiusi),
@@ -769,6 +832,8 @@ def cali_e_recuperi(s: Serie, *, soglia_pct: float) -> dict:
         "sedute_recupero_mediane": median(e["sedute_recupero"] for e in chiusi) if chiusi else None,
         "sedute_discesa_mediane": median(e["sedute_discesa"] for e in episodi) if episodi else None,
         "corrente": corrente, "episodi_piu_profondi_del_corrente": piu_profondi,
+        "meno_profondi_del_corrente": meno_profondi, "cali_passati": len(passati),
+        "corrente_in_corso": len(passati) < len(episodi),
         "sott_acqua": [{"data": g.isoformat(), "valore": v} for g, v in punti],
     }
 

@@ -332,6 +332,12 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     `contesto` (solo dopo_movimento e dopo_livello) restringe i casi a un
     contesto macro letto il giorno prima: vix_alto, vix_basso,
     curva_invertita, curva_positiva; la risposta porta anche `base_contesto`.
+    dopo_movimento, dopo_livello ed evento portano anche le ESCURSIONI lungo
+    la finestra (lato lungo, su chiusure): `escursioni` (mae_mediana,
+    mfe_mediana, calo_prima_mediana = il calo sopportato prima di toccare il
+    massimo, calo_prima_p10 = un caso brutto) e `escursioni_base` (le stesse
+    mediane su tutte le finestre); ogni voce di `elenco_casi` ha `mae`, `mfe`
+    e `calo_prima_del_massimo`.
     Ogni risposta ha casi, finestre indipendenti, intervallo e il caso base:
     confrontare sempre con la base."""
     s = simbolo.strip().upper()

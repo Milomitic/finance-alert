@@ -349,7 +349,7 @@ def test_cali_e_recuperi_su_una_serie_nota():
     assert out["profondita_mediana"] == pytest.approx(((84 / 105 - 1) + (-0.30)) / 2)
     assert out["sedute_recupero_mediane"] == 2
     assert out["corrente"]["profondita"] == pytest.approx(90 / 105 - 1)
-    assert out["episodi_piu_profondi_del_corrente"] == 2
+    assert out["episodi_piu_profondi_del_corrente"] == 1  # il calo in corso non conta contro se stesso
     assert out["sott_acqua"][0]["valore"] == 0.0 and len(out["sott_acqua"]) == len(c)
 
 
