@@ -188,6 +188,8 @@ function q(p: Record<string, string | number | undefined>): string {
 }
 
 export const studio = {
+  domandeDiOggi: (signal?: AbortSignal) =>
+    api<{ domande: DomandaDiOggi[] }>("/api/studio/domande_di_oggi", { signal }),
   dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoMovimento>(`/api/studio/dopo_movimento?${q(p)}`, { signal }),
   stagionalita: (simbolo: string, signal?: AbortSignal, netto?: string) =>
@@ -204,4 +206,16 @@ export const studio = {
     api<PrimoPassaggio>(`/api/studio/primo_passaggio?${q(p)}`, { signal }),
   cali: (p: { simbolo: string; soglia_pct: number }, signal?: AbortSignal) =>
     api<Cali>(`/api/studio/cali?${q(p)}`, { signal }),
+};
+
+/** Una domanda di partenza la cui condizione e' vera oggi (2026-12-03). */
+export type DomandaDiOggi = {
+  simbolo: string; nome: string;
+  /** «posizione» (aperta su eToro), «mercato» o «titolo». */
+  origine: string; tipo: string;
+  domanda: string;
+  /** Il perche': «Oggi −14,0% in 5 sedute», «RSI oggi 24». */
+  oggi: string;
+  /** I parametri dello studio, come nell'URL. */
+  parametri: Record<string, string>;
 };

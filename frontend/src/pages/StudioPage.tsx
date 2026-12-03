@@ -35,49 +35,65 @@ import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 
 const DOPO_MAX = 10;
 
-/** Domande d'esempio per chi apre la pagina vuota (D-81). */
-const ESEMPI: { testo: string; parametri: Record<string, string> }[] = [
-  { testo: "Cosa ha fatto AAPL nelle 21 sedute dopo un calo del 10% in 5 sedute?",
-    parametri: { simbolo: "AAPL", modello: "dopo_movimento", soglia: "-10", sedute: "5", orizzonte: "21" } },
-  { testo: "Quali mesi sono andati meglio per l'S&P 500?",
-    parametri: { simbolo: "^GSPC", modello: "stagionalita" } },
-  { testo: "Cosa fa NVDA nelle 5 sedute attorno alle trimestrali?",
-    parametri: { simbolo: "NVDA", modello: "evento", tipo: "trimestrali", orizzonte: "5" } },
-  { testo: "Cosa ha fatto l'S&P 500 nel mese dopo un calo del 5% in una settimana?",
-    parametri: { simbolo: "^GSPC", modello: "dopo_movimento", soglia: "-5", sedute: "5", orizzonte: "21" } },
-  { testo: "Cosa fa l'S&P 500 attorno ai dati sull'inflazione?",
-    parametri: { simbolo: "^GSPC", modello: "evento", tipo: "macro", serie: "CPIAUCSL", orizzonte: "5" } },
-  { testo: "Dopo un rialzo del 20% in un mese, il Bitcoin ha continuato?",
-    parametri: { simbolo: "BTC-USD", modello: "dopo_movimento", soglia: "20", sedute: "21", orizzonte: "21" } },
-];
+/* Le domande di partenza (D-81, rivista 2026-12-03): solo quelle la cui
+ * condizione e' vera OGGI — un movimento insolito, un RSI oltre soglia, un
+ * nuovo minimo — prima sulle posizioni aperte, poi sui mercati, poi sul
+ * catalogo. Una domanda fissa descriveva quasi sempre una situazione che non
+ * c'era. Il server le sceglie (`studio_domande_oggi`). */
+
+const ORIGINE: Record<string, string> = { posizione: "In portafoglio", mercato: "Mercato", titolo: "Titolo" };
 
 function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void }) {
+  const q = useQuery({
+    queryKey: ["studio", "domande_di_oggi"],
+    queryFn: ({ signal }) => studio.domandeDiOggi(signal),
+    staleTime: 10 * 60_000,
+  });
+  const domande = q.data?.domande ?? [];
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">Scegli un simbolo, oppure parti da una di queste domande:</p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {ESEMPI.map((e) => {
-          const Icona = ICONA_MODELLO[e.parametri.modello] ?? LineChart;
-          const modello = MODELLI.find((m) => m.id === e.parametri.modello)?.label;
-          return (
-            <button
-              key={e.testo}
-              type="button"
-              onClick={() => onScegli(e.parametri)}
-              className="group flex min-h-[6.5rem] flex-col gap-2 rounded-lg border bg-gradient-to-br from-muted/40 to-transparent p-3.5 text-left text-sm transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-primary/50 hover:bg-accent/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-            >
-              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary">
-                  <Icona className="h-3.5 w-3.5" aria-hidden />
-                </span>
-                {modello}
-                <span className="ml-auto font-mono normal-case tracking-normal text-foreground/70">{e.parametri.simbolo}</span>
-              </span>
-              <span className="leading-snug">{e.testo}</span>
-            </button>
-          );
-        })}
+    <div className="space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold">Cosa succede oggi</h2>
+        <p className="text-sm text-muted-foreground">
+          Domande su condizioni vere all&apos;ultima seduta: scegline una, oppure scrivi un simbolo a sinistra.
+        </p>
       </div>
+      {q.isLoading ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+          {[0, 1, 2].map((k) => <div key={k} className="h-[7.5rem] animate-pulse rounded-lg bg-muted/40" />)}
+        </div>
+      ) : q.isError ? (
+        <QueryError message="delle domande di oggi" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
+      ) : domande.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Oggi nessuna condizione insolita: niente da proporre.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {domande.map((d) => {
+            const Icona = ICONA_MODELLO[d.parametri.modello] ?? LineChart;
+            return (
+              <button
+                key={`${d.simbolo}-${d.tipo}`}
+                type="button"
+                onClick={() => onScegli(d.parametri)}
+                className="group flex min-h-[7.5rem] flex-col gap-2 rounded-lg border bg-gradient-to-br from-muted/40 to-transparent p-3.5 text-left text-sm transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-primary/50 hover:bg-accent/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
+                <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary">
+                    <Icona className="h-3.5 w-3.5" aria-hidden />
+                  </span>
+                  {ORIGINE[d.origine] ?? d.origine}
+                  <span className="ml-auto font-mono normal-case tracking-normal text-foreground/70">{d.simbolo}</span>
+                </span>
+                <span className="leading-snug">{d.domanda}</span>
+                <span className="mt-auto inline-flex w-fit items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  <Radar className="h-3 w-3" aria-hidden />
+                  {d.oggi}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

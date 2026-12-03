@@ -41,10 +41,28 @@ describe("parametri dall'URL", () => {
 });
 
 describe("StudioPage", () => {
-  it("senza simbolo propone domande d'esempio (D-81)", () => {
+  it("senza simbolo propone le domande di OGGI, e una scelta apre lo studio (D-81, 2026-12-03)", async () => {
+    risposte["/api/studio/domande_di_oggi"] = { domande: [{
+      simbolo: "TJX", nome: "TJX Companies", origine: "posizione", tipo: "rsi_sotto_30",
+      domanda: "Cosa ha fatto TJX Companies nelle 21 sedute dopo essere sceso sotto 30 di RSI?", oggi: "RSI oggi 17",
+      parametri: { simbolo: "TJX", modello: "dopo_livello", condizione: "rsi_sotto_30", orizzonte: "21" },
+    }] };
+    risposte["/api/studio/dopo_livello"] = {
+      simbolo: "TJX", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { condizione: "rsi_sotto_30", orizzonte: 21 },
+    };
     monta("/studio");
-    expect(screen.getByText(/Scegli un simbolo, oppure parti da una di queste domande/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /AAPL nelle 21 sedute dopo un calo del 10%/ })).toBeInTheDocument();
+    const b = await screen.findByRole("button", { name: /TJX Companies nelle 21 sedute.*RSI oggi 17/ });
+    expect(b).toHaveTextContent("In portafoglio");
+    fireEvent.click(b);
+    expect(await screen.findByRole("heading", { name: /TJX · Dopo un livello/ })).toBeInTheDocument();
+  });
+
+  it("un giorno senza condizioni insolite lo dice, invece di inventare domande", async () => {
+    risposte["/api/studio/domande_di_oggi"] = { domande: [] };
+    monta("/studio");
+    expect(await screen.findByText(/Oggi nessuna condizione insolita/)).toBeInTheDocument();
   });
 
   it("dopo un movimento: condizione contro base", async () => {

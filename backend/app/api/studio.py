@@ -55,6 +55,18 @@ def _contesto(db: Session, nome: str | None) -> ss.ContestoMacro | None:
     return c
 
 
+@router.get("/domande_di_oggi")
+def domande_di_oggi(
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Le domande di partenza la cui condizione e' vera oggi: posizioni aperte,
+    mercati, catalogo. Ognuna con i parametri dello studio e il perche'."""
+    from app.services import studio_domande_oggi  # noqa: PLC0415
+
+    return {"domande": studio_domande_oggi.domande_di_oggi(db)}
+
+
 @router.get("/dopo_livello")
 def dopo_livello(
     simbolo: str,
