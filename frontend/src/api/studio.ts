@@ -40,6 +40,11 @@ export type Caso = {
   mae?: number; mfe?: number;
   /** Il calo piu' profondo subito PRIMA del giorno del massimo della finestra. */
   calo_prima_del_massimo?: number;
+  /** Il periodo delle tre misure: la seduta d'ingresso, l'ultima della
+   *  finestra, e quelle del minimo e del massimo (null se non c'e' stata
+   *  discesa, o salita). */
+  ingresso?: string; fine?: string;
+  giorno_discesa?: string | null; giorno_salita?: string | null;
 };
 
 /** FA-194: il rendimento cumulato seduta per seduta. */

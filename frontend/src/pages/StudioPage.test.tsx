@@ -161,7 +161,8 @@ describe("StudioPage", () => {
         calo_prima_mediana: -0.023, calo_prima_p10: -0.087 },
       escursioni_base: { mae_mediana: -0.031, mfe_mediana: 0.052, calo_prima_mediana: -0.015, casi: 900 },
       elenco_casi: [
-        { data: "2025-04-07", esito: 0.05, episodio: 6, primo: false, mossa: -0.12, mae: -0.064, mfe: 0.071, calo_prima_del_massimo: -0.033 },
+        { data: "2025-04-07", esito: 0.05, episodio: 6, primo: false, mossa: -0.12, mae: -0.064, mfe: 0.071, calo_prima_del_massimo: -0.033,
+          ingresso: "2025-04-07", fine: "2025-05-06", giorno_discesa: "2025-04-21", giorno_salita: null },
         { data: "2025-04-04", esito: 0.08, episodio: 6, primo: true, mossa: -0.14 },
         { data: "2020-03-12", esito: -0.03, episodio: 5, primo: true, mossa: -0.2 },
       ],
@@ -175,6 +176,10 @@ describe("StudioPage", () => {
     // E caso per caso, nella tabella.
     expect(screen.getByRole("columnheader", { name: "Calo prima del max" })).toBeInTheDocument();
     expect(screen.getByText("−3,3%")).toBeInTheDocument();
+    // E il periodo a cui si riferiscono: fine della finestra e giorno del minimo.
+    expect(screen.getByRole("columnheader", { name: "Fino al" })).toBeInTheDocument();
+    expect(screen.getByText("2025-05-06")).toBeInTheDocument();
+    expect(screen.getByText("21/4/25")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Rendimento cumulato di AAPL nelle 21 sedute/ })).toBeInTheDocument();
     expect(screen.getByText("I 12 casi (6 episodi)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Esporta CSV/ })).toBeInTheDocument();

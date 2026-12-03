@@ -130,7 +130,8 @@ def percorso_cumulato(chiusure: list[float], partenze: list[int], orizzonte: int
     return out
 
 
-def escursioni_per_caso(chiusure: list[float], partenze: list[int], orizzonte: int) -> list[dict]:
+def escursioni_per_caso(chiusure: list[float], partenze: list[int], orizzonte: int,
+                        date_: list[date] | None = None) -> list[dict]:
     """Per ogni partenza t le tre escursioni LUNGO le `orizzonte` sedute
     successive, in frazione dell'ingresso `chiusure[t]`:
 
@@ -145,13 +146,28 @@ def escursioni_per_caso(chiusure: list[float], partenze: list[int], orizzonte: i
     sulle CHIUSURE (non su massimi e minimi di giornata): la serie e' la
     stessa su cui si misurano gli esiti, che al netto di un riferimento e' il
     RAPPORTO, per il quale massimi e minimi non esistono. Con piu' sedute
-    allo stesso massimo vale la prima."""
+    allo stesso massimo vale la prima.
+
+    Con `date_` (allineate a `chiusure`) ogni caso dice anche il PERIODO a cui
+    le tre misure si riferiscono (2026-12-03): `ingresso` (la seduta del
+    prezzo d'ingresso), `fine` (l'ultima seduta della finestra),
+    `giorno_discesa` e `giorno_salita` (le sedute del minimo e del massimo),
+    None quando la misura vale 0 perche' il prezzo non e' mai sceso, o salito,
+    sotto l'ingresso."""
     out = []
     for t in partenze:
         tratto = [chiusure[t + k] / chiusure[t] - 1.0 for k in range(1, orizzonte + 1)]
         k_max = max(range(len(tratto)), key=lambda k: (tratto[k], -k))
-        out.append({"mae": min(0.0, min(tratto)), "mfe": max(0.0, max(tratto)),
-                    "calo_prima_del_massimo": min(0.0, min(tratto[:k_max + 1]))})
+        k_min = min(range(len(tratto)), key=lambda k: (tratto[k], k))
+        riga = {"mae": min(0.0, min(tratto)), "mfe": max(0.0, max(tratto)),
+                "calo_prima_del_massimo": min(0.0, min(tratto[:k_max + 1]))}
+        if date_ is not None:
+            riga.update({
+                "ingresso": date_[t].isoformat(), "fine": date_[t + orizzonte].isoformat(),
+                "giorno_discesa": date_[t + 1 + k_min].isoformat() if tratto[k_min] < 0 else None,
+                "giorno_salita": date_[t + 1 + k_max].isoformat() if tratto[k_max] > 0 else None,
+            })
+        out.append(riga)
     return out
 
 
@@ -313,7 +329,7 @@ def _risposta_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[in
     out["stabilita"] = stab
     out["istogramma"] = istogramma(casi, base)
     out["elenco_casi"] = elenco_casi(date_casi, casi, orizzonte, mosse,
-                                     escursioni_per_caso(e, casi_idx, orizzonte))
+                                     escursioni_per_caso(e, casi_idx, orizzonte, d))
     # La base del percorso: un campione regolare delle finestre (al massimo
     # ~400), che per una media basta e tiene il calcolo sotto i millisecondi.
     passo = max(1, len(tutti) // 400)
@@ -723,7 +739,7 @@ def evento(s: Serie, date_eventi: list[date], *, orizzonte: int = 5,
     return {"percorso": percorso, "singoli": singoli, "a_orizzonte": a_orizzonte, "base": base_m,
             "orizzonte": orizzonte, **confronto(a_orizzonte, base_m, stab), "stabilita": stab,
             "istogramma": istogramma(a_h, base), "elenco_casi": elenco_casi(date_h, a_h, orizzonte, None,
-                                       escursioni_per_caso(c, partenze, orizzonte)),
+                                       escursioni_per_caso(c, partenze, orizzonte, s.date)),
             # Come in `dopo_movimento`: l'ingresso e' la chiusura prima
             # dell'evento, le sedute successive sono `orizzonte`.
             "escursioni": escursioni(c, partenze, orizzonte),

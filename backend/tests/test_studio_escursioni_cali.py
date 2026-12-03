@@ -103,3 +103,30 @@ def test_episodi_per_picco_decrescente_e_senza_calo_in_corso():
     picchi = [e["picco"] for e in out["episodi"]]
     assert picchi == sorted(picchi, reverse=True)
     assert out["corrente_in_corso"] is False and out["cali_passati"] == out["numero"] == 2
+
+
+def test_ogni_caso_dice_il_periodo_delle_sue_escursioni():
+    """Ingresso il 1/1, finestra di 3 sedute fino al 4/1: minimo il 2/1 (90),
+    massimo il 3/1 (120)."""
+    c = [100.0, 90.0, 120.0, 110.0, 100.0]
+    d = [D0 + timedelta(days=i) for i in range(len(c))]
+    r = ss.escursioni_per_caso(c, [0], 3, d)[0]
+    assert (r["ingresso"], r["fine"]) == ("2020-01-01", "2020-01-04")
+    assert (r["giorno_discesa"], r["giorno_salita"]) == ("2020-01-02", "2020-01-03")
+
+
+def test_senza_discesa_il_giorno_della_discesa_non_esiste():
+    c = [100.0, 110.0, 105.0, 120.0]
+    d = [D0 + timedelta(days=i) for i in range(len(c))]
+    r = ss.escursioni_per_caso(c, [0], 3, d)[0]
+    assert r["mae"] == 0.0 and r["giorno_discesa"] is None
+    assert r["giorno_salita"] == "2020-01-04"
+
+
+def test_i_modelli_passano_le_date_ai_casi():
+    c = [100.0 + (i % 7) - 3 * (i % 11 == 0) * 10 for i in range(300)]
+    r = ss.dopo_movimento(_serie(c), sedute=1, soglia_pct=-5, orizzonte=5)
+    caso = r["elenco_casi"][0]
+    ingresso = date.fromisoformat(caso["ingresso"])
+    assert caso["ingresso"] == caso["data"]
+    assert date.fromisoformat(caso["fine"]) == ingresso + timedelta(days=5)

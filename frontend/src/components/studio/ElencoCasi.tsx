@@ -17,6 +17,24 @@ import { cn } from "@/lib/utils";
  * sono le finestre indipendenti contate nel verdetto (stessa regola, un
  * proprietario solo). */
 
+/** «14/6/22»: corta, perche' sta accanto a un numero in una cella stretta. */
+function giornoCorto(d: string | null | undefined): string | null {
+  if (!d) return null;
+  const [a, m, g] = d.split("-");
+  return `${Number(g)}/${Number(m)}/${a.slice(2)}`;
+}
+
+/** Il valore e, sotto, il giorno in cui e' stato toccato. */
+function ConGiorno({ v, giorno }: { v: number | undefined; giorno: string | null | undefined }) {
+  const g = giornoCorto(giorno);
+  return (
+    <>
+      {pct(v ?? null, 1)}
+      {g && <span className="ml-1.5 text-[0.6875rem] text-muted-foreground">{g}</span>}
+    </>
+  );
+}
+
 function scarica(testo: string, nome: string) {
   const url = URL.createObjectURL(new Blob([testo], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -43,6 +61,10 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
   const visibili = (soloPrimi ? casi.filter((c) => c.primo) : [...casi]).sort((a, b) => b.data.localeCompare(a.data));
   // Le escursioni ci sono per gli studi con una finestra in avanti (2026-12-03).
   const conEscursioni = casi.some((c) => c.mae != null);
+  // 2026-12-03: il periodo a cui le misure si riferiscono, dalla data alla
+  // fine della finestra; e accanto a discesa e salita il giorno del minimo e
+  // del massimo.
+  const conPeriodo = casi.some((c) => c.fine != null);
   const conMossa = etichettaMossa != null;
   return (
     <Dettagli titolo={`I ${totale} casi (${episodi} episodi)`}>
@@ -60,6 +82,12 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
         {casi.length < totale && (
           <p className="text-xs text-muted-foreground">I {casi.length} più recenti; il verdetto usa tutti i {totale}.</p>
         )}
+        {conPeriodo && (
+          <p className="text-xs text-muted-foreground">
+            Esito, discesa e salita sono misurati dalla chiusura d&apos;ingresso fino alla seduta «Fino al»; accanto a
+            discesa e salita, il giorno del minimo e del massimo. Il calo prima del max conta solo le sedute fino al massimo.
+          </p>
+        )}
         {isPhone ? (
           <ul className="max-h-96 space-y-1 overflow-y-auto">
             {visibili.map((c) => (
@@ -73,9 +101,10 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
         ) : (
           <TabellaDivisa
             righe={visibili}
-            minimaPerColonna={conEscursioni ? 600 : 420}
+            minimaPerColonna={conPeriodo ? 760 : conEscursioni ? 600 : 420}
             intestazione={<>
               <th className="py-1 pr-2 font-medium">Data</th>
+              {conPeriodo && <th className="py-1 pr-2 font-medium">Fino al</th>}
               {conMossa && <th className="py-1 pr-2 text-right font-medium">{etichettaMossa}</th>}
               <th className="py-1 pr-2 text-right font-medium">Esito</th>
               {conEscursioni && <>
@@ -88,11 +117,12 @@ export function ElencoCasi({ casi, totale, episodi, simbolo, modello, etichettaM
             riga={(c) => (
               <tr key={c.data} className={cn("border-b last:border-0", !c.primo && "text-muted-foreground")}>
                 <td className={cn("py-1 pr-2", !c.primo && "pl-4")}>{c.data}</td>
+                {conPeriodo && <td className="py-1 pr-2 text-muted-foreground">{c.fine ?? "—"}</td>}
                 {conMossa && <td className="py-1 pr-2 text-right">{pct(c.mossa ?? null, 1)}</td>}
                 <td className="py-1 pr-2 text-right font-semibold">{pct(c.esito, 1)}</td>
                 {conEscursioni && <>
-                  <td className="py-1 pr-2 text-right">{pct(c.mae ?? null, 1)}</td>
-                  <td className="py-1 pr-2 text-right">{pct(c.mfe ?? null, 1)}</td>
+                  <td className="py-1 pr-2 text-right"><ConGiorno v={c.mae} giorno={c.giorno_discesa} /></td>
+                  <td className="py-1 pr-2 text-right"><ConGiorno v={c.mfe} giorno={c.giorno_salita} /></td>
                   <td className="py-1 pr-2 text-right">{pct(c.calo_prima_del_massimo ?? null, 1)}</td>
                 </>}
                 <td className="py-1 text-right">{c.episodio}</td>
