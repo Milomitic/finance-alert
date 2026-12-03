@@ -25,7 +25,9 @@ nel risultato non possono divergere.
 """
 from __future__ import annotations
 
+import os
 import statistics
+import threading
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -149,12 +151,25 @@ def _livelli(simbolo: str, nome: str, origine: str, c: list[float]) -> list[Cand
     return out
 
 
+#: Il massimo storico deve stare in quest'ultimo anno di sedute.
+SEDUTE_CALO_RECENTE = 252
+#: Categorie di mercato per cui «il calo dal massimo» non ha senso: il VIX non
+#: e' un prezzo che si possiede, il suo massimo e' un picco di paura.
+NIENTE_CALI = frozenset({"^VIX"})
+
+
 def _calo_dal_massimo(simbolo: str, nome: str, origine: str, c: list[float]) -> list[Candidata]:
     """Solo con la storia intera (i mercati): su 320 barre il «massimo» non e'
-    quello storico."""
+    quello storico. E solo un calo RECENTE: col massimo storico di piu' di un
+    anno fa (il gas naturale nel 2005, Ethereum nel 2021) il calo non e' una
+    cosa che succede oggi, e' lo stato del mercato da anni."""
     if len(c) < 500:
         return []
     picco = max(c)
+    # L'ULTIMA volta al massimo, non la prima: un massimo toccato di nuovo
+    # quest'anno e' un massimo di quest'anno.
+    if len(c) - 1 - c[::-1].index(picco) < len(c) - SEDUTE_CALO_RECENTE:
+        return []
     dd = c[-1] / picco - 1.0 if picco > 0 else 0.0
     soglia = _soglia(dd, (10, 20, 30, 50))
     if dd > -0.10 or soglia is None:
@@ -167,9 +182,24 @@ def _calo_dal_massimo(simbolo: str, nome: str, origine: str, c: list[float]) -> 
     )]
 
 
+#: Un giorno che sale o scende oltre questa frazione, nelle ultime sedute, e'
+#: quasi sempre un dato rotto (uno split non rettificato, una barra sbagliata):
+#: SOXX il 3/12/2026 aveva +188% e poi −70% in due sedute. Una domanda costruita
+#: su quella serie proporrebbe un «calo del 50% in un mese» che non e' successo.
+SALTO_SOSPETTO = 0.5
+SEDUTE_CONTROLLO_SALTI = 30
+
+
+def serie_sospetta(c: list[float]) -> bool:
+    coda = c[-SEDUTE_CONTROLLO_SALTI - 1:]
+    return any(a > 0 and abs(b / a - 1.0) > SALTO_SOSPETTO for a, b in zip(coda, coda[1:], strict=False))
+
+
 def candidate_di(simbolo: str, nome: str, origine: str, c: list[float], *, storia_intera: bool) -> list[Candidata]:
+    if serie_sospetta(c):
+        return []
     out = _movimenti(simbolo, nome, origine, c) + _livelli(simbolo, nome, origine, c)
-    if storia_intera:
+    if storia_intera and simbolo not in NIENTE_CALI:
         out += _calo_dal_massimo(simbolo, nome, origine, c)
     for x in out:
         x.punteggio += BONUS[origine]
@@ -255,12 +285,52 @@ def calcola(db: Session) -> list[dict]:
 
 
 _CACHE: tuple[float, list[dict]] | None = None
+_LOCK = threading.Lock()
+_IN_CORSO = False
 
 
-def domande_di_oggi(db: Session) -> list[dict]:
-    global _CACHE  # noqa: PLW0603
-    if _CACHE is not None and time.monotonic() - _CACHE[0] < DURATA_CACHE_S:
-        return _CACHE[1]
-    out = calcola(db)
-    _CACHE = (time.monotonic(), out)
-    return out
+def ricalcola() -> None:
+    """Calcola con una sessione propria e aggiorna la cache. Misurato in
+    produzione il 3/12/2026: ~45 s a freddo per le serie dei mercati e ~10 s
+    per il catalogo, troppo per una richiesta."""
+    global _CACHE, _IN_CORSO  # noqa: PLW0603
+    from app.core.db import SessionLocal  # noqa: PLC0415
+
+    try:
+        with SessionLocal() as db:
+            out = calcola(db)
+        _CACHE = (time.monotonic(), out)
+        logger.info(f"[studio domande] {len(out)} domande di oggi")
+    except Exception as e:  # noqa: BLE001 — la pagina resta con le domande di prima
+        logger.warning(f"[studio domande] calcolo fallito: {e}")
+    finally:
+        with _LOCK:
+            _IN_CORSO = False
+
+
+def avvia_ricalcolo() -> None:
+    """Un calcolo alla volta, in un thread. ⚠️ Sotto pytest sul posto: un
+    thread sopravviverebbe al test e userebbe la sessione del successivo (la
+    nota su `settori-boot-warm` in CLAUDE.md)."""
+    global _IN_CORSO  # noqa: PLW0603
+    with _LOCK:
+        if _IN_CORSO:
+            return
+        _IN_CORSO = True
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        ricalcola()
+        return
+    threading.Thread(target=ricalcola, name="studio-domande", daemon=True).start()
+
+
+def domande_di_oggi() -> dict:
+    """Le domande in cache, subito. Se mancano si avvia il calcolo e si dice
+    che sono in preparazione; se sono vecchie si danno lo stesso e si
+    ricalcolano dietro."""
+    if _CACHE is None:
+        avvia_ricalcolo()
+        if _CACHE is None:
+            return {"domande": [], "in_preparazione": True}
+    elif time.monotonic() - _CACHE[0] >= DURATA_CACHE_S:
+        avvia_ricalcolo()
+    return {"domande": _CACHE[1], "in_preparazione": False}

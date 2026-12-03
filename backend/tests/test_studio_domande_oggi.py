@@ -15,6 +15,12 @@ def test_una_serie_tranquilla_non_propone_niente():
     assert sdo.candidate_di("X", "X", "titolo", _onda(320), storia_intera=False) == []
 
 
+def _calo_recente() -> list[float]:
+    """Un nuovo massimo storico 60 sedute fa, poi −21% lento."""
+    c = _onda(600) + [120.0]
+    return c + [120.0 * (1 - 0.004 * k) for k in range(1, 60)]
+
+
 def test_un_crollo_di_oggi_propone_il_movimento_con_la_soglia_sotto_il_caso():
     c = _onda(320)
     c[-1] = c[-6] * 0.86          # −14% in cinque sedute
@@ -28,8 +34,7 @@ def test_un_crollo_di_oggi_propone_il_movimento_con_la_soglia_sotto_il_caso():
 
 
 def test_il_calo_dal_massimo_solo_con_la_storia_intera():
-    c = _onda(600)
-    c += [c[-1] * (1 - 0.004 * k) for k in range(1, 60)]   # −21% lento
+    c = _calo_recente()
     con = sdo.candidate_di("M", "M", "mercato", c, storia_intera=True)
     senza = sdo.candidate_di("M", "M", "mercato", c, storia_intera=False)
     cali = next(x for x in con if x.tipo == "cali")
@@ -78,6 +83,7 @@ def test_l_endpoint_legge_il_catalogo_e_le_posizioni_dal_database(db, monkeypatc
 
     monkeypatch.setattr(sdo.ss, "serie_di", lambda _db, _s: None)
     monkeypatch.setattr(sdo, "_CACHE", None)
+    monkeypatch.setattr(sdo, "_IN_CORSO", False)
     u = User(username="dq", password_hash="x")
     giu, calma = Stock(ticker="GIU", exchange="X", name="Giu Spa"), Stock(ticker="CALM", exchange="X", name="Calma")
     db.add_all([u, giu, calma])
@@ -98,10 +104,55 @@ def test_l_endpoint_legge_il_catalogo_e_le_posizioni_dal_database(db, monkeypatc
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_current_user] = lambda: u
     try:
-        r = TestClient(app).get("/api/studio/domande_di_oggi").json()["domande"]
+        risposta = TestClient(app).get("/api/studio/domande_di_oggi").json()
     finally:
         app.dependency_overrides.clear()
+    # Sotto pytest il calcolo gira sul posto, quindi la prima risposta e' pronta.
+    assert risposta["in_preparazione"] is False
+    r = risposta["domande"]
     assert [d["simbolo"] for d in r] == ["GIU"]
     assert r[0]["origine"] == "posizione" and r[0]["parametri"]["simbolo"] == "GIU"
-    # La seconda lettura viene dalla cache, anche se il database cambia.
-    assert sdo.domande_di_oggi(db) == r
+    # La seconda lettura viene dalla cache, senza ricalcolare.
+    monkeypatch.setattr(sdo, "calcola", lambda _db: [])
+    assert sdo.domande_di_oggi()["domande"] == r
+    # Una cache scaduta si ricalcola (in produzione dietro, sotto pytest sul posto).
+    monkeypatch.setattr(sdo, "_CACHE", (sdo._CACHE[0] - sdo.DURATA_CACHE_S - 1, r))
+    assert sdo.domande_di_oggi()["domande"] == []
+
+
+def test_un_calcolo_fallito_lascia_la_pagina_in_preparazione_senza_errore(monkeypatch, db):
+    monkeypatch.setattr(sdo, "_CACHE", None)
+    monkeypatch.setattr(sdo, "_IN_CORSO", False)
+
+    def rompi(_db):
+        raise RuntimeError("giu")
+
+    monkeypatch.setattr(sdo, "calcola", rompi)
+    assert sdo.domande_di_oggi() == {"domande": [], "in_preparazione": True}
+    assert sdo._IN_CORSO is False
+
+
+def test_una_barra_rotta_nelle_ultime_sedute_spegne_le_domande_del_simbolo():
+    """SOXX il 3/12/2026: +188% e poi −70% in due sedute, cioe' un dato rotto."""
+    c = _onda(320)
+    c[-1] = c[-6] * 0.86
+    assert sdo.candidate_di("X", "X", "titolo", c, storia_intera=False)
+    c[-10] = c[-11] * 2.88
+    assert sdo.serie_sospetta(c)
+    assert sdo.candidate_di("X", "X", "titolo", c, storia_intera=False) == []
+
+
+def test_un_calo_dal_massimo_di_anni_fa_non_e_una_domanda_di_oggi_e_il_vix_mai():
+    c = [200.0] + _onda(700)                      # il massimo e' la prima seduta
+    assert all(x.tipo != "cali" for x in sdo.candidate_di("NG", "Gas", "mercato", c, storia_intera=True))
+    recente = _calo_recente()
+    assert any(x.tipo == "cali" for x in sdo.candidate_di("M", "M", "mercato", recente, storia_intera=True))
+    assert all(x.tipo != "cali" for x in sdo.candidate_di("^VIX", "VIX", "mercato", recente, storia_intera=True))
+
+
+def test_un_massimo_toccato_anni_fa_e_di_nuovo_quest_anno_conta_come_recente():
+    """Con `c.index(picco)` (la PRIMA volta) questo calo sparirebbe."""
+    c = [120.0] + _onda(700) + [120.0]
+    c += [120.0 * (1 - 0.004 * k) for k in range(1, 60)]
+    assert c.index(max(c)) == 0
+    assert any(x.tipo == "cali" for x in sdo.candidate_di("M", "M", "mercato", c, storia_intera=True))

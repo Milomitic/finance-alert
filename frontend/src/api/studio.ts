@@ -189,7 +189,7 @@ function q(p: Record<string, string | number | undefined>): string {
 
 export const studio = {
   domandeDiOggi: (signal?: AbortSignal) =>
-    api<{ domande: DomandaDiOggi[] }>("/api/studio/domande_di_oggi", { signal }),
+    api<{ domande: DomandaDiOggi[]; in_preparazione?: boolean }>("/api/studio/domande_di_oggi", { signal }),
   dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoMovimento>(`/api/studio/dopo_movimento?${q(p)}`, { signal }),
   stagionalita: (simbolo: string, signal?: AbortSignal, netto?: string) =>

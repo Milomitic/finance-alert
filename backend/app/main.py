@@ -192,6 +192,9 @@ def _warm_home_cache_on_boot() -> None:
         def riscalda() -> None:
             run_riscalda_cache_home()
             run_riscalda_dettagli()  # FA-181, dopo la home: e' la pagina che si apre prima
+            from app.services import studio_domande_oggi  # noqa: PLC0415
+
+            studio_domande_oggi.ricalcola()  # le domande dello Studio, dopo le serie calde
 
         threading.Thread(target=riscalda, name="home-boot-warm", daemon=True).start()
     except Exception as exc:  # noqa: BLE001 — never block startup

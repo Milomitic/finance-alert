@@ -59,6 +59,13 @@ describe("StudioPage", () => {
     expect(await screen.findByRole("heading", { name: /TJX · Dopo un livello/ })).toBeInTheDocument();
   });
 
+  it("mentre il server le prepara lo dice, e non le chiama «nessuna»", async () => {
+    risposte["/api/studio/domande_di_oggi"] = { domande: [], in_preparazione: true };
+    monta("/studio");
+    expect(await screen.findByText(/serve circa un minuto/)).toBeInTheDocument();
+    expect(screen.queryByText(/Oggi nessuna condizione insolita/)).toBeNull();
+  });
+
   it("un giorno senza condizioni insolite lo dice, invece di inventare domande", async () => {
     risposte["/api/studio/domande_di_oggi"] = { domande: [] };
     monta("/studio");

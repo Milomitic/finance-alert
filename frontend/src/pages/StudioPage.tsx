@@ -48,8 +48,12 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
     queryKey: ["studio", "domande_di_oggi"],
     queryFn: ({ signal }) => studio.domandeDiOggi(signal),
     staleTime: 10 * 60_000,
+    // Il server le calcola dietro (~1 minuto a freddo): finche' sono in
+    // preparazione si richiede ogni 5 secondi.
+    refetchInterval: (query) => (query.state.data?.in_preparazione ? 5000 : false),
   });
   const domande = q.data?.domande ?? [];
+  const inPreparazione = q.isLoading || q.data?.in_preparazione === true;
   return (
     <div className="space-y-3">
       <div>
@@ -58,9 +62,16 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
           Domande su condizioni vere all&apos;ultima seduta: scegline una, oppure scrivi un simbolo a sinistra.
         </p>
       </div>
-      {q.isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
-          {[0, 1, 2].map((k) => <div key={k} className="h-[7.5rem] animate-pulse rounded-lg bg-muted/40" />)}
+      {inPreparazione ? (
+        <div className="space-y-2">
+          {q.data?.in_preparazione && (
+            <p className="text-xs text-muted-foreground" role="status">
+              Sto guardando posizioni, mercati e catalogo all&apos;ultima seduta: serve circa un minuto.
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+            {[0, 1, 2].map((k) => <div key={k} className="h-[7.5rem] animate-pulse rounded-lg bg-muted/40" />)}
+          </div>
         </div>
       ) : q.isError ? (
         <QueryError message="delle domande di oggi" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
