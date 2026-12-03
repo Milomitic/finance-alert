@@ -202,3 +202,11 @@ def test_studio_sceglie_la_rotta_e_limita_l_orizzonte_dell_evento(monkeypatch) -
     srv.studio("dopo_movimento", "SOXL", soglia_pct=-20)
     assert chiamate[-1][1]["soglia_pct"] == -20
     assert "modelli" in srv.studio("boh", "X")
+    srv.studio("dopo_livello", "aapl", condizione="rsi_sotto_30", orizzonte=10, contesto="vix_alto")
+    assert chiamate[-1] == ("/api/studio/dopo_livello", {"simbolo": "AAPL", "condizione": "rsi_sotto_30",
+                                                         "orizzonte": 10, "contesto": "vix_alto"})
+    assert "condizioni" in srv.studio("dopo_livello", "AAPL")  # senza condizione non chiama l'API
+    srv.studio("cono", "^GSPC", orizzonte=63)
+    assert chiamate[-1] == ("/api/studio/cono", {"simbolo": "^GSPC", "orizzonte": 63})
+    srv.studio("dopo_movimento", "SOXL", contesto="curva_invertita")
+    assert chiamate[-1][1]["contesto"] == "curva_invertita"

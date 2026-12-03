@@ -40,6 +40,50 @@ def _al_netto(db: Session, s: ss.Serie, netto: str | None) -> tuple[ss.Serie, li
     return sub, rapporto
 
 
+_CONTESTO_PATTERN = "^(vix_alto|vix_basso|curva_invertita|curva_positiva)$"
+
+
+def _contesto(db: Session, nome: str | None) -> ss.ContestoMacro | None:
+    """F5: il filtro di contesto macro, o 404 se la serie di stato non c'e'
+    (si riempie con `app.scripts.backfill_macro_history`)."""
+    if not nome:
+        return None
+    c = ss.contesto_macro(db, nome)
+    if c is None:
+        serie = ss.CONTESTI[nome][0]
+        raise HTTPException(status_code=404, detail=f"Serie macro {serie} non disponibile per il contesto {nome}")
+    return c
+
+
+@router.get("/dopo_livello")
+def dopo_livello(
+    simbolo: str,
+    condizione: str = Query(..., pattern="^(" + "|".join(ss.CONDIZIONI_LIVELLO) + ")$"),
+    orizzonte: int = Query(21, ge=1, le=252),
+    netto: str | None = None,
+    contesto: str | None = Query(None, pattern=_CONTESTO_PATTERN),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """F4: le `orizzonte` sedute dopo che il prezzo ENTRA in uno stato tecnico
+    (primo giorno in cui la condizione diventa vera, non ogni giorno dentro)."""
+    s, esiti = _al_netto(db, _serie(db, simbolo), netto)
+    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_livello(
+        s, condizione=condizione, orizzonte=orizzonte, esiti=esiti, contesto=_contesto(db, contesto))}
+
+
+@router.get("/cono")
+def cono(
+    simbolo: str,
+    orizzonte: int = Query(21, ge=1, le=252),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """F7: la distribuzione passata dei rendimenti a 1..orizzonte sedute.
+    Descrittiva, non una previsione."""
+    return {"simbolo": simbolo.upper(), **ss.cono(_serie(db, simbolo), orizzonte=orizzonte)}
+
+
 @router.get("/dopo_movimento")
 def dopo_movimento(
     simbolo: str,
@@ -47,6 +91,7 @@ def dopo_movimento(
     soglia_pct: float = Query(-10.0, ge=-90, le=500),
     orizzonte: int = Query(21, ge=1, le=252),
     netto: str | None = None,
+    contesto: str | None = Query(None, pattern=_CONTESTO_PATTERN),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -54,7 +99,8 @@ def dopo_movimento(
         raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
     return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_movimento(
-        s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti)}
+        s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti,
+        contesto=_contesto(db, contesto))}
 
 
 @router.get("/sensibilita")

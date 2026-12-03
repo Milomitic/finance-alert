@@ -310,7 +310,7 @@ def esiti_piani() -> Any:
 @mcp.tool(annotations=SOLA_LETTURA)
 def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.0,
            orizzonte: int = 21, tipo: str = "trimestrali", serie_macro: str | None = None,
-           sorpresa: str = "tutte") -> Any:
+           sorpresa: str = "tutte", condizione: str | None = None, contesto: str | None = None) -> Any:
     """Statistica storica di un simbolo (pagina Studio). modello:
     - "dopo_movimento": le `orizzonte` sedute dopo ogni variazione di almeno
       `soglia_pct`% in `sedute` sedute (negativa = un calo); la risposta dice
@@ -322,22 +322,40 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     - "evento": percorso attorno alle trimestrali (tipo="trimestrali") o ai
       rilasci di una serie FRED (tipo="macro", serie_macro="CPIAUCSL");
       orizzonte al massimo 10; `sorpresa` ("tutte", "battute", "mancate")
-      restringe le trimestrali a quelle con EPS sopra o sotto la stima.
+      restringe le trimestrali a quelle con EPS sopra o sotto la stima;
+    - "dopo_livello": le `orizzonte` sedute dopo che il prezzo ENTRA in uno
+      stato (primo giorno, non ogni giorno dentro); `condizione` una fra
+      rsi_sotto_30, rsi_sopra_70, sotto_ema200, sopra_ema200, massimo_52s,
+      minimo_52s;
+    - "cono": la distribuzione passata dei rendimenti a 1..`orizzonte`
+      sedute (percentili 5-95), descrittiva e non una previsione.
+    `contesto` (solo dopo_movimento e dopo_livello) restringe i casi a un
+    contesto macro letto il giorno prima: vix_alto, vix_basso,
+    curva_invertita, curva_positiva; la risposta porta anche `base_contesto`.
     Ogni risposta ha casi, finestre indipendenti, intervallo e il caso base:
     confrontare sempre con la base."""
     s = simbolo.strip().upper()
     if modello == "dopo_movimento":
         return chiama("/api/studio/dopo_movimento", {"simbolo": s, "sedute": sedute,
-                                                      "soglia_pct": soglia_pct, "orizzonte": orizzonte})
+                                                      "soglia_pct": soglia_pct, "orizzonte": orizzonte,
+                                                      "contesto": contesto})
     if modello == "sensibilita":
         return chiama("/api/studio/sensibilita", {"simbolo": s, "sedute": sedute, "soglia_pct": soglia_pct})
+    if modello == "dopo_livello":
+        if not condizione:
+            return {"errore": "serve condizione", "condizioni": [
+                "rsi_sotto_30", "rsi_sopra_70", "sotto_ema200", "sopra_ema200", "massimo_52s", "minimo_52s"]}
+        return chiama("/api/studio/dopo_livello", {"simbolo": s, "condizione": condizione,
+                                                    "orizzonte": orizzonte, "contesto": contesto})
+    if modello == "cono":
+        return chiama("/api/studio/cono", {"simbolo": s, "orizzonte": orizzonte})
     if modello == "stagionalita":
         return chiama("/api/studio/stagionalita", {"simbolo": s})
     if modello == "evento":
         return chiama("/api/studio/evento", {"simbolo": s, "tipo": tipo, "serie_macro": serie_macro,
                                              "sorpresa": sorpresa, "orizzonte": min(orizzonte, 10)})
     return {"errore": f"modello sconosciuto: {modello}",
-            "modelli": ["dopo_movimento", "sensibilita", "stagionalita", "evento"]}
+            "modelli": ["dopo_movimento", "sensibilita", "stagionalita", "evento", "dopo_livello", "cono"]}
 
 
 #: I simboli non-azionari che l'app sa servire (`LIVE_ASSET_DEFINITIONS` in

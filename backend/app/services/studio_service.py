@@ -23,6 +23,7 @@ Una serie costante rende zero casi e non una media (FA-157, test).
 """
 from __future__ import annotations
 
+from bisect import bisect_left, insort
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -31,11 +32,12 @@ from statistics import mean, median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.indicators.periods import FIXED_EMA_SLOW, FIXED_RSI_PERIOD
 from app.stats import calendario as cal
 from app.stats.media import mean_interval, t_cdf
 from app.stats.sizing import blocco_di_ogni_data, independent_blocks
 
-MODELLI = ("dopo_movimento", "stagionalita", "evento")
+MODELLI = ("dopo_movimento", "stagionalita", "evento", "dopo_livello", "cono")
 MESI = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
 GIORNI = ("lun", "mar", "mer", "gio", "ven")
 
@@ -252,42 +254,20 @@ def _condizione(mossa: float, soglia: float) -> bool:
     return (soglia < 0 and mossa <= soglia) or (soglia > 0 and mossa >= soglia)
 
 
-def dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
-                   esiti: list[float] | None = None) -> dict:
-    """Vedi `_dopo_movimento`: la risposta senza i valori grezzi dei casi."""
-    return _dopo_movimento(s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti)[0]
-
-
-def _dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
-                    esiti: list[float] | None = None) -> tuple[dict, list[float]]:
-    """Le H sedute dopo ogni giorno in cui la variazione delle N sedute
-    precedenti e' stata almeno `soglia_pct` (negativa = un calo almeno pari).
-
-    FA-197: con `esiti` (una serie allineata a `s`, per esempio il rapporto
-    col riferimento) la CONDIZIONE resta sul prezzo e l'ESITO si misura su
-    `esiti`: «dopo un calo del 10% di AAPL, quanto ha fatto meglio o peggio
-    dell'S&P 500». Mettere la condizione sull'eccesso cambierebbe la domanda."""
-    c, d = s.chiusure, s.date
-    e = esiti if esiti is not None else c
-    soglia = soglia_pct / 100.0
-    casi, date_casi, base, date_base = [], [], [], []
-    mosse, partenze, partenze_base = [], [], []
-    for t in range(sedute, len(c) - orizzonte):
-        if c[t] <= 0 or c[t - sedute] <= 0 or e[t] <= 0:
-            continue
-        avanti = e[t + orizzonte] / e[t] - 1.0
-        base.append(avanti)
-        date_base.append(d[t])
-        partenze_base.append(t)
-        mossa = c[t] / c[t - sedute] - 1.0
-        if _condizione(mossa, soglia):
-            casi.append(avanti)
-            date_casi.append(d[t])
-            mosse.append(mossa)
-            partenze.append(t)
+def _risposta_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[int],
+                   casi_idx: list[int], mosse: list[float] | None, parametri: dict) -> dict:
+    """Il corpo comune dei modelli a condizione («dopo un movimento», «dopo un
+    livello»): dati gli indici di partenza di TUTTE le finestre (`tutti`, il
+    caso base) e quelli dei casi, produce misure, verdetto, stabilita',
+    istogramma, elenco, percorso ed escursioni. Un proprietario solo, cosi'
+    i due modelli non divergono."""
+    casi = [e[t + orizzonte] / e[t] - 1.0 for t in casi_idx]
+    date_casi = [d[t] for t in casi_idx]
+    base = [e[t + orizzonte] / e[t] - 1.0 for t in tutti]
+    date_base = [d[t] for t in tutti]
     out = {"condizione": _misura(casi, date_casi, orizzonte),
            "base": _misura(base, date_base, orizzonte),
-           "parametri": {"sedute": sedute, "soglia_pct": soglia_pct, "orizzonte": orizzonte}}
+           "parametri": parametri}
     stab = stabilita(casi, date_casi, base, date_base)
     out.update(confronto(out["condizione"], out["base"], stab))
     out["stabilita"] = stab
@@ -295,9 +275,72 @@ def _dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
     out["elenco_casi"] = elenco_casi(date_casi, casi, orizzonte, mosse)
     # La base del percorso: un campione regolare delle finestre (al massimo
     # ~400), che per una media basta e tiene il calcolo sotto i millisecondi.
-    passo = max(1, len(partenze_base) // 400)
-    out["percorso"] = percorso_cumulato(e, partenze, orizzonte, partenze_base[::passo])
-    out["escursioni"] = escursioni(e, partenze, orizzonte)
+    passo = max(1, len(tutti) // 400)
+    out["percorso"] = percorso_cumulato(e, casi_idx, orizzonte, tutti[::passo])
+    out["escursioni"] = escursioni(e, casi_idx, orizzonte)
+    return out
+
+
+def _filtra_contesto(e: list[float], d: list[date], orizzonte: int, contesto: ContestoMacro,
+                     casi_idx: list[int], tutti: list[int],
+                     mosse: list[float] | None) -> tuple[list[int], list[float] | None, dict]:
+    """F5: restringe i CASI a quelli in cui il contesto vale (la data letta
+    STRETTAMENTE prima), conta quelli senza dato e misura `base_contesto`:
+    la stessa misura su tutti i giorni in cui il contesto vale. La base
+    `base` resta quella di tutte le finestre."""
+    etichette = {t: contesto.vale_a(d[t]) for t in tutti}
+    tenuti = [k for k, t in enumerate(casi_idx) if etichette.get(t) is True]
+    senza_dato = sum(1 for t in casi_idx if etichette.get(t) is None)
+    nuovi = [casi_idx[k] for k in tenuti]
+    nuove_mosse = [mosse[k] for k in tenuti] if mosse is not None else None
+    giorni_ctx = [t for t in tutti if etichette[t] is True]
+    bc = [e[t + orizzonte] / e[t] - 1.0 for t in giorni_ctx]
+    base_ctx = _misura(bc, [d[t] for t in giorni_ctx], orizzonte)
+    return nuovi, nuove_mosse, {"contesto": {"nome": contesto.nome, "casi_esclusi_senza_dato": senza_dato},
+                                "base_contesto": base_ctx}
+
+
+def dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
+                   esiti: list[float] | None = None, contesto: ContestoMacro | None = None) -> dict:
+    """Vedi `_dopo_movimento`: la risposta senza i valori grezzi dei casi."""
+    return _dopo_movimento(s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte,
+                           esiti=esiti, contesto=contesto)[0]
+
+
+def _dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
+                    esiti: list[float] | None = None,
+                    contesto: ContestoMacro | None = None) -> tuple[dict, list[float]]:
+    """Le H sedute dopo ogni giorno in cui la variazione delle N sedute
+    precedenti e' stata almeno `soglia_pct` (negativa = un calo almeno pari).
+
+    FA-197: con `esiti` (una serie allineata a `s`, per esempio il rapporto
+    col riferimento) la CONDIZIONE resta sul prezzo e l'ESITO si misura su
+    `esiti`: «dopo un calo del 10% di AAPL, quanto ha fatto meglio o peggio
+    dell'S&P 500». Mettere la condizione sull'eccesso cambierebbe la domanda.
+
+    F5: con `contesto` i CASI si restringono ai giorni in cui il contesto
+    macro vale; il caso base resta tutte le finestre e `base_contesto` e' la
+    stessa misura su tutti i giorni col contesto, per vedere se il contesto
+    da solo spiega l'esito."""
+    c, d = s.chiusure, s.date
+    e = esiti if esiti is not None else c
+    soglia = soglia_pct / 100.0
+    tutti, casi_idx, mosse = [], [], []
+    for t in range(sedute, len(c) - orizzonte):
+        if c[t] <= 0 or c[t - sedute] <= 0 or e[t] <= 0:
+            continue
+        tutti.append(t)
+        mossa = c[t] / c[t - sedute] - 1.0
+        if _condizione(mossa, soglia):
+            casi_idx.append(t)
+            mosse.append(mossa)
+    extra: dict = {}
+    mosse_o: list[float] | None = mosse
+    if contesto is not None:
+        casi_idx, mosse_o, extra = _filtra_contesto(e, d, orizzonte, contesto, casi_idx, tutti, mosse)
+    out = _risposta_casi(e, d, orizzonte, tutti, casi_idx, mosse_o,
+                         {"sedute": sedute, "soglia_pct": soglia_pct, "orizzonte": orizzonte})
+    out.update(extra)
     # La condizione e' vera ADESSO? Stessa variazione, stessa soglia, calcolata
     # sull'ultima seduta: dice se i casi di sopra descrivono la situazione di
     # oggi o una che oggi non c'e'. Resta sul prezzo anche al netto.
@@ -306,7 +349,7 @@ def _dopo_movimento(s: Serie, *, sedute: int, soglia_pct: float, orizzonte: int,
         m_oggi = c[-1] / c[-1 - sedute] - 1.0
         oggi = {"data": d[-1].isoformat(), "mossa": m_oggi, "dentro": _condizione(m_oggi, soglia)}
     out["oggi"] = oggi
-    return out, casi
+    return out, [e[t + orizzonte] / e[t] - 1.0 for t in casi_idx]
 
 
 # ─── Sensibilita' alla scelta di soglia e orizzonte ────────────────────────
@@ -347,6 +390,194 @@ def sensibilita(s: Serie, *, sedute: int, soglia_pct: float, esiti: list[float] 
         cella["significativo"] = bool(ok and cella["verdetto"] == "diversa_dalla_base")
     return {"soglie": soglie, "orizzonti": list(ORIZZONTI_SENSIBILITA), "celle": celle,
             "confronti": len(celle), "sopravvissuti": sum(1 for c in celle if c["significativo"])}
+
+
+# ─── F4: dopo un livello ───────────────────────────────────────────────────
+
+CONDIZIONI_LIVELLO = ("rsi_sotto_30", "rsi_sopra_70", "sotto_ema200", "sopra_ema200",
+                      "massimo_52s", "minimo_52s")
+SEDUTE_52S = 252
+#: Sedute scartate all'inizio: la EMA a 200 e' inizializzata sul primo valore
+#: e la finestra a 52 settimane ne vuole 252. Si scarta il massimo dei due.
+_SCALDO = max(FIXED_EMA_SLOW, SEDUTE_52S - 1)
+
+
+def _stato_livello(chiusure: list[float], condizione: str) -> tuple[list[bool | None], list[float | None]]:
+    """Per ogni seduta: la condizione vale? (None = serie ancora in
+    riscaldamento) e il valore dell'indicatore. Ogni valore in t usa solo i
+    dati fino a t: RSI di Wilder ed EMA sono ricorsive in avanti, i massimi
+    e i minimi sono finestre che finiscono in t."""
+    import pandas as pd  # noqa: PLC0415
+
+    from app.indicators.ema import ema  # noqa: PLC0415
+    from app.indicators.rsi import rsi  # noqa: PLC0415
+
+    n = len(chiusure)
+    p = pd.Series(chiusure, dtype=float)
+    val: list[float | None]
+    if condizione in ("rsi_sotto_30", "rsi_sopra_70"):
+        v = rsi(p, FIXED_RSI_PERIOD)
+        val = [None if (i < _SCALDO or pd.isna(x)) else float(x) for i, x in enumerate(v)]
+        sotto = condizione == "rsi_sotto_30"
+        return [None if x is None else (x < 30.0 if sotto else x > 70.0) for x in val], val
+    if condizione in ("sotto_ema200", "sopra_ema200"):
+        m = ema(p, FIXED_EMA_SLOW)
+        val = [None if (i < _SCALDO or m.iloc[i] <= 0) else chiusure[i] / float(m.iloc[i]) - 1.0
+               for i in range(n)]
+        sotto = condizione == "sotto_ema200"
+        return [None if x is None else (x < 0.0 if sotto else x > 0.0) for x in val], val
+    alto = condizione == "massimo_52s"
+    roll = p.rolling(SEDUTE_52S, min_periods=SEDUTE_52S)
+    ext = roll.max() if alto else roll.min()
+    val = []
+    stato: list[bool | None] = []
+    for i in range(n):
+        x = ext.iloc[i]
+        if i < _SCALDO or pd.isna(x) or x <= 0:
+            val.append(None)
+            stato.append(None)
+        else:
+            val.append(chiusure[i] / float(x) - 1.0)
+            stato.append(bool(chiusure[i] >= x) if alto else bool(chiusure[i] <= x))
+    return stato, val
+
+
+def dopo_livello(s: Serie, *, condizione: str, orizzonte: int,
+                 esiti: list[float] | None = None, contesto: ContestoMacro | None = None) -> dict:
+    """Le H sedute dopo che il prezzo ENTRA in uno stato tecnico.
+
+    ⚠️ Un caso e' il PRIMO giorno in cui la condizione diventa vera dopo
+    essere stata falsa: l'ingresso, non ogni giorno dentro lo stato. Un RSI
+    sotto 30 per dieci sedute e' UN caso, non dieci: contare ogni giorno
+    gonfierebbe i casi con osservazioni quasi identiche. La base e' tutte le
+    finestre dopo il riscaldamento (la EMA a 200 e la finestra a 52 settimane
+    vogliono 200 e 252 sedute).
+
+    Condizioni: RSI(14) sotto 30 / sopra 70; chiusura sotto / sopra la EMA(200);
+    chiusura al massimo / minimo delle ultime 252 sedute. Periodi da
+    `app.indicators.periods`. Nessun look-ahead: l'indicatore in t usa dati
+    fino a t. `oggi`: data dell'ultima barra, se la condizione vale ORA
+    (`dentro`) e il valore dell'indicatore (RSI; scarto dalla EMA(200) o dal
+    massimo/minimo a 52 settimane, in frazione). Contesto e netto come in
+    `dopo_movimento`."""
+    if condizione not in CONDIZIONI_LIVELLO:
+        raise ValueError(f"condizione sconosciuta: {condizione}")
+    c, d = s.chiusure, s.date
+    e = esiti if esiti is not None else c
+    stato, valori = _stato_livello(c, condizione)
+    tutti, casi_idx = [], []
+    for t in range(_SCALDO, len(c) - orizzonte):
+        if c[t] <= 0 or e[t] <= 0 or stato[t] is None:
+            continue
+        tutti.append(t)
+        if stato[t] and stato[t - 1] is False:
+            casi_idx.append(t)
+    extra: dict = {}
+    if contesto is not None:
+        casi_idx, _m, extra = _filtra_contesto(e, d, orizzonte, contesto, casi_idx, tutti, None)
+    out = _risposta_casi(e, d, orizzonte, tutti, casi_idx, None,
+                         {"condizione": condizione, "orizzonte": orizzonte})
+    out.update(extra)
+    out["oggi"] = {"data": d[-1].isoformat(), "dentro": bool(stato[-1]), "valore": valori[-1]}
+    return out
+
+
+# ─── F5: il contesto macro ─────────────────────────────────────────────────
+
+CONTESTI = {"vix_alto": ("VIXCLS", "alto"), "vix_basso": ("VIXCLS", "basso"),
+            "curva_invertita": ("T10Y2Y", "invertita"), "curva_positiva": ("T10Y2Y", "positiva")}
+#: Osservazioni minime per tagliare i terzili: sotto, il caso e' escluso.
+MIN_OSSERVAZIONI_TERZILI = 250
+
+
+class ContestoMacro:
+    """Etichetta ogni data con uno stato macro, senza guardare il futuro.
+
+    Due regole, entrambe invarianti TDD'd anche nello screen condizionale:
+    il valore e' l'ULTIMA osservazione con data STRETTAMENTE precedente a
+    quella del caso (FRED rivede e pubblica in ritardo), e i terzili del VIX
+    si tagliano sulle sole osservazioni fino a quel momento (finestra che
+    si allarga), con almeno 250 osservazioni. `vale_a(d)` rende True/False,
+    o None quando il dato non c'e' (caso escluso, e contato). Alto = sopra
+    il terzile superiore, basso = al terzile inferiore o sotto; curva
+    invertita = T10Y2Y < 0, positiva = il resto."""
+
+    def __init__(self, nome: str, osservazioni: list[tuple[date, float]]) -> None:
+        if nome not in CONTESTI:
+            raise ValueError(f"contesto sconosciuto: {nome}")
+        self.nome = nome
+        tipo = CONTESTI[nome][1]
+        oss = sorted(osservazioni)
+        self._date = [g for g, _ in oss]
+        val = [v for _, v in oss]
+        # L'etichetta all'indice i usa solo i primi i+1 valori.
+        self._lab: list[bool | None] = []
+        if tipo in ("alto", "basso"):
+            visti: list[float] = []
+            for v in val:
+                insort(visti, v)
+                if len(visti) < MIN_OSSERVAZIONI_TERZILI:
+                    self._lab.append(None)
+                    continue
+                q33, q67 = _percentile(visti, 1 / 3), _percentile(visti, 2 / 3)
+                self._lab.append(v > q67 if tipo == "alto" else v <= q33)
+        else:
+            self._lab = [(v < 0.0) if tipo == "invertita" else (v >= 0.0) for v in val]
+
+    def vale_a(self, g: date) -> bool | None:
+        i = bisect_left(self._date, g) - 1  # ultima osservazione con data < g
+        return self._lab[i] if i >= 0 else None
+
+
+def contesto_macro(db: Session, nome: str) -> ContestoMacro | None:
+    """Il contesto dalle serie di stato in `macro_observations` (riempite da
+    `app.scripts.backfill_macro_history`), o None se la serie manca."""
+    from app.models import MacroObservation, MacroSeries  # noqa: PLC0415
+
+    righe = db.execute(
+        select(MacroObservation.date, MacroObservation.value)
+        .join(MacroSeries, MacroSeries.id == MacroObservation.series_id)
+        .where(MacroSeries.fred_series_id == CONTESTI[nome][0], MacroObservation.value.is_not(None))
+        .order_by(MacroObservation.date)
+    ).all()
+    if not righe:
+        return None
+    return ContestoMacro(nome, [(g if isinstance(g, date) else date.fromisoformat(str(g)[:10]), float(v))
+                                for g, v in righe])
+
+
+# ─── F7: il cono ───────────────────────────────────────────────────────────
+
+def cono(s: Serie, *, orizzonte: int) -> dict:
+    """La distribuzione PASSATA dei rendimenti a k sedute, per k da 1 a
+    `orizzonte`, su tutti i giorni di partenza: 5°, 25°, 50°, 75°, 95°
+    percentile e quanti casi. Descrive la storia di questo simbolo; non e'
+    una previsione e non dice dove andra' il prezzo. `finestre_disgiunte` e'
+    quante finestre non sovrapposte da `orizzonte` sedute contiene la
+    storia: la misura di quanto poco sia davvero indipendente il campione.
+    `oggi` traduce i percentili dell'orizzonte in livelli di prezzo
+    sull'ultima chiusura."""
+    import numpy as np  # noqa: PLC0415
+
+    c = np.asarray(s.chiusure, dtype=float)
+    punti = []
+    for k in range(1, orizzonte + 1):
+        if len(c) <= k:
+            break
+        base, fine = c[:-k], c[k:]
+        r = (fine / base - 1.0)[base > 0]
+        if r.size == 0:
+            continue
+        p5, p25, p50, p75, p95 = (float(x) for x in np.percentile(r, [5, 25, 50, 75, 95]))
+        punti.append({"seduta": k, "n": int(r.size), "p5": p5, "p25": p25, "p50": p50, "p75": p75, "p95": p95})
+    ultimo = float(c[-1])
+    fin = punti[-1] if punti else None
+    return {"orizzonte": orizzonte,
+            "finestre_disgiunte": independent_blocks(s.date, orizzonte),
+            "punti": punti,
+            "oggi": {"data": s.date[-1].isoformat(), "chiusura": ultimo,
+                     "livelli": ({"p5": ultimo * (1 + fin["p5"]), "p50": ultimo * (1 + fin["p50"]),
+                                  "p95": ultimo * (1 + fin["p95"])} if fin else None)}}
 
 
 def stagionalita(s: Serie) -> dict:
