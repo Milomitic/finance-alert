@@ -186,3 +186,15 @@ def test_gli_studi_salvati_si_creano_elencano_e_cancellano(client):
 def test_uno_studio_salvato_non_valido_e_rifiutato(client, difetto):
     corpo = {"nome": "ok", "simbolo": "STU", "modello": "cono", "parametri": {}, **difetto}
     assert client.post("/api/studio/salvati", json=corpo).status_code == 422
+
+
+def test_i_modelli_e_l_impronta_entrano_nelle_loro_colonne():
+    """SQLite ignora VARCHAR(n): le costanti scritte in colonne a lunghezza
+    fissa si confrontano con la lunghezza (backend/CLAUDE.md)."""
+    from app.api.studio import MODELLI
+    from app.models import StudioSalvato
+
+    assert MODELLI  # pavimento: un elenco vuoto renderebbe vero il ciclo
+    for col in (StudioTentativo.__table__.c.modello, StudioSalvato.__table__.c.modello):
+        assert all(len(m) <= col.type.length for m in MODELLI)
+    assert len(sts.impronta({"x": 1})) == StudioTentativo.__table__.c.impronta.type.length
