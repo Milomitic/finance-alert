@@ -50,6 +50,12 @@ def test_active_population_conta_la_forza_degli_alert_nuovi(db):
     assert pop["by_confidence"] == {"80-89": 1, "60-69": 1, "90-100": 1}
 
 
+def test_active_population_strength_non_numerica_ripiega_su_confidence(db):
+    _seed_snapshot(db, "BOOL", {"tone": "bull", "strength": True, "confidence": 72})
+    pop = kpi_service._active_signal_population(db)
+    assert pop["by_confidence"] == {"70-79": 1}
+
+
 def test_daily_rollup_writes_and_reads_back(db):
     _seed(db, "CCC", "trend_pullback", 90, "bull", "long")
     kpi_service.record_daily_rollup(db, days=365, window=21)
