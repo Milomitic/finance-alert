@@ -61,8 +61,12 @@ def _active_signal_population(db: Session) -> dict:
             by_tone[d["tone"]] += 1
         if d.get("horizon") in ("short", "medium", "long"):
             by_hz[d["horizon"]] += 1
-        c = d.get("confidence")
-        if isinstance(c, (int, float)):
+        # Lo scan scrive `strength` (Forza); `confidence` resta solo negli
+        # snapshot vecchi. Stesso coalesce degli altri lettori (FA-207).
+        c = d.get("strength")
+        if isinstance(c, bool) or not isinstance(c, (int, float)):
+            c = d.get("confidence")
+        if isinstance(c, (int, float)) and not isinstance(c, bool):
             b = _cbucket(c)
             if b:
                 by_conf[b] += 1

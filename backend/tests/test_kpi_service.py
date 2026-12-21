@@ -28,6 +28,28 @@ def test_active_population_buckets(db):
     assert pop["by_detector"] == {"trend_pullback": 1, "candle_reversal": 1}
 
 
+def _seed_snapshot(db, ticker, snap):
+    s = Stock(ticker=ticker, exchange="NASDAQ", name=ticker, country="US")
+    db.add(s)
+    db.flush()
+    db.add(Alert(
+        stock_id=s.id, trigger_price=10, signal_date=date.today(),
+        signal_name="trend_pullback", snapshot=json.dumps(snap),
+    ))
+    db.commit()
+
+
+def test_active_population_conta_la_forza_degli_alert_nuovi(db):
+    """FA-207: lo scan scrive `strength`, non piu' `confidence`; la fascia
+    per confidenza legge `strength` con ripiego su `confidence`."""
+    _seed_snapshot(db, "NEW", {"tone": "bull", "strength": 83})
+    _seed_snapshot(db, "OLD", {"tone": "bull", "confidence": 65})
+    _seed_snapshot(db, "BOTH", {"tone": "bull", "strength": 91, "confidence": 40})
+    pop = kpi_service._active_signal_population(db)
+    assert pop["total"] == 3
+    assert pop["by_confidence"] == {"80-89": 1, "60-69": 1, "90-100": 1}
+
+
 def test_daily_rollup_writes_and_reads_back(db):
     _seed(db, "CCC", "trend_pullback", 90, "bull", "long")
     kpi_service.record_daily_rollup(db, days=365, window=21)
