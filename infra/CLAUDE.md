@@ -121,3 +121,12 @@ Storia: docs/lezioni/infrastruttura.md § «Telegram».
   `telegram_push_per_signal` è acceso, e gli avvisi di salute (`telegram_notify_health`,
   default True, al massimo uno per stato ogni 6 h). Per spegnerli: togli le due chiavi
   da `finance-alert-prod` e riavvia il pod.
+
+## Rilascio: hook PreSync e `retry` dell'Application
+Dettagli e comando Loki: `charts/CLAUDE.md` § «Hook PreSync».
+
+- Ogni sync passa da un hook PreSync che aspetta la fine della scansione in corso, fino
+  a 900 s (`deployGate.maxWaitSeconds`). Lo script esce SEMPRE 0: un PreSync fallito
+  fermerebbe la sync.
+- L'Application porta un `retry` in `infra/gitops/finance-alert-app.yaml`, che si applica
+  A MANO: ArgoCD non gestisce la propria Application.

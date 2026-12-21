@@ -34,7 +34,8 @@ Storia: docs/lezioni/motore.md § «Scoring architecture».
   informativo).
 - **Segnali** — i 17 detector di `registry.DETECTORS`; ogni segnale porta **Forza** e
   **Probabilità**. `confidence` sopravvive solo negli snapshot vecchi come alias di
-  `strength`: non scriverlo; i lettori fanno coalesce di `$.strength`/`$.confidence`.
+  `strength`: non scriverlo; quasi tutti i lettori fanno coalesce di `$.strength`/`$.confidence`, ma NON
+  `kpi_service` (`_active_signal_population`), che legge solo `confidence`.
 - Non reintrodurre perdite fra le lenti.
 
 ## Forza e Probabilità

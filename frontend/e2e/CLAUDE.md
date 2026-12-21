@@ -20,11 +20,11 @@ Storia: docs/lezioni/cancelli-verifica.md § «I presidi di verifica», § «Il 
   token (`text-sky-600`) sono UN difetto, non undici. Se aggiungi un criterio,
   mantieni la stampa.
 - `workers: 1` resta (ragione in `playwright.config.ts`). In CI il gate è diviso su
-  quattro macchine: mobile, tablet, e il desktop in due metà con `--grep a11y\.spec`
+  cinque macchine: mobile, tablet, «scuro · accessibilità» (`--project=dark`) e il desktop in due metà con `--grep a11y\.spec`
   / `--grep-invert a11y\.spec` (`--grep` confronta anche il percorso del file).
   L'inversione è voluta: un file di specifica nuovo cade da solo nella seconda metà,
   mentre un ELENCO lo lascerebbe fuori in silenzio. Chi cambia la divisione verifica
-  con `--list` che la somma delle parti sia il totale.
+  con `--list` (progetti `mobile`, `tablet`, `desktop`, `over-fhd`, `dark`) che la somma delle parti sia il totale.
 - Playwright scarica solo la «headless shell» (`--only-shell`), in cache per
   versione; le dipendenze di sistema NON vanno in cache: i font decidono il layout
   che il gate misura.

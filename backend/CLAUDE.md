@@ -16,11 +16,17 @@ prima di modificarli.**
   `scan_*`, `alert_service`, `detector_performance_service`, `confluence_service`,
   `esiti_orizzonti_service`, `contesto_mercato_service`, `rischio_posizioni_service`,
   `allarmi_posizioni_service`, `archivio_non_prezzo_service`, `uscite_ombra_service`;
+  `app/api/alerts.py`, `app/api/scores.py`, `app/schemas/alert.py`,
+  `app/models/{alert,signal_outcome,signal_candidate,esito_orizzonte,plan_outcome}.py`,
+  `app/core/provenance.py`, `app/scheduler/`;
   in `app/scripts/` gli studi (`*_outcomes`, `conditional_screen_*`,
   `score_ic_backtest`, `fit_signal_calibration`, `backfill_*`, `rapporto_*`).
 - **Riparazione dati, mutazione, codice morto, seme e2e → `backend/app/scripts/CLAUDE.md`**:
   `app/scripts/` e, in `app/services/ohlcv_service.py`, `_check_price_basis`,
   `find_basis_breaks`, `assess_bar_quality`, `find_alerts_off_basis`.
+- **Server MCP in sola lettura**: `app/api/deps.py::_utente_da_token` accetta
+  `Authorization: Bearer` solo su GET/HEAD e risponde 403 al resto, anche col token
+  giusto. Non va allargato (regole in `mcp/CLAUDE.md`, che chi modifica `deps.py` non carica).
 - Frontend servito da `main.py` (`frontend/dist`) e tipi generati: `frontend/CLAUDE.md`.
 
 ## Backend locale: riavvio di uvicorn
@@ -112,6 +118,9 @@ Storia: docs/lezioni/backend.md § «BackgroundScheduler(timezone=...)», § «U
   `apscheduler.triggers.cron.get_localzone`): su una macchina a Roma passa col
   difetto dentro. In produzione `kubectl exec ... -- date` dice `UTC` e
   `scan_runs.started_at` è l'orario reale di partenza.
+- `archivia_opzioni` gira nei feriali alle 20:00 di Roma, cioè DENTRO la seduta USA: fuori
+  seduta bid e ask valgono zero e la volatilità implicita è solo un residuo del calcolo.
+  Un test su un anno intero fissa l'orario (Roma e New York cambiano ora in giorni diversi).
 - La macchina di sviluppo nasconde proprio ciò che la produzione ha di diverso
   (dialetto, fuso): un test che lo tocca va eseguito nelle condizioni della produzione.
 - Ogni lavoro d'avvio lanciato in un thread (es. `settori-boot-warm`) va **spento

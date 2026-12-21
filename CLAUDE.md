@@ -101,6 +101,9 @@ Storia: docs/lezioni/comuni.md § «Checking CI», § «`head_sha` vuole lo SHA 
   io?» è tempo perso: leggi la run PRECEDENTE, e se era verde la causa è a monte.
   Python: `uv lock --upgrade-package <nome>` (regole in `backend/CLAUDE.md`); npm:
   `frontend/CLAUDE.md`.
+- `.github/workflows/nightly.yml`: la sonda di mutazione gira senza `continue-on-error` e
+  termina con 1 se trova sopravvissuti nuovi; trivy gira di notte sull'immagine in
+  produzione. Dettagli in `backend/app/scripts/CLAUDE.md`.
 - trivy (`image-scan`) blocca solo CVE CORREGGIBILI (`--ignore-unfixed`): se rompe su
   pacchetti di sistema che il commit non ha introdotto, la domanda è perché il livello di
   patch non è girato (sezione sotto), non quale dipendenza hai aggiunto.
@@ -114,7 +117,7 @@ Storia: docs/lezioni/comuni.md § «La forma della pipeline», § «Due chiavi `
   sola sta nella mappa, l'altra si esporta nello script: `export https_proxy="$HTTPS_PROXY"`.
 - pytest in CI gira con `-n auto` (xdist): toccando la parallelizzazione confronta i
   SALTATI, non solo i superati. vitest è diviso in due metà con `--shard`; il gate UI su
-  quattro macchine (`frontend/e2e/CLAUDE.md`).
+  cinque macchine (`frontend/e2e/CLAUDE.md`).
 - Dockerfile: niente che cambi a ogni commit sopra le dipendenze (`ARG GIT_SHA` sta sopra
   i soli COPY del codice; la proprietà dei file si dà dove nascono, niente
   `chown -R /app` finale: rifacevano ~74 s su 109 a ogni build). L'immagine si costruisce
@@ -172,7 +175,13 @@ Storia: docs/lezioni/comuni.md § «Test commands», § «Il cancello del codice
 - **Lockfile npm**: nessuna scrittura npm su Windows (`npm install`, `npm audit fix`,
   `npm update`, `--save-dev`) senza il **controllo delle rimozioni** su
   `frontend/package-lock.json`, che deve stampare vuoto (comando e ricetta in
-  `frontend/CLAUDE.md`). Il lock deve restare un superset Windows + Linux x64 + Linux
+  `frontend/CLAUDE.md`), cioè:
+  ```bash
+  git diff <base>..<head> -- frontend/package-lock.json | grep -E '^-\s+"node_modules/' | sort > /tmp/r
+  git diff <base>..<head> -- frontend/package-lock.json | grep -E '^\+\s+"node_modules/' | sort > /tmp/a
+  comm -23 /tmp/r /tmp/a   # deve essere VUOTO
+  ```
+  Il lock deve restare un superset Windows + Linux x64 + Linux
   arm64 musl, e una run Windows verde non lo prova. Per ripristinare `node_modules`: `npm ci`.
 - **Mai force-push**, mai `--no-verify`, mai amend di commit già spinti.
 - **`git checkout -- <file>` non è un ripristino: è un ritorno a HEAD**, e distrugge il
