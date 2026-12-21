@@ -1094,13 +1094,14 @@ contro la voce di `allowlist_cidrs`. ⚠️ `nslookup` sulla rete WindTre stampa
 `127.0.0.2` anche per google.com: e' il suffisso del router, non un blocco DNS.
 
 **Da 2026-12-21 e' automatico**: `infra/oci/aggiorna_ip.py` gira sul PC
-(attivita' «FinanceAlert-AggiornaIP», all'accesso e ogni 15 minuti, installata
+(attivita' «FinanceAlert-AggiornaIP», all'accesso e ogni giorno alle 9, installata
 da `infra/oci/installa_aggiorna_ip.ps1`) e, se l'IP cambia, aggiorna IN PLACE la
 sorgente delle due regole via SDK OCI (id presi da `terraform.tfstate`, niente
 Docker) e riscrive `allowlist_cidrs` nel tfvars, cosi' `terraform plan` resta
 pulito. Log in `~/.finance-alert/aggiorna-ip.log`, scritto solo quando cambia
 qualcosa. Se l'app resta appesa da casa, leggere prima quel log. ⚠️ Copre solo
-il PC acceso: da un'altra rete con il PC spento l'allowlist resta indietro.
+il PC acceso, e fra un controllo e l'altro un cambio d'IP chiude fuori fino a
+24 ore: riaccedere a Windows (o lanciare l'attivita') forza il controllo.
 
 Correzione a mano (se lo script non basta): sostituire il /32 nel tfvars, poi
 Terraform in container (Docker Desktop va avviato, ~30 s) con `-target` sulle

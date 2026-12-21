@@ -3,7 +3,7 @@
 La NSG di OCI apre la 443 e la 6443 solo verso `allowlist_cidrs` (un /32).
 Quando il provider cambia l'IP pubblico, OCI scarta i pacchetti in silenzio e
 l'app «resta appesa» (CLAUDE.md, «L'app non si apre da casa»). Questo script
-gira sul PC dell'utente (Utilita' di pianificazione, ogni 15 minuti e
+gira sul PC dell'utente (Utilita' di pianificazione, una volta al giorno e
 all'accesso) e, se l'IP e' cambiato:
 
 1. aggiorna IN PLACE la sorgente delle due regole della NSG via API OCI —
