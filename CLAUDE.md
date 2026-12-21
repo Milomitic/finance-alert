@@ -1093,9 +1093,20 @@ risponde, dall'IP pubblico no; `curl -s https://api.ipify.org` in locale
 contro la voce di `allowlist_cidrs`. ⚠️ `nslookup` sulla rete WindTre stampa
 `127.0.0.2` anche per google.com: e' il suffisso del router, non un blocco DNS.
 
-Correzione: sostituire il /32 nel tfvars, poi Terraform in container (Docker
-Desktop va avviato, ~30 s) con `-target` sulle sole regole `https_ingress` e
-`api_ingress`: piano «2 to add, 2 to destroy», un secondo, nessun riavvio.
+**Da 2026-12-21 e' automatico**: `infra/oci/aggiorna_ip.py` gira sul PC
+(attivita' «FinanceAlert-AggiornaIP», all'accesso e ogni 15 minuti, installata
+da `infra/oci/installa_aggiorna_ip.ps1`) e, se l'IP cambia, aggiorna IN PLACE la
+sorgente delle due regole via SDK OCI (id presi da `terraform.tfstate`, niente
+Docker) e riscrive `allowlist_cidrs` nel tfvars, cosi' `terraform plan` resta
+pulito. Log in `~/.finance-alert/aggiorna-ip.log`, scritto solo quando cambia
+qualcosa. Se l'app resta appesa da casa, leggere prima quel log. ⚠️ Copre solo
+il PC acceso: da un'altra rete con il PC spento l'allowlist resta indietro.
+
+Correzione a mano (se lo script non basta): sostituire il /32 nel tfvars, poi
+Terraform in container (Docker Desktop va avviato, ~30 s) con `-target` sulle
+sole regole `https_ingress` e `api_ingress`: piano «2 to add, 2 to destroy», un
+secondo, nessun riavvio. ⚠️ Un `apply` cosi' RICREA le regole con id nuovi: lo
+script li rilegge dallo stato, quindi va bene finche' lo stato e' quello locale.
 
 ## Server MCP locale, in sola lettura (2026-11-06)
 
