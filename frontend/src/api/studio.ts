@@ -211,7 +211,35 @@ export const studio = {
     api<PrimoPassaggio>(`/api/studio/primo_passaggio?${q(p)}`, { signal }),
   cali: (p: { simbolo: string; soglia_pct: number }, signal?: AbortSignal) =>
     api<Cali>(`/api/studio/cali?${q(p)}`, { signal }),
+  // FA-200
+  tentativi: (p: { simbolo: string; modello: string }, signal?: AbortSignal) =>
+    api<Tentativi>(`/api/studio/tentativi?${q(p)}`, { signal }),
+  salvati: (signal?: AbortSignal) => api<StudioSalvato[]>("/api/studio/salvati", { signal }),
+  salva: (corpo: { nome: string; simbolo: string; modello: string; parametri: Record<string, string> }) =>
+    api<StudioSalvato>("/api/studio/salvati", { method: "POST", body: JSON.stringify(corpo) }),
+  cancellaSalvato: (id: number) => api<void>(`/api/studio/salvati/${id}`, { method: "DELETE" }),
 };
+
+/** FA-200: le varianti distinte di una domanda (simbolo, modello) negli
+ *  ultimi `giorni` giorni. Forma del server: `api/studio.py::tentativi`. */
+export type Tentativi = {
+  simbolo: string;
+  modello: string;
+  giorni: number;
+  varianti: number;
+  /** 1 − 0,95ⁿ: almeno un confronto «diverso dalla base» per caso. */
+  probabilita_falso: number;
+};
+
+/** FA-200: uno studio salvato. `parametri` sono quelli dell'URL che lo riapre. */
+export interface StudioSalvato {
+  id: number;
+  nome: string;
+  simbolo: string;
+  modello: string;
+  parametri: Record<string, string>;
+  creato_il: string;
+}
 
 /** Una domanda di partenza la cui condizione e' vera oggi (2026-12-03). */
 export type DomandaDiOggi = {

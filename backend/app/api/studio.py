@@ -7,14 +7,20 @@ tipizza per modello.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
-from app.models import User
+from app.api.deps import get_current_user, get_db, require_json
+from app.core.config import settings
+from app.models import StudioSalvato, User
+from app.models.studio import NOME_MAX, SIMBOLO_MAX
 from app.services import studio_service as ss
+from app.services import studio_tentativi_service as sts
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
 
@@ -42,6 +48,29 @@ def _al_netto(db: Session, s: ss.Serie, netto: str | None) -> tuple[ss.Serie, li
 
 _CONTESTO_PATTERN = "^(vix_alto|vix_basso|curva_invertita|curva_positiva)$"
 
+#: I modelli che contano i tentativi (FA-200). La sensibilita' no: la griglia
+#: accompagna «dopo un movimento» da sola, non e' una domanda scelta.
+MODELLI = ("dopo_movimento", "dopo_livello", "cono", "stagionalita", "evento", "primo_passaggio", "cali")
+_MODELLO_PATTERN = "^(" + "|".join(MODELLI) + ")$"
+
+
+def _tentativo(request: Request, db: Session, modello: str, simbolo: str, **parametri: Any) -> None:
+    """FA-200: un calcolo riuscito lascia un tentativo, DOPO il calcolo e senza
+    poterlo far fallire (`registra` non solleva).
+
+    I parametri sono quelli RISOLTI dalla rotta, non la query grezza: «-5» e
+    «-5.0», o un orizzonte omesso e lo stesso scritto per esteso, sono la
+    stessa domanda. Una richiesta del server MCP (token Bearer, nessun cookie
+    di sessione) non scrive: quel token e' di sola lettura per costruzione."""
+    bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
+    if bearer and not request.cookies.get(settings.session_cookie_name):
+        return
+    sts.registra(db, simbolo, modello, parametri)
+
+
+def _maiuscolo(v: str | None) -> str | None:
+    return v.upper() if v else None
+
 
 def _contesto(db: Session, nome: str | None) -> ss.ContestoMacro | None:
     """F5: il filtro di contesto macro, o 404 se la serie di stato non c'e'
@@ -67,6 +96,7 @@ def domande_di_oggi(_user: User = Depends(get_current_user)) -> dict[str, Any]:
 
 @router.get("/dopo_livello")
 def dopo_livello(
+    request: Request,
     simbolo: str,
     condizione: str = Query(..., pattern="^(" + "|".join(ss.CONDIZIONI_LIVELLO) + ")$"),
     orizzonte: int = Query(21, ge=1, le=252),
@@ -78,12 +108,16 @@ def dopo_livello(
     """F4: le `orizzonte` sedute dopo che il prezzo ENTRA in uno stato tecnico
     (primo giorno in cui la condizione diventa vera, non ogni giorno dentro)."""
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_livello(
+    out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_livello(
         s, condizione=condizione, orizzonte=orizzonte, esiti=esiti, contesto=_contesto(db, contesto))}
+    _tentativo(request, db, "dopo_livello", simbolo, condizione=condizione, orizzonte=orizzonte,
+               netto=_maiuscolo(netto), contesto=contesto)
+    return out
 
 
 @router.get("/cono")
 def cono(
+    request: Request,
     simbolo: str,
     orizzonte: int = Query(21, ge=1, le=252),
     db: Session = Depends(get_db),
@@ -91,11 +125,14 @@ def cono(
 ) -> dict[str, Any]:
     """F7: la distribuzione passata dei rendimenti a 1..orizzonte sedute.
     Descrittiva, non una previsione."""
-    return {"simbolo": simbolo.upper(), **ss.cono(_serie(db, simbolo), orizzonte=orizzonte)}
+    out = {"simbolo": simbolo.upper(), **ss.cono(_serie(db, simbolo), orizzonte=orizzonte)}
+    _tentativo(request, db, "cono", simbolo, orizzonte=orizzonte)
+    return out
 
 
 @router.get("/dopo_movimento")
 def dopo_movimento(
+    request: Request,
     simbolo: str,
     sedute: int = Query(5, ge=1, le=63),
     soglia_pct: float = Query(-10.0, ge=-90, le=500),
@@ -108,9 +145,12 @@ def dopo_movimento(
     if soglia_pct == 0:
         raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_movimento(
+    out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_movimento(
         s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti,
         contesto=_contesto(db, contesto))}
+    _tentativo(request, db, "dopo_movimento", simbolo, sedute=sedute, soglia_pct=soglia_pct,
+               orizzonte=orizzonte, netto=_maiuscolo(netto), contesto=contesto)
+    return out
 
 
 @router.get("/sensibilita")
@@ -133,6 +173,7 @@ def sensibilita(
 
 @router.get("/stagionalita")
 def stagionalita(
+    request: Request,
     simbolo: str,
     netto: str | None = None,
     db: Session = Depends(get_db),
@@ -143,11 +184,14 @@ def stagionalita(
     # simbolo ha fatto meglio o peggio del riferimento.
     if rapporto is not None:
         s = ss.Serie(s.date, rapporto)
-    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.stagionalita(s)}
+    out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.stagionalita(s)}
+    _tentativo(request, db, "stagionalita", simbolo, netto=_maiuscolo(netto))
+    return out
 
 
 @router.get("/evento")
 def evento(
+    request: Request,
     simbolo: str,
     tipo: str = Query("trimestrali", pattern="^(trimestrali|macro)$"),
     serie_macro: str | None = None,
@@ -169,13 +213,18 @@ def evento(
     else:
         date_, sorprese = ss.date_trimestrali_e_sorprese(simbolo, sorpresa)
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    return {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro,
-            "sorpresa": sorpresa if tipo == "trimestrali" else None, "sorprese": sorprese, "netto": netto.upper() if netto else None,
-            "eventi": len(date_), **ss.evento(s, date_, orizzonte=orizzonte, esiti=esiti)}
+    out = {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro,
+           "sorpresa": sorpresa if tipo == "trimestrali" else None, "sorprese": sorprese, "netto": netto.upper() if netto else None,
+           "eventi": len(date_), **ss.evento(s, date_, orizzonte=orizzonte, esiti=esiti)}
+    _tentativo(request, db, "evento", simbolo, tipo=tipo,
+               serie_macro=_maiuscolo(serie_macro) if tipo == "macro" else None,
+               sorpresa=sorpresa if tipo == "trimestrali" else None, orizzonte=orizzonte, netto=_maiuscolo(netto))
+    return out
 
 
 @router.get("/primo_passaggio")
 def primo_passaggio(
+    request: Request,
     simbolo: str,
     lato: str = Query("long", pattern="^(long|short)$"),
     target_pct: float = Query(8.0, gt=0, le=200),
@@ -185,19 +234,25 @@ def primo_passaggio(
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """FA-196: entro `orizzonte` sedute, prima il target o prima lo stop?"""
-    return {"simbolo": simbolo.upper(), **ss.primo_passaggio(
+    out = {"simbolo": simbolo.upper(), **ss.primo_passaggio(
         _serie(db, simbolo), lato=lato, target_pct=target_pct, stop_pct=stop_pct, orizzonte=orizzonte)}
+    _tentativo(request, db, "primo_passaggio", simbolo, lato=lato, target_pct=target_pct,
+               stop_pct=stop_pct, orizzonte=orizzonte)
+    return out
 
 
 @router.get("/cali")
 def cali(
+    request: Request,
     simbolo: str,
     soglia_pct: float = Query(10.0, ge=2, le=90),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """FA-198: i cali oltre la soglia, i tempi di recupero, il calo di oggi."""
-    return {"simbolo": simbolo.upper(), **ss.cali_e_recuperi(_serie(db, simbolo), soglia_pct=soglia_pct)}
+    out = {"simbolo": simbolo.upper(), **ss.cali_e_recuperi(_serie(db, simbolo), soglia_pct=soglia_pct)}
+    _tentativo(request, db, "cali", simbolo, soglia_pct=soglia_pct)
+    return out
 
 
 @router.get("/serie_macro")
@@ -219,3 +274,112 @@ def serie_macro(
     ).all()
     return [{"id": i, "nome": n, "rilasci": c} for i, n, c in righe]
 
+
+
+# ── FA-200: il contatore delle varianti e gli studi salvati ─────────────────
+
+
+@router.get("/tentativi")
+def tentativi(
+    simbolo: str,
+    modello: str = Query(..., pattern=_MODELLO_PATTERN),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Le varianti distinte della domanda (simbolo, modello) negli ultimi 30
+    giorni, e la probabilita' che almeno una esca «diversa dalla base» per
+    caso (1 - 0,95^n, approssimazione per prove indipendenti)."""
+    n = sts.varianti(db, simbolo, modello)
+    return {"simbolo": simbolo.upper(), "modello": modello, "giorni": sts.GIORNI,
+            "varianti": n, "probabilita_falso": sts.probabilita_falso(n)}
+
+
+#: Tetti sui parametri di uno studio salvato: sono quelli di un URL dello
+#: Studio (al massimo otto chiavi brevi), non un deposito di JSON libero.
+PARAMETRI_MAX = 20
+CHIAVE_MAX = 32
+VALORE_MAX = 64
+
+
+class StudioSalvatoIn(BaseModel):
+    nome: str = Field(..., max_length=NOME_MAX)
+    simbolo: str = Field(..., max_length=SIMBOLO_MAX)
+    modello: str = Field(..., pattern=_MODELLO_PATTERN)
+    #: I parametri dell'URL che riaprono lo studio.
+    parametri: dict[str, str] = Field(..., max_length=PARAMETRI_MAX)
+
+    @field_validator("nome", "simbolo")
+    @classmethod
+    def _non_vuoto(cls, v: str) -> str:
+        # Il controllo va DOPO la pulizia: «   » passerebbe un min_length=1.
+        v = v.strip()
+        if not v:
+            raise ValueError("non puo' essere vuoto")
+        return v
+
+    @model_validator(mode="after")
+    def _parametri_coerenti(self) -> StudioSalvatoIn:
+        """L'elenco mostra il nome e il link apre i parametri: se dicessero un
+        simbolo o un modello diverso dalle colonne, la riga riaprirebbe uno
+        studio diverso da quello che dichiara."""
+        self.simbolo = self.simbolo.upper()
+        for k, v in self.parametri.items():
+            if len(k) > CHIAVE_MAX or len(v) > VALORE_MAX:
+                raise ValueError(f"parametro troppo lungo: {k[:CHIAVE_MAX]}")
+        if self.parametri.get("simbolo", self.simbolo).strip().upper() != self.simbolo:
+            raise ValueError("il simbolo dei parametri non coincide con quello dello studio")
+        if self.parametri.get("modello", self.modello) != self.modello:
+            raise ValueError("il modello dei parametri non coincide con quello dello studio")
+        return self
+
+
+class StudioSalvatoOut(BaseModel):
+    id: int
+    nome: str
+    simbolo: str
+    modello: str
+    parametri: dict[str, str]
+    creato_il: datetime
+
+
+def _out(s: StudioSalvato) -> StudioSalvatoOut:
+    return StudioSalvatoOut(id=s.id, nome=s.nome, simbolo=s.simbolo, modello=s.modello,
+                            parametri=s.parametri, creato_il=s.creato_il)
+
+
+@router.get("/salvati", response_model=list[StudioSalvatoOut])
+def elenco_salvati(
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> list[StudioSalvatoOut]:
+    righe = db.scalars(select(StudioSalvato).order_by(StudioSalvato.creato_il.desc(), StudioSalvato.id.desc()))
+    return [_out(s) for s in righe]
+
+
+@router.post("/salvati", response_model=StudioSalvatoOut, status_code=201,
+             dependencies=[Depends(require_json)])
+def salva(
+    corpo: StudioSalvatoIn,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> StudioSalvatoOut:
+    s = StudioSalvato(nome=corpo.nome, simbolo=corpo.simbolo, modello=corpo.modello,
+                      parametri=corpo.parametri, creato_il=datetime.now(UTC))
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return _out(s)
+
+
+@router.delete("/salvati/{studio_id}", status_code=204, dependencies=[Depends(require_json)])
+def cancella_salvato(
+    studio_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> Response:
+    s = db.get(StudioSalvato, studio_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="Studio salvato non trovato")
+    db.delete(s)
+    db.commit()
+    return Response(status_code=204)

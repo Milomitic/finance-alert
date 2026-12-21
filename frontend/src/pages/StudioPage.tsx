@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FlaskConical, History, Link2, LineChart, PanelLeftClose, PanelLeftOpen, Radar } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -25,6 +25,8 @@ import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { RisultatoCono } from "@/components/studio/RisultatoCono";
 import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
+import { AvvisoVarianti, StudiSalvati } from "@/components/studio/Varianti";
+import { CHIAVE_SALVATI, stessaDomanda } from "@/lib/studioVarianti";
 
 /* ─── Studio: statistica storica di un simbolo (FA-157) ───────────────────
  *
@@ -195,6 +197,7 @@ function Risultato({ p, onEsempio }: {
           {livello && r.oggi && <StatoOggi oggi={r.oggi} simbolo={p.simbolo} stato={stato} />}
           {!livello && r.oggi && <CondizioneOggi oggi={r.oggi as NonNullable<DopoMovimento["oggi"]>} simbolo={p.simbolo} sedute={p.sedute} />}
           <RigaVerdetto c={r} finestre={r.condizione.finestre} />
+          <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
         </>}
         numeri={<>
           <Riepilogo cond={r.condizione} base={r.base} etichetta={`a ${p.orizzonte} sedute`} />
@@ -307,7 +310,10 @@ function Risultato({ p, onEsempio }: {
           </span>
         )}
       </>}
-      verdetto={<RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />}
+      verdetto={<>
+        <RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />
+        <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
+      </>}
       numeri={<>
         <Riepilogo cond={r.a_orizzonte} base={r.base} etichetta={`a ${r.orizzonte} sedute`} />
         {r.escursioni && r.a_orizzonte.casi > 0 && <Escursioni e={r.escursioni} base={r.escursioni_base} orizzonte={r.orizzonte} />}
@@ -516,6 +522,21 @@ export default function StudioPage() {
     setModuloAperto(false);
   };
 
+  // FA-200: «Salva» tiene la domanda del modulo, col riassunto come nome.
+  const qc = useQueryClient();
+  const salva = useMutation({
+    mutationFn: () => {
+      const url = urlDaParametri(bozza);
+      return studio.salva({ nome: riassunto(bozza), simbolo: url.get("simbolo") ?? "", modello: bozza.modello,
+        parametri: Object.fromEntries(url) });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: CHIAVE_SALVATI }),
+  });
+  const salvati = useQuery({ queryKey: CHIAVE_SALVATI, queryFn: ({ signal }) => studio.salvati(signal) });
+  const urlBozza = urlDaParametri(bozza);
+  const giaSalvato = (salvati.data ?? []).some((s) => stessaDomanda(s.parametri, urlBozza));
+  const erroreSalva = salva.error instanceof ApiError ? salva.error.detail : salva.error ? String(salva.error) : null;
+
   // 2026-12-03: la colonna della domanda si chiude verso sinistra e il
   // risultato prende tutta la larghezza. Solo da lg: sotto e' una colonna sola.
   const [domandaChiusa, setDomandaChiusa] = useState(() => compattaSalvata(CHIAVE_DOMANDA_CHIUSA));
@@ -567,8 +588,11 @@ export default function StudioPage() {
                   <Button type="button" variant="outline" size="sm" onClick={() => setModuloAperto(true)}>Modifica</Button>
                 </div>
               ) : (
-                <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola} />
+                <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola}
+                  onSalva={() => salva.mutate()} salvando={salva.isPending} salvato={giaSalvato}
+                  erroreSalva={erroreSalva} />
               )}
+              {!chiuso && <StudiSalvati />}
               {!chiuso && <Recenti lista={recenti} corrente={queryCorrente} />}
             </CardContent>
           </Card>

@@ -44,6 +44,7 @@ from app.models.stock_drawing import StockDrawing
 from app.models.stock_metrics import StockMetrics
 from app.models.stock_score import StockScore
 from app.models.stock_setup import StockSetup
+from app.models.studio import StudioSalvato, StudioTentativo
 from app.models.technical_score import TechnicalScore
 from app.models.user import User
 from app.models.uso_pagina import UsoPagina
@@ -76,6 +77,8 @@ __all__ = [
     "PreferitoEscluso",
     "ScanRun",
     "StockSetup",
+    "StudioSalvato",
+    "StudioTentativo",
     "PlanOutcome",
     "PlanOutcomeOmbra",
     "SignalOutcome",
