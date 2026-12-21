@@ -24,6 +24,8 @@ vi.mock("@/api/client", async () => {
     ...actual,
     api: async (url: string, init?: RequestInit) => {
       if (init?.method && init.method !== "GET") {
+        // Il finto restituisce o lancia da solo, senza vi.fn() di mezzo (CLAUDE.md).
+        if (risposte.__scrittura_fallisce) throw new actual.ApiError(422, "il nome e' troppo lungo");
         scritture.push({ metodo: init.method, url, corpo: init.body ? JSON.parse(String(init.body)) : null });
         return init.method === "DELETE" ? undefined : { id: 99 };
       }
@@ -424,6 +426,8 @@ describe("FA-200: varianti e studi salvati", () => {
 
   it("«Salva» manda la domanda del modulo, e l'elenco dei salvati la riapre e la cancella", async () => {
     scritture.length = 0;
+    delete risposte.__scrittura_fallisce;
+    const conferma = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     risposte["/api/studio/dopo_movimento"] = movimento;
     risposte["/api/studio/salvati"] = [{
       id: 3, nome: "TJX · entrato RSI sotto 30", simbolo: "TJX", modello: "dopo_livello",
@@ -443,8 +447,38 @@ describe("FA-200: varianti e studi salvati", () => {
     });
     expect((scritture[0].corpo as { nome: string }).nome).toMatch(/^AAPL · /);
 
-    fireEvent.click(screen.getByRole("button", { name: "Elimina lo studio salvato «TJX · entrato RSI sotto 30»" }));
+    // Senza conferma non si cancella niente; con la conferma si'.
+    const elimina = screen.getByRole("button", { name: "Elimina lo studio salvato «TJX · entrato RSI sotto 30»" });
+    fireEvent.click(elimina);
+    expect(conferma).toHaveBeenCalledTimes(1);
+    expect(scritture).toHaveLength(1);
+    fireEvent.click(elimina);
     await waitFor(() => expect(scritture).toHaveLength(2));
     expect(scritture[1]).toMatchObject({ metodo: "DELETE", url: "/api/studio/salvati/3" });
+    conferma.mockRestore();
+  });
+
+  it("una domanda gia' salvata non si salva due volte", async () => {
+    delete risposte.__scrittura_fallisce;
+    risposte["/api/studio/dopo_movimento"] = movimento;
+    risposte["/api/studio/salvati"] = [{
+      id: 4, nome: "AAPL dopo un calo", simbolo: "AAPL", modello: "dopo_movimento",
+      // Stessi parametri in un altro ordine: e' la stessa domanda.
+      parametri: { orizzonte: "21", soglia: "-10", sedute: "5", modello: "dopo_movimento", simbolo: "AAPL" },
+      creato_il: "2026-12-20T10:00:00Z",
+    }];
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21");
+    expect(await screen.findByRole("button", { name: "Salvato" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Salva" })).toBeNull();
+  });
+
+  it("un salvataggio fallito lo dice, invece di non fare niente", async () => {
+    risposte.__scrittura_fallisce = true;
+    risposte["/api/studio/dopo_movimento"] = movimento;
+    risposte["/api/studio/salvati"] = [];
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21");
+    fireEvent.click(await screen.findByRole("button", { name: "Salva" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Studio non salvato: il nome e' troppo lungo");
+    delete risposte.__scrittura_fallisce;
   });
 });

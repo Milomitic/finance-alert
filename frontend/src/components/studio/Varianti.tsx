@@ -55,7 +55,12 @@ export function StudiSalvati() {
               className="block min-w-0 flex-1 truncate rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
               {s.nome}
             </Link>
-            <button type="button" onClick={() => cancella.mutate(s.id)} disabled={cancella.isPending}
+            {/* Uno studio salvato e' scritto a mano e non si ricostruisce: la X
+                sta accanto al link, e su telefono un tocco sbagliato basta. */}
+            <button type="button" disabled={cancella.isPending}
+              onClick={() => {
+                if (window.confirm(`Eliminare lo studio salvato «${s.nome}»? Non si recupera.`)) cancella.mutate(s.id);
+              }}
               aria-label={`Elimina lo studio salvato «${s.nome}»`} title="Elimina"
               className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50">
               <X className="h-3.5 w-3.5" aria-hidden />

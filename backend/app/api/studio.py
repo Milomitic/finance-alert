@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -294,20 +294,43 @@ def tentativi(
             "varianti": n, "probabilita_falso": sts.probabilita_falso(n)}
 
 
+#: Tetti sui parametri di uno studio salvato: sono quelli di un URL dello
+#: Studio (al massimo otto chiavi brevi), non un deposito di JSON libero.
+PARAMETRI_MAX = 20
+CHIAVE_MAX = 32
+VALORE_MAX = 64
+
+
 class StudioSalvatoIn(BaseModel):
     nome: str = Field(..., max_length=NOME_MAX)
-    simbolo: str = Field(..., min_length=1, max_length=SIMBOLO_MAX)
+    simbolo: str = Field(..., max_length=SIMBOLO_MAX)
     modello: str = Field(..., pattern=_MODELLO_PATTERN)
     #: I parametri dell'URL che riaprono lo studio.
-    parametri: dict[str, str]
+    parametri: dict[str, str] = Field(..., max_length=PARAMETRI_MAX)
 
-    @field_validator("nome")
+    @field_validator("nome", "simbolo")
     @classmethod
-    def _nome_non_vuoto(cls, v: str) -> str:
+    def _non_vuoto(cls, v: str) -> str:
+        # Il controllo va DOPO la pulizia: «   » passerebbe un min_length=1.
         v = v.strip()
         if not v:
-            raise ValueError("il nome non puo' essere vuoto")
+            raise ValueError("non puo' essere vuoto")
         return v
+
+    @model_validator(mode="after")
+    def _parametri_coerenti(self) -> StudioSalvatoIn:
+        """L'elenco mostra il nome e il link apre i parametri: se dicessero un
+        simbolo o un modello diverso dalle colonne, la riga riaprirebbe uno
+        studio diverso da quello che dichiara."""
+        self.simbolo = self.simbolo.upper()
+        for k, v in self.parametri.items():
+            if len(k) > CHIAVE_MAX or len(v) > VALORE_MAX:
+                raise ValueError(f"parametro troppo lungo: {k[:CHIAVE_MAX]}")
+        if self.parametri.get("simbolo", self.simbolo).strip().upper() != self.simbolo:
+            raise ValueError("il simbolo dei parametri non coincide con quello dello studio")
+        if self.parametri.get("modello", self.modello) != self.modello:
+            raise ValueError("il modello dei parametri non coincide con quello dello studio")
+        return self
 
 
 class StudioSalvatoOut(BaseModel):
@@ -340,7 +363,7 @@ def salva(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> StudioSalvatoOut:
-    s = StudioSalvato(nome=corpo.nome, simbolo=corpo.simbolo.strip().upper(), modello=corpo.modello,
+    s = StudioSalvato(nome=corpo.nome, simbolo=corpo.simbolo, modello=corpo.modello,
                       parametri=corpo.parametri, creato_il=datetime.now(UTC))
     db.add(s)
     db.commit()

@@ -14,6 +14,13 @@ export type ConteggioVarianti = {
   probabilita_falso: number;
 };
 
+/** Due domande sono la stessa se i loro parametri d'URL coincidono, in
+ *  qualunque ordine: serve a non salvare due volte lo stesso studio. */
+export function stessaDomanda(a: Record<string, string>, b: URLSearchParams): boolean {
+  const ordina = (e: [string, string][]) => JSON.stringify([...e].sort(([x], [y]) => x.localeCompare(y)));
+  return ordina(Object.entries(a)) === ordina([...b.entries()]);
+}
+
 /** La frase sotto il verdetto, o null sotto le due varianti. */
 export function fraseVarianti(c: ConteggioVarianti): string | null {
   if (c.varianti < 2) return null;

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import get_current_user, get_db
 from app.main import app
-from app.models import OhlcvDaily, Stock, StudioTentativo, User
+from app.models import MacroReleaseDate, MacroSeries, OhlcvDaily, Stock, StudioTentativo, User
 from app.services import studio_tentativi_service as sts
 
 D0 = date(2024, 1, 1)
@@ -70,6 +70,10 @@ def client(db):
     for i in range(200):
         db.add(OhlcvDaily(stock_id=s.id, date=D0 + timedelta(days=i), open=1, high=1, low=1,
                           close=100.0 + (i % 17), volume=1))
+    serie = MacroSeries(fred_series_id="CPIX", label="CPI", region="US", importance="high")
+    db.add(serie)
+    db.flush()
+    db.add_all([MacroReleaseDate(series_id=serie.id, date=D0 + timedelta(days=d)) for d in (60, 100, 140)])
     db.commit()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_current_user] = lambda: u
@@ -105,6 +109,7 @@ def test_tutti_i_modelli_registrano_e_la_sensibilita_no(client, db):
         ("stagionalita", {}),
         ("primo_passaggio", {"orizzonte": 5}),
         ("cali", {}),
+        ("evento", {"tipo": "macro", "serie_macro": "CPIX", "orizzonte": 3}),
     ]
     for modello, extra in chiamate:
         assert client.get(f"/api/studio/{modello}", params={"simbolo": "STU", **extra}).status_code == 200, modello
@@ -115,6 +120,17 @@ def test_tutti_i_modelli_registrano_e_la_sensibilita_no(client, db):
     # e' una domanda che l'utente ha scelto, quindi non e' un tentativo.
     assert client.get("/api/studio/sensibilita", params={"simbolo": "STU", "soglia_pct": -5}).status_code == 200
     assert db.scalar(select(func.count()).select_from(StudioTentativo)) == prima
+
+
+def test_l_evento_macro_normalizza_la_serie_e_ignora_la_sorpresa(client):
+    """L'impronta piu' delicata: `serie_macro` passa in maiuscolo, e la
+    sorpresa (che vale solo per le trimestrali) non distingue due rilasci."""
+    for extra in ({"serie_macro": "cpix"}, {"serie_macro": "CPIX"}, {"serie_macro": "CPIX", "sorpresa": "battute"}):
+        r = client.get("/api/studio/evento", params={"simbolo": "STU", "tipo": "macro", "orizzonte": 3, **extra})
+        assert r.status_code == 200, extra
+    assert _varianti(client, "evento")["varianti"] == 1
+    client.get("/api/studio/evento", params={"simbolo": "STU", "tipo": "macro", "serie_macro": "CPIX", "orizzonte": 4})
+    assert _varianti(client, "evento")["varianti"] == 2
 
 
 def test_il_calcolo_non_fallisce_se_la_scrittura_del_tentativo_fallisce(client, db):
@@ -145,11 +161,13 @@ def test_gli_studi_salvati_si_creano_elencano_e_cancellano(client):
     assert r.status_code == 201
     creato = r.json()
     assert creato["simbolo"] == "STU" and creato["parametri"]["soglia"] == "-5" and creato["id"] > 0
+    # Il simbolo minuscolo dei parametri e' lo stesso simbolo, non un'incoerenza.
+    assert client.post("/api/studio/salvati", json={**corpo, "parametri": {"simbolo": "stu"}}).status_code == 201
     client.post("/api/studio/salvati", json={**corpo, "nome": "secondo"})
     elenco = client.get("/api/studio/salvati").json()
-    assert [s["nome"] for s in elenco] == ["secondo", "STU dopo un calo"]   # dal piu' recente
+    assert [s["nome"] for s in elenco] == ["secondo", "STU dopo un calo", "STU dopo un calo"]   # dal piu' recente
     assert client.delete(f"/api/studio/salvati/{creato['id']}").status_code == 204
-    assert [s["nome"] for s in client.get("/api/studio/salvati").json()] == ["secondo"]
+    assert [s["nome"] for s in client.get("/api/studio/salvati").json()] == ["secondo", "STU dopo un calo"]
     assert client.delete(f"/api/studio/salvati/{creato['id']}").status_code == 404
 
 
@@ -159,6 +177,11 @@ def test_gli_studi_salvati_si_creano_elencano_e_cancellano(client):
     {"nome": "x" * 121},
     {"simbolo": ""},
     {"simbolo": "X" * 33},
+    {"simbolo": "   "},
+    {"parametri": {"simbolo": "TJX"}},
+    {"parametri": {"modello": "cali"}},
+    {"parametri": {f"k{i}": "v" for i in range(21)}},
+    {"parametri": {"soglia": "9" * 65}},
 ])
 def test_uno_studio_salvato_non_valido_e_rifiutato(client, difetto):
     corpo = {"nome": "ok", "simbolo": "STU", "modello": "cono", "parametri": {}, **difetto}

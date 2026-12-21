@@ -26,7 +26,7 @@ import { RisultatoCono } from "@/components/studio/RisultatoCono";
 import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 import { AvvisoVarianti, StudiSalvati } from "@/components/studio/Varianti";
-import { CHIAVE_SALVATI } from "@/lib/studioVarianti";
+import { CHIAVE_SALVATI, stessaDomanda } from "@/lib/studioVarianti";
 
 /* ─── Studio: statistica storica di un simbolo (FA-157) ───────────────────
  *
@@ -532,6 +532,10 @@ export default function StudioPage() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: CHIAVE_SALVATI }),
   });
+  const salvati = useQuery({ queryKey: CHIAVE_SALVATI, queryFn: ({ signal }) => studio.salvati(signal) });
+  const urlBozza = urlDaParametri(bozza);
+  const giaSalvato = (salvati.data ?? []).some((s) => stessaDomanda(s.parametri, urlBozza));
+  const erroreSalva = salva.error instanceof ApiError ? salva.error.detail : salva.error ? String(salva.error) : null;
 
   // 2026-12-03: la colonna della domanda si chiude verso sinistra e il
   // risultato prende tutta la larghezza. Solo da lg: sotto e' una colonna sola.
@@ -585,7 +589,8 @@ export default function StudioPage() {
                 </div>
               ) : (
                 <ModuloStudio bozza={bozza} onBozza={setBozza} onCalcola={calcola}
-                  onSalva={() => salva.mutate()} salvando={salva.isPending} />
+                  onSalva={() => salva.mutate()} salvando={salva.isPending} salvato={giaSalvato}
+                  erroreSalva={erroreSalva} />
               )}
               {!chiuso && <StudiSalvati />}
               {!chiuso && <Recenti lista={recenti} corrente={queryCorrente} />}

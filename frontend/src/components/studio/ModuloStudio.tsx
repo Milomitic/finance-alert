@@ -103,13 +103,16 @@ function Numero({ etichetta, valore, min, max, onCambia, largo = "w-14" }: {
   );
 }
 
-export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = false }: {
+export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = false, salvato = false, erroreSalva }: {
   bozza: ParametriStudio;
   onBozza: (p: ParametriStudio) => void;
   onCalcola: () => void;
   /** FA-200: salva la domanda del modulo fra gli studi salvati. */
   onSalva?: () => void;
   salvando?: boolean;
+  /** La domanda del modulo e' gia' fra i salvati: niente doppioni. */
+  salvato?: boolean;
+  erroreSalva?: string | null;
 }) {
   const isPhone = useIsPhone();
   const serieMacro = useQuery({
@@ -292,11 +295,12 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
           Calcola
         </Button>
         {onSalva && (
-          <Button type="button" variant="outline" onClick={onSalva} disabled={incompleta || salvando}>
-            Salva
+          <Button type="button" variant="outline" onClick={onSalva} disabled={incompleta || salvando || salvato}>
+            {salvato ? "Salvato" : "Salva"}
           </Button>
         )}
       </div>
+      {erroreSalva && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Studio non salvato: {erroreSalva}</p>}
     </form>
   );
 }
