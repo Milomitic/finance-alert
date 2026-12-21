@@ -103,10 +103,13 @@ function Numero({ etichetta, valore, min, max, onCambia, largo = "w-14" }: {
   );
 }
 
-export function ModuloStudio({ bozza, onBozza, onCalcola }: {
+export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = false }: {
   bozza: ParametriStudio;
   onBozza: (p: ParametriStudio) => void;
   onCalcola: () => void;
+  /** FA-200: salva la domanda del modulo fra gli studi salvati. */
+  onSalva?: () => void;
+  salvando?: boolean;
 }) {
   const isPhone = useIsPhone();
   const serieMacro = useQuery({
@@ -125,6 +128,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
     e.preventDefault();
     onCalcola();
   };
+  const incompleta = bozza.simbolo.trim() === "" || (bozza.modello === "evento" && bozza.tipo === "macro" && !bozza.serie);
   const sceso = bozza.soglia < 0;
   const entita = Math.abs(bozza.soglia);
   const simbolo = <CampoSimbolo valore={bozza.simbolo} onCambia={(v) => imposta({ simbolo: v })} />;
@@ -284,9 +288,14 @@ export function ModuloStudio({ bozza, onBozza, onCalcola }: {
       )}
 
       <div className="flex items-center gap-2">
-        <Button type="submit" variant="default" disabled={bozza.simbolo.trim() === "" || (bozza.modello === "evento" && bozza.tipo === "macro" && !bozza.serie)}>
+        <Button type="submit" variant="default" disabled={incompleta}>
           Calcola
         </Button>
+        {onSalva && (
+          <Button type="button" variant="outline" onClick={onSalva} disabled={incompleta || salvando}>
+            Salva
+          </Button>
+        )}
       </div>
     </form>
   );

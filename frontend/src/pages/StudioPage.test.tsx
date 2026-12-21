@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,10 +12,24 @@ import StudioPage from "./StudioPage";
 const risposte: Record<string, unknown> = {
   // F2: ogni studio «dopo un movimento» chiede anche la griglia.
   "/api/studio/sensibilita": { simbolo: "AAPL", netto: null, sedute: 5, soglie: [-10], orizzonti: [21], celle: [], confronti: 0, sopravvissuti: 0 },
+  // FA-200: ogni studio chiede le sue varianti, e la colonna gli studi salvati.
+  "/api/studio/tentativi": { simbolo: "AAPL", modello: "dopo_movimento", giorni: 30, varianti: 1, probabilita_falso: 0.05 },
+  "/api/studio/salvati": [],
 };
+/** Le chiamate che scrivono (FA-200): metodo, percorso e corpo. */
+const scritture: { metodo: string; url: string; corpo: unknown }[] = [];
 vi.mock("@/api/client", async () => {
   const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
-  return { ...actual, api: async (url: string) => risposte[url.split("?")[0]] };
+  return {
+    ...actual,
+    api: async (url: string, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") {
+        scritture.push({ metodo: init.method, url, corpo: init.body ? JSON.parse(String(init.body)) : null });
+        return init.method === "DELETE" ? undefined : { id: 99 };
+      }
+      return risposte[url.split("?")[0]];
+    },
+  };
 });
 
 const misura = (media: number, finestre = 6) => ({
@@ -25,7 +39,7 @@ const misura = (media: number, finestre = 6) => ({
 
 function monta(url: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><StudioPage /></MemoryRouter></QueryClientProvider>);
+  return { ...render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><StudioPage /></MemoryRouter></QueryClientProvider>), qc };
 }
 
 describe("parametri dall'URL", () => {
@@ -375,5 +389,62 @@ describe("StudioPage", () => {
     expect(screen.getByText("192 – 209")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Percentili del rendimento di AAPL a 1-2 sedute/ })).toBeInTheDocument();
     expect(screen.getByText(/1200 finestre\s+disgiunte/)).toBeInTheDocument();
+  });
+});
+
+describe("FA-200: varianti e studi salvati", () => {
+  const movimento = {
+    simbolo: "AAPL", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+    intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+    parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
+  };
+
+  it("sotto il verdetto, da due varianti in su, la probabilita' di un falso positivo", async () => {
+    risposte["/api/studio/dopo_movimento"] = movimento;
+    risposte["/api/studio/tentativi"] = { simbolo: "AAPL", modello: "dopo_movimento", giorni: 30, varianti: 7, probabilita_falso: 1 - 0.95 ** 7 };
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21");
+    expect(await screen.findByText(/Hai provato 7 varianti di questa domanda su AAPL in 30 giorni/)).toBeInTheDocument();
+    expect(screen.getByText(/circa 30%/)).toBeInTheDocument();
+    expect(screen.getByText(/approssimazione/)).toBeInTheDocument();
+  });
+
+  it("con una variante sola non dice niente", async () => {
+    risposte["/api/studio/dopo_movimento"] = movimento;
+    risposte["/api/studio/tentativi"] = { simbolo: "AAPL", modello: "dopo_movimento", giorni: 30, varianti: 1, probabilita_falso: 0.05 };
+    const { qc } = monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21");
+    // Il risultato e' reso (pavimento), e la frase non c'e'.
+    expect(await screen.findByRole("heading", { name: /AAPL · Dopo un movimento/ })).toBeInTheDocument();
+    await screen.findByText(/sedute dopo ogni giorno in cui AAPL/);
+    // Si aspetta che il conteggio sia ARRIVATO: senza, l'assenza della frase
+    // sarebbe vera anche prima della risposta, cioe' vera di niente.
+    await waitFor(() => expect(qc.getQueryCache().findAll({ queryKey: ["studio", "tentativi"] })
+      .some((q) => q.state.status === "success")).toBe(true));
+    expect(screen.queryByText(/Hai provato/)).toBeNull();
+  });
+
+  it("«Salva» manda la domanda del modulo, e l'elenco dei salvati la riapre e la cancella", async () => {
+    scritture.length = 0;
+    risposte["/api/studio/dopo_movimento"] = movimento;
+    risposte["/api/studio/salvati"] = [{
+      id: 3, nome: "TJX · entrato RSI sotto 30", simbolo: "TJX", modello: "dopo_livello",
+      parametri: { simbolo: "TJX", modello: "dopo_livello", condizione: "rsi_sotto_30", orizzonte: "21" },
+      creato_il: "2026-12-20T10:00:00Z",
+    }];
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21");
+    const salvato = await screen.findByRole("link", { name: "TJX · entrato RSI sotto 30" });
+    expect(salvato).toHaveAttribute("href", "/studio?simbolo=TJX&modello=dopo_livello&condizione=rsi_sotto_30&orizzonte=21");
+
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(scritture).toHaveLength(1));
+    expect(scritture[0]).toMatchObject({
+      metodo: "POST", url: "/api/studio/salvati",
+      corpo: { simbolo: "AAPL", modello: "dopo_movimento",
+        parametri: { simbolo: "AAPL", modello: "dopo_movimento", sedute: "5", soglia: "-10", orizzonte: "21" } },
+    });
+    expect((scritture[0].corpo as { nome: string }).nome).toMatch(/^AAPL · /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Elimina lo studio salvato «TJX · entrato RSI sotto 30»" }));
+    await waitFor(() => expect(scritture).toHaveLength(2));
+    expect(scritture[1]).toMatchObject({ metodo: "DELETE", url: "/api/studio/salvati/3" });
   });
 });

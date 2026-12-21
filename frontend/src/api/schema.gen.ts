@@ -2480,6 +2480,22 @@ export interface StopScalaOut {
   picco_mediano?: number | null;
 }
 
+export interface StudioSalvatoIn {
+  nome: string;
+  simbolo: string;
+  modello: string;
+  parametri: Record<string, string>;
+}
+
+export interface StudioSalvatoOut {
+  id: number;
+  nome: string;
+  simbolo: string;
+  modello: string;
+  parametri: Record<string, string>;
+  creato_il: string;
+}
+
 export interface SubScoresOut {
   quality: number | null;
   profitability: number | null;
