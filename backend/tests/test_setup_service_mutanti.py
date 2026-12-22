@@ -254,7 +254,8 @@ def test_il_bordo_del_decadimento_e_del_tetto_e_ancora_vivo(db) -> None:
     tetto: il setup resta. Sul tetto e' la stessa promessa di `pending_until`,
     che dice «oggi» come ultimo giorno in cui puo' essere pendente."""
     _scansioni(db, _mezzanotte(1))
-    visto_al_bordo = _setup(db, "AAA", visto=_mezzanotte(ss._EXPIRE_AFTER_DAYS), aperto=_mezzanotte(12))
+    soglia = _mezzanotte(ss._EXPIRE_AFTER_DAYS)
+    visto_al_bordo = _setup(db, "AAA", visto=soglia, aperto=soglia)
     aperto_al_bordo = _setup(db, "BBB", visto=_mezzanotte(0), aperto=_mezzanotte(ss._MAX_AGE_DAYS))
     assert ss.pending_until(aperto_al_bordo.first_seen_at) == _OGGI
 
