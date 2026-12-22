@@ -332,12 +332,15 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
       sedute (percentili 5-95), descrittiva e non una previsione;
     - "dopo_segnale": i segnali passati di un `detector` del motore (per esempio
       "trend_pullback") su un titolo, `tono` "bull", "bear" o assente per i due
-      versi. `casi` li elenca a 1, 5, 21 e 63 sedute (`rendimento` e' quello del
+      versi. `casi` elenca i 50 piu' recenti a 1, 5, 21 e 63 sedute (`rendimento` e' quello del
       prezzo, `eccesso_controllo` e' nel verso del segnale: positivo = a favore);
       `ambiti` li confronta con cinque titoli simili per titolo, settore e
       universo. Sono segnali emessi dal motore, non una simulazione, e non hanno
       la base delle altre domande: il verdetto sta solo sull'universo
       all'orizzonte proprio del detector, titolo e settore descrivono soltanto.
+      Ogni cella porta esiti (`n`), finestre indipendenti (`effective_n`) e
+      intervallo: con `n_controllo` sotto 20 si cita la frazione
+      (`colpi_controllo` su `n_controllo`), mai la percentuale.
     `contesto` (solo dopo_movimento e dopo_livello) restringe i casi a un
     contesto macro letto il giorno prima: vix_alto, vix_basso,
     curva_invertita, curva_positiva; la risposta porta anche `base_contesto`.
@@ -347,8 +350,8 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     massimo, calo_prima_p10 = un caso brutto) e `escursioni_base` (le stesse
     mediane su tutte le finestre); ogni voce di `elenco_casi` ha `mae`, `mfe`
     e `calo_prima_del_massimo`.
-    Negli altri modelli ogni risposta ha casi, finestre indipendenti, intervallo
-    e il caso base: confrontare sempre con la base."""
+    Negli altri modelli c'e' anche il caso base, con casi, finestre indipendenti
+    e intervallo: confrontare sempre con la base."""
     s = simbolo.strip().upper()
     if modello == "dopo_movimento":
         return chiama("/api/studio/dopo_movimento", {"simbolo": s, "sedute": sedute,
