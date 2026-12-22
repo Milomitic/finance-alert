@@ -8,6 +8,7 @@ import {
   Clock,
   Code2,
   DollarSign,
+  History,
   Pencil,
   ShieldAlert,
   Unplug,
@@ -64,6 +65,7 @@ import {
   type AlertTone,
 } from "@/lib/alertMeta";
 import { cn } from "@/lib/utils";
+import { urlDopoSegnale } from "@/lib/studio";
 import { ingressiDelPiano, pianoDelSegnale } from "@/lib/tradePlaybook";
 import { RigaConflitto } from "@/components/alert/SegnaleInConflitto";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -229,6 +231,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
   // istante rimetterebbe a schermo la mescolanza che `ingressiDelPiano` chiude.
   const inv = ingressiDelPiano(alert.snapshot).invalidation ?? null;
   const invLevel = inv && typeof inv.level === "number" ? inv.level : null;
+  const dopoSegnale = urlDopoSegnale(alert);
 
   return (
     <Dialog open={alert !== null} onOpenChange={(open) => !open && onClose()}>
@@ -667,6 +670,16 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
               annotations={(alert.snapshot as { annotations?: SignalSnapshot["annotations"] }).annotations}
               chain={(alert.snapshot as { chain?: SignalChainStep[] }).chain ?? []}
             />
+            {dopoSegnale && (
+              <Link
+                to={dopoSegnale}
+                onClick={onClose}
+                className="mt-1 inline-flex items-center gap-1 py-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Le altre volte su {alert.ticker}
+              </Link>
+            )}
           </div>
         )}
 

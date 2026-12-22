@@ -210,3 +210,12 @@ def test_studio_sceglie_la_rotta_e_limita_l_orizzonte_dell_evento(monkeypatch) -
     assert chiamate[-1] == ("/api/studio/cono", {"simbolo": "^GSPC", "orizzonte": 63})
     srv.studio("dopo_movimento", "SOXL", contesto="curva_invertita")
     assert chiamate[-1][1]["contesto"] == "curva_invertita"
+    srv.studio("dopo_segnale", " eni.mi ", detector="trend_pullback", tono="bull")
+    assert chiamate[-1] == ("/api/studio/dopo_segnale", {"simbolo": "ENI.MI", "detector": "trend_pullback",
+                                                         "tono": "bull"})
+    srv.studio("dopo_segnale", "ENI.MI", detector="candle_reversal")
+    assert chiamate[-1][1]["tono"] is None  # i due versi insieme
+    fatte = len(chiamate)
+    assert "errore" in srv.studio("dopo_segnale", "ENI.MI")  # senza detector non chiama l'API
+    assert len(chiamate) == fatte
+    assert "dopo_segnale" in srv.studio("boh", "X")["modelli"]
