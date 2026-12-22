@@ -45,6 +45,9 @@ def client(db):
     # passa sopra la EMA, il rapporto resta 1); al 290 scende solo B.
     _titolo(db, "LVA", {i: 100.0 if i < 270 else 110.0 for i in range(320)})
     _titolo(db, "LVB", {i: 100.0 if i < 270 else 110.0 if i < 290 else 99.0 for i in range(320)})
+    # Dopo il caso il rapporto si muove e A no: B sale a 70 e torna giu' a 75.
+    _titolo(db, "PTA", {i: 100.0 for i in range(120)})
+    _titolo(db, "PTB", {i: 125.0 if 70 <= i < 75 else 100.0 for i in range(120)})
     _titolo(db, "POCO", {i: 10.0 for i in range(20)})
     db.commit()
     app.dependency_overrides[get_db] = lambda: db
@@ -75,6 +78,16 @@ def test_la_condizione_sul_rapporto_trova_i_giorni_del_rapporto(client):
     assert prezzo["su"] == "prezzo"
     # `oggi` descrive il rapporto: oggi fermo, la mossa e' zero.
     assert rapporto["oggi"]["mossa"] == 0.0 and rapporto["oggi"]["dentro"] is False
+
+
+def test_anche_l_esito_sta_sul_rapporto(client):
+    q = {"simbolo": "PTA", "netto": "PTB", "sedute": 5, "soglia_pct": -5, "orizzonte": 5, "su": "rapporto"}
+    r = _get(client, "dopo_movimento", **q)
+    # Cinque casi (70..74): il rapporto va da 0,8 a 1 (+25%), A resta fermo.
+    assert [c["esito"] for c in r["elenco_casi"]] == [pytest.approx(0.25)] * 5
+    griglia = _get(client, "sensibilita", simbolo="PTA", netto="PTB", sedute=5, soglia_pct=-5, su="rapporto")
+    cella = next(c for c in griglia["celle"] if c["soglia_pct"] == -5 and c["orizzonte"] == 5)
+    assert cella["mediana"] == pytest.approx(0.25)
 
 
 def test_il_livello_sul_rapporto_trova_l_ingresso_del_rapporto(client):
@@ -113,8 +126,8 @@ def test_la_cella_corrente_della_sensibilita_e_il_risultato_principale(client):
         assert cella["casi"] == principale["condizione"]["casi"] == attesi
         assert cella["differenza"] == principale["differenza"]
         assert griglia["su"] == su and griglia["sedute_comuni"] == 120
-    # La griglia sul rapporto non e' quella sul prezzo: l'esito dopo i casi
-    # cambia, anche se qui il numero dei casi coincide.
+    # La griglia sul rapporto non e' quella sul prezzo: su una coppia dove le
+    # due condizioni scattano un numero diverso di volte si vede dai casi.
     sul_prezzo = _get(client, "sensibilita", simbolo="CCC", netto="AAA", sedute=5, soglia_pct=-5)
     sul_rapporto = _get(client, "sensibilita", simbolo="CCC", netto="AAA", sedute=5, soglia_pct=-5,
                         su="rapporto")
