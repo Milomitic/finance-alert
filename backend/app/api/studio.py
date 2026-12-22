@@ -36,18 +36,56 @@ def _serie(db: Session, simbolo: str) -> ss.Serie:
     return s
 
 
+def _riferimento(db: Session, netto: str) -> ss.Serie:
+    rif = ss.serie_di(db, netto)
+    if rif is None:
+        raise HTTPException(status_code=404, detail=f"Nessuna storia per {netto}")
+    return rif
+
+
+def _abbastanza_in_comune(s: ss.Serie, netto: str) -> None:
+    if len(s.chiusure) < 30:
+        raise HTTPException(status_code=404, detail=f"Troppe poche date in comune con {netto}")
+
+
 def _al_netto(db: Session, s: ss.Serie, netto: str | None) -> tuple[ss.Serie, list[float] | None]:
     """FA-197: la serie ristretta alle date comuni e il rapporto col
     riferimento, o la serie com'e' se non si chiede il netto."""
     if not netto:
         return s, None
-    rif = ss.serie_di(db, netto)
-    if rif is None:
-        raise HTTPException(status_code=404, detail=f"Nessuna storia per {netto}")
-    sub, rapporto = ss.allinea_al_netto(s, rif)
-    if len(sub.chiusure) < 30:
-        raise HTTPException(status_code=404, detail=f"Troppe poche date in comune con {netto}")
+    sub, rapporto = ss.allinea_al_netto(s, _riferimento(db, netto))
+    _abbastanza_in_comune(sub, netto)
     return sub, rapporto
+
+
+def _rapporto(db: Session, s: ss.Serie, netto: str) -> ss.Serie:
+    r = ss.rapporto_di(s, _riferimento(db, netto))
+    _abbastanza_in_comune(r, netto)
+    return r
+
+
+_SU_PATTERN = "^(prezzo|rapporto)$"
+
+
+def _serie_di_studio(db: Session, simbolo: str, netto: str | None,
+                     su: str) -> tuple[ss.Serie, list[float] | None]:
+    """FA-203: la serie su cui sta la condizione e, se diversa, quella su cui
+    si misura l'esito. `su=prezzo`: condizione su A (esito sul rapporto se c'e'
+    `netto`, FA-197). `su=rapporto`: condizione ed esito sul rapporto."""
+    if su != "rapporto":
+        return _al_netto(db, _serie(db, simbolo), netto)
+    if not netto:
+        raise HTTPException(status_code=422, detail="su=rapporto richiede netto")
+    if netto.strip().upper() == simbolo.strip().upper():
+        raise HTTPException(status_code=422,
+                            detail="scegli un simbolo diverso: il rapporto con se stesso e' costante")
+    return _rapporto(db, _serie(db, simbolo), netto), None
+
+
+def _intestazione(simbolo: str, netto: str | None, su: str, s: ss.Serie) -> dict[str, Any]:
+    """Di che cosa parla la risposta, e su quante sedute e' stata calcolata."""
+    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, "su": su,
+            "dal": s.date[0].isoformat(), "al": s.date[-1].isoformat(), "sedute_comuni": len(s.date)}
 
 
 _CONTESTO_PATTERN = "^(vix_alto|vix_basso|curva_invertita|curva_positiva)$"
@@ -73,6 +111,12 @@ def _tentativo(request: Request, db: Session, modello: str, simbolo: str, **para
     if bearer and not request.cookies.get(settings.session_cookie_name):
         return
     sts.registra(db, simbolo, modello, parametri)
+
+
+def _parametro_su(su: str) -> dict[str, str]:
+    """`su` entra nell'impronta SOLO quando vale `rapporto`: con `su=prezzo`
+    le domande gia' registrate devono restare la stessa variante."""
+    return {"su": su} if su == "rapporto" else {}
 
 
 def _maiuscolo(v: str | None) -> str | None:
@@ -108,17 +152,18 @@ def dopo_livello(
     condizione: str = Query(..., pattern="^(" + "|".join(ss.CONDIZIONI_LIVELLO) + ")$"),
     orizzonte: int = Query(21, ge=1, le=252),
     netto: str | None = None,
+    su: str = Query("prezzo", pattern=_SU_PATTERN),
     contesto: str | None = Query(None, pattern=_CONTESTO_PATTERN),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """F4: le `orizzonte` sedute dopo che il prezzo ENTRA in uno stato tecnico
     (primo giorno in cui la condizione diventa vera, non ogni giorno dentro)."""
-    s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_livello(
+    s, esiti = _serie_di_studio(db, simbolo, netto, su)
+    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_livello(
         s, condizione=condizione, orizzonte=orizzonte, esiti=esiti, contesto=_contesto(db, contesto))}
     _tentativo(request, db, "dopo_livello", simbolo, condizione=condizione, orizzonte=orizzonte,
-               netto=_maiuscolo(netto), contesto=contesto)
+               netto=_maiuscolo(netto), contesto=contesto, **_parametro_su(su))
     return out
 
 
@@ -145,18 +190,19 @@ def dopo_movimento(
     soglia_pct: float = Query(-10.0, ge=-90, le=500),
     orizzonte: int = Query(21, ge=1, le=252),
     netto: str | None = None,
+    su: str = Query("prezzo", pattern=_SU_PATTERN),
     contesto: str | None = Query(None, pattern=_CONTESTO_PATTERN),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     if soglia_pct == 0:
         raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
-    s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.dopo_movimento(
+    s, esiti = _serie_di_studio(db, simbolo, netto, su)
+    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_movimento(
         s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti,
         contesto=_contesto(db, contesto))}
     _tentativo(request, db, "dopo_movimento", simbolo, sedute=sedute, soglia_pct=soglia_pct,
-               orizzonte=orizzonte, netto=_maiuscolo(netto), contesto=contesto)
+               orizzonte=orizzonte, netto=_maiuscolo(netto), contesto=contesto, **_parametro_su(su))
     return out
 
 
@@ -166,6 +212,7 @@ def sensibilita(
     sedute: int = Query(5, ge=1, le=63),
     soglia_pct: float = Query(-10.0, ge=-90, le=500),
     netto: str | None = None,
+    su: str = Query("prezzo", pattern=_SU_PATTERN),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -173,8 +220,8 @@ def sensibilita(
     la correzione per famiglia su tutte le celle."""
     if soglia_pct == 0:
         raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
-    s, esiti = _al_netto(db, _serie(db, simbolo), netto)
-    return {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None,
+    s, esiti = _serie_di_studio(db, simbolo, netto, su)
+    return {**_intestazione(simbolo, netto, su, s),
             "sedute": sedute, **ss.sensibilita(s, sedute=sedute, soglia_pct=soglia_pct, esiti=esiti)}
 
 
@@ -186,11 +233,11 @@ def stagionalita(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    s, rapporto = _al_netto(db, _serie(db, simbolo), netto)
+    s = _serie(db, simbolo)
     # Al netto, la stagionalita' e' quella del rapporto: i mesi in cui il
     # simbolo ha fatto meglio o peggio del riferimento.
-    if rapporto is not None:
-        s = ss.Serie(s.date, rapporto)
+    if netto:
+        s = _rapporto(db, s, netto)
     out = {"simbolo": simbolo.upper(), "netto": netto.upper() if netto else None, **ss.stagionalita(s)}
     _tentativo(request, db, "stagionalita", simbolo, netto=_maiuscolo(netto))
     return out
