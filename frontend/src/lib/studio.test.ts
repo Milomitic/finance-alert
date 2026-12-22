@@ -55,3 +55,31 @@ describe("urlDaParametri (FA-196/197/198)", () => {
     expect(urlDaParametri(p).has("netto")).toBe(false);
   });
 });
+
+describe("dopo un segnale (FA-202)", () => {
+  it("l'URL va e torna, col detector e il verso", async () => {
+    const { parametriDaUrl, urlDaParametri } = await import("./studio");
+    for (const q of [
+      "simbolo=ENI.MI&modello=dopo_segnale&detector=trend_pullback",
+      "simbolo=ENI.MI&modello=dopo_segnale&detector=candle_reversal&tono=bear",
+    ]) {
+      const p = parametriDaUrl(new URLSearchParams(q));
+      expect(p.modello).toBe("dopo_segnale");
+      expect(urlDaParametri(p).toString()).toBe(new URLSearchParams(q).toString());
+    }
+  });
+
+  it("un detector non piu' emesso arrivato dall'URL resta quello, non diventa un altro", async () => {
+    const { parametriDaUrl, urlDaParametri } = await import("./studio");
+    const p = parametriDaUrl(new URLSearchParams("simbolo=ENI.MI&modello=dopo_segnale&detector=adx_confirmation"));
+    expect(p.detector).toBe("adx_confirmation");
+    expect(urlDaParametri(p).get("detector")).toBe("adx_confirmation");
+  });
+
+  it("un detector o un verso sconosciuti non producono un 422", async () => {
+    const { parametriDaUrl } = await import("./studio");
+    const p = parametriDaUrl(new URLSearchParams("simbolo=ENI.MI&modello=dopo_segnale&detector=boh&tono=su"));
+    expect(p.detector).toBe("trend_pullback");
+    expect(p.tono).toBe("");
+  });
+});

@@ -85,3 +85,21 @@ describe("ModuloStudio", () => {
     expect(screen.getByLabelText(/Soglia del calo/)).toHaveValue(10);
   });
 });
+
+describe("ModuloStudio, dopo un segnale (FA-202)", () => {
+  const opzioni = () => [...screen.getByLabelText("Segnale del motore").querySelectorAll("option")].map((o) => o.value);
+
+  it("propone i detector emessi, senza orizzonte da scegliere", () => {
+    monta("simbolo=AAPL&modello=dopo_segnale");
+    expect(opzioni().length).toBeGreaterThanOrEqual(16);
+    expect(opzioni()).not.toContain("adx_confirmation");
+    expect(screen.queryByLabelText(/Sedute/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Verso del segnale"), { target: { value: "bear" } });
+    expect(ultima?.tono).toBe("bear");
+  });
+
+  it("un detector ritirato arrivato da un link resta selezionato", () => {
+    monta("simbolo=AAPL&modello=dopo_segnale&detector=adx_confirmation");
+    expect(screen.getByLabelText("Segnale del motore")).toHaveValue("adx_confirmation");
+  });
+});

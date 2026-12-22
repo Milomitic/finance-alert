@@ -28,3 +28,11 @@ export function fraseVarianti(c: ConteggioVarianti): string | null {
   return `Hai provato ${c.varianti} varianti di questa domanda su ${c.simbolo} in ${c.giorni} giorni. ` +
     `Con ${c.varianti} tentativi, la probabilità che almeno uno esca «diverso dalla base» per puro caso è circa ${pct}%.`;
 }
+
+/** FA-202: «Dopo un segnale» non ha un caso base, quindi la frase di FA-200
+ *  (con 1 − 0,95ⁿ, «diverso dalla base») direbbe una cosa che qui non esiste. */
+export function fraseVariantiSegnali(c: Pick<ConteggioVarianti, "simbolo" | "varianti" | "giorni">): string | null {
+  if (c.varianti < 2) return null;
+  return `Hai guardato ${c.varianti} combinazioni di detector e verso su ${c.simbolo} in ${c.giorni} giorni: ` +
+    `la migliore di ${c.varianti} è scelta dopo aver visto i numeri.`;
+}

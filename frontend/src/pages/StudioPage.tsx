@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { type Cali, type Cono, type DopoLivello, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
 import { ApiError } from "@/api/client";
+import type { DopoSegnaleOut } from "@/api/schema.gen";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
@@ -23,6 +24,8 @@ import { ICONA_MODELLO } from "@/lib/studioParti";
 import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/RisultatiNuovi";
 import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { RisultatoCono } from "@/components/studio/RisultatoCono";
+import { RisultatoDopoSegnale } from "@/components/studio/RisultatoDopoSegnale";
+import { getAlertKindMeta } from "@/lib/alertMeta";
 import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
 import { AvvisoVarianti, StudiSalvati } from "@/components/studio/Varianti";
@@ -126,9 +129,9 @@ function Risultato({ p, onEsempio }: {
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
-  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono>({
+  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut>({
     queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
-      p.lato, p.target, p.stop, p.netto, p.sogliaCali],
+      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
@@ -139,6 +142,9 @@ function Risultato({ p, onEsempio }: {
       if (p.modello === "primo_passaggio") {
         return studio.primoPassaggio({ simbolo: p.simbolo, lato: p.lato, target_pct: p.target,
           stop_pct: p.stop, orizzonte: p.orizzonte }, signal);
+      }
+      if (p.modello === "dopo_segnale") {
+        return studio.dopoSegnale({ simbolo: p.simbolo, detector: p.detector, tono: p.tono || undefined }, signal);
       }
       if (p.modello === "cali") return studio.cali({ simbolo: p.simbolo, soglia_pct: p.sogliaCali }, signal);
       if (p.modello === "cono") return studio.cono({ simbolo: p.simbolo, orizzonte: p.orizzonte }, signal);
@@ -157,7 +163,10 @@ function Risultato({ p, onEsempio }: {
     // D-82: un simbolo sconosciuto non e' un guasto del server.
     return (
       <p className="text-sm text-muted-foreground">
-        {p.netto && q.error.message.includes(p.netto)
+        {p.modello === "dopo_segnale"
+          // FA-202: un mercato esiste, ma non ha segnali.
+          ? `«${p.simbolo}» non è un titolo del catalogo: solo i titoli hanno segnali, i mercati no.`
+          : p.netto && q.error.message.includes(p.netto)
           ? `${q.error.message}: scegli un altro riferimento.`
           : `«${p.simbolo}» non è né nel catalogo né fra i mercati.`}
       </p>
@@ -170,6 +179,14 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={q.data as PrimoPassaggio} orizzonte={p.orizzonte} />;
   if (p.modello === "cali") return <RisultatoCali r={q.data as Cali} />;
   if (p.modello === "cono") return <RisultatoCono r={q.data as Cono} />;
+  if (p.modello === "dopo_segnale") {
+    return (
+      <div className="space-y-4">
+        <RisultatoDopoSegnale r={q.data as DopoSegnaleOut} />
+        <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
+      </div>
+    );
+  }
 
   if (p.modello === "dopo_movimento" || p.modello === "dopo_livello") {
     const livello = p.modello === "dopo_livello";
@@ -470,6 +487,10 @@ function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
   if (p.modello === "primo_passaggio") return `${p.simbolo} · +${p.target}% / −${p.stop}% · ${p.orizzonte} sedute`;
   if (p.modello === "cali") return `${p.simbolo} · cali oltre il ${p.sogliaCali}%`;
   if (p.modello === "cono") return `${p.simbolo} · cono a ${p.orizzonte} sedute`;
+  if (p.modello === "dopo_segnale") {
+    const verso = p.tono === "bull" ? "rialzisti" : p.tono === "bear" ? "ribassisti" : "nei due versi";
+    return `${p.simbolo} · dopo ${getAlertKindMeta(`signal:${p.detector}`).label} · ${verso}`;
+  }
   if (p.modello === "dopo_livello") return `${p.simbolo} · entrato ${CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione} · ${p.orizzonte} sedute`;
   if (p.modello === "evento") {
     const trim = p.sorpresa === "tutte" ? "trimestrali" : `trimestrali ${p.sorpresa}`;

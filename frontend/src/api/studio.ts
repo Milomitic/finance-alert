@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import type { DopoSegnaleOut } from "@/api/schema.gen";
 import type { Calendario } from "@/hooks/useMercati";
 
 /* La pagina Studio (FA-157). Forme del server: `backend/app/services/studio_service.py`. */
@@ -211,6 +212,9 @@ export const studio = {
     api<PrimoPassaggio>(`/api/studio/primo_passaggio?${q(p)}`, { signal }),
   cali: (p: { simbolo: string; soglia_pct: number }, signal?: AbortSignal) =>
     api<Cali>(`/api/studio/cali?${q(p)}`, { signal }),
+  // FA-202: la risposta e' quella dello schema generato.
+  dopoSegnale: (p: { simbolo: string; detector: string; tono?: string }, signal?: AbortSignal) =>
+    api<DopoSegnaleOut>(`/api/studio/dopo_segnale?${q(p)}`, { signal }),
   // FA-200
   tentativi: (p: { simbolo: string; modello: string }, signal?: AbortSignal) =>
     api<Tentativi>(`/api/studio/tentativi?${q(p)}`, { signal }),
