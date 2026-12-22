@@ -75,7 +75,8 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
   /* FA-202: lo Studio sul modello `dopo_segnale`, con gli esiti seminati da
    * `seed_e2e` per AAPL (trend_pullback). I parametri sono nell'URL: senza, il modulo non lancia
    * nessuna domanda e la pagina misurata sarebbe quella vuota (solo il modulo).
-   * 1.500 sta sopra il solo modulo e la frase di «nessun caso». */
+   * Misurato in locale sul seme: 2.193 caratteri a 375px, 2.739 a 768 e 1440px;
+   * senza righe in `esiti_orizzonti` 813 e 1.359. 1.800 distingue le due. */
   { path: "/studio?simbolo=AAPL&modello=dopo_segnale&detector=trend_pullback",
-    nome: "Studio", minChars: 1500 },
+    nome: "Studio", minChars: 1800 },
 ];

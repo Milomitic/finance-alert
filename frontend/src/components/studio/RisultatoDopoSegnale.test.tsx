@@ -89,6 +89,36 @@ describe("RisultatoDopoSegnale (FA-202)", () => {
     expect(within(screen.getByRole("group", { name: "Tutti i titoli" })).getByText("non concludente")).toBeInTheDocument();
   });
 
+  it("il campione accanto al tasso e' quello del tasso, anche con esiti senza controllo", () => {
+    monta(risposta());
+    const tutti = screen.getByRole("group", { name: "Tutti i titoli" });
+    expect(within(tutti).getAllByText("1500 con controllo su 1570 esiti · 2 fin.")).toHaveLength(4);
+    const titolo = screen.getByRole("group", { name: "ENI.MI" });
+    expect(within(titolo).getAllByText("3 esiti · 2 fin.")).toHaveLength(4);
+  });
+
+  it("l'intervallo dice livello e unita'", () => {
+    monta(risposta());
+    expect(within(screen.getByRole("group", { name: "ENI.MI" })).getAllByText("IC 95%: 8–89%")).toHaveLength(4);
+  });
+
+  it("con poche finestre non afferma ne' sopra ne' sotto il 50%", () => {
+    const uno = (low_confidence: boolean) => risposta({ ambiti: [{ ambito: "universo", celle: [
+      cella(63, { n: 4, n_controllo: 4, colpi_controllo: 4, verdetto: "above", low_confidence }),
+    ] }] });
+    const { unmount } = monta(uno(true));
+    expect(screen.queryByText("sopra il 50%")).toBeNull();
+    expect(screen.getByText("poche finestre: nessun verdetto")).toBeInTheDocument();
+    unmount();
+    monta(uno(false));
+    expect(screen.getByText("sopra il 50%")).toBeInTheDocument();
+  });
+
+  it("una finestra sola si scrive al singolare", () => {
+    monta(risposta({ ambiti: [{ ambito: "universo", celle: [cella(63, { effective_n: 1 })] }] }));
+    expect(screen.getByText(/A 63 sedute la finestra indipendente è una sola/)).toBeInTheDocument();
+  });
+
   it("senza settore non c'e' la riga del settore", () => {
     const base = risposta({ settore: null });
     base.ambiti = base.ambiti.filter((a) => a.ambito !== "settore");

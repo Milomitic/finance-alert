@@ -83,11 +83,22 @@ function Cella({ h, c, verdetto }: { h: number; c?: OrizzonteCellOut; verdetto: 
       <p className="text-base font-semibold tabular-nums">{tasso}</p>
       {c && (
         <p className="text-xs text-muted-foreground tabular-nums">
-          {basso != null && alto != null && <span className="block">intervallo {Math.round(basso)}–{Math.round(alto)}</span>}
-          <span className="block">{c.n} esiti · {c.effective_n} fin.</span>
+          {basso != null && alto != null && <span className="block">IC 95%: {Math.round(basso)}–{Math.round(alto)}%</span>}
+          {/* Il tasso si calcola sugli esiti CON controllo: `n` li conta tutti. */}
+          <span className="block">
+            {n === c.n ? `${c.n} esiti` : `${n} con controllo su ${c.n} esiti`} · {c.effective_n} fin.
+          </span>
         </p>
       )}
-      {verdetto && c?.proprio && c.verdetto && <p className="text-xs font-semibold">{VERDETTO[c.verdetto] ?? c.verdetto}</p>}
+      {verdetto && c?.proprio && c.verdetto && (
+        <p className="text-xs font-semibold">
+          {/* Quattro casi su quattro bastano al server per «above»: scritto a
+              parole direbbe piu' della misura. */}
+          {c.low_confidence && c.verdetto !== "inconclusive"
+            ? "poche finestre: nessun verdetto"
+            : VERDETTO[c.verdetto] ?? c.verdetto}
+        </p>
+      )}
     </div>
   );
 }
@@ -145,15 +156,18 @@ export function RisultatoDopoSegnale({ r }: { r: DopoSegnaleOut }) {
         <section className="space-y-3">
           <Titolo>Contro cinque titoli simili</Titolo>
           <p className="text-xs text-muted-foreground">
-            Quante volte il segnale ha fatto meglio della mediana di cinque titoli dello stesso giorno e di volatilità
-            simile. La <Link to={`/alerts?${esiti.toString()}`} className="underline">vista Esiti</Link> dà un altro
+            Quante volte il titolo ha battuto, nel verso del segnale, la mediana di cinque titoli dello stesso giorno
+            e di volatilità simile. La <Link to={`/alerts?${esiti.toString()}`} className="underline">vista Esiti</Link> dà un altro
             numero perché confronta con la mediana di tutto l&apos;universo.
           </p>
           {r.ambiti.map((a) => <Ambito key={a.ambito} a={a} nome={nomi[a.ambito]} />)}
           {lungo && (
             <p className="text-sm">
-              A {sedute(lungo.orizzonte)} le finestre indipendenti sono {lungo.effective_n}: venti segnali dello stesso
-              giorno sono un giorno di mercato.
+              A {sedute(lungo.orizzonte)}{" "}
+              {lungo.effective_n === 1
+                ? "la finestra indipendente è una sola"
+                : `le finestre indipendenti sono ${lungo.effective_n}`}: venti segnali dello stesso giorno sono un
+              giorno di mercato.
             </p>
           )}
         </section>

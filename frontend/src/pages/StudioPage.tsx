@@ -570,7 +570,7 @@ export default function StudioPage() {
   return (
     <div className="space-y-4">
       <TitoloPagina icona={FlaskConical} titolo="Studio"
-        descrizione="Come si è comportato un titolo o un mercato dopo un evento, contro il caso base della sua storia." />
+        descrizione="Come si è comportato un titolo o un mercato dopo un evento o un segnale, contro un termine di paragone." />
       {/* FA-199: da lg due colonne, la domanda ferma a sinistra e il risultato
           a destra; sotto, una colonna sola. Il risultato e' alto al massimo
           quanto la finestra e scorre al suo interno. ⚠️ Classi letterali: il
