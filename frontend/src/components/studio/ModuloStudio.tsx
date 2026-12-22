@@ -6,7 +6,8 @@ import { stocks } from "@/api/stocks";
 import { Button } from "@/components/ui/button";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
-import { CON_CONTESTO, CON_NETTO, type Condizione, CONDIZIONI, CONTESTI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI } from "@/lib/studio";
+import { getAlertKindMeta, SIGNAL_NAMES } from "@/lib/alertMeta";
+import { CON_CONTESTO, CON_NETTO, type Condizione, CONDIZIONI, CONTESTI, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -196,6 +197,25 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
             <span>Quanto si è mosso</span>{simbolo}<span>in</span>
             <Numero etichetta="Sedute" valore={bozza.orizzonte} min={1} max={252} onCambia={(v) => imposta({ orizzonte: v })} />
             <span>sedute, nella sua storia?</span>
+          </>
+        )}
+        {bozza.modello === "dopo_segnale" && (
+          <>
+            {/* FA-202: nessun orizzonte, si vedono tutti e quattro. */}
+            <span>Dopo i segnali</span>
+            <select aria-label="Segnale del motore" className={cn(CAMPO, "min-w-0 max-w-full")} value={bozza.detector}
+              onChange={(e) => imposta({ detector: e.target.value })}>
+              {SIGNAL_NAMES.filter((n) => !DETECTOR_NON_EMESSI.includes(n) || n === bozza.detector).map((n) => (
+                <option key={n} value={n}>{getAlertKindMeta(`signal:${n}`).label}</option>
+              ))}
+            </select>
+            <select aria-label="Verso del segnale" className={CAMPO} value={bozza.tono}
+              onChange={(e) => imposta({ tono: e.target.value as ParametriStudio["tono"] })}>
+              <option value="">nei due versi</option>
+              <option value="bull">rialzisti</option>
+              <option value="bear">ribassisti</option>
+            </select>
+            <span>su</span>{simbolo}<span>, che cosa è successo?</span>
           </>
         )}
         {bozza.modello === "stagionalita" && (

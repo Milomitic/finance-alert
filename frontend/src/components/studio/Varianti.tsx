@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import { studio } from "@/api/studio";
 import { Avviso } from "@/components/studio/parti";
-import { CHIAVE_SALVATI, fraseVarianti } from "@/lib/studioVarianti";
+import { CHIAVE_SALVATI, fraseVarianti, fraseVariantiSegnali } from "@/lib/studioVarianti";
 import { ICONA_COLONNA, TESTATA_COLONNA } from "@/lib/stileScheda";
 
 /* FA-200: il presidio contro la ricerca del rumore, e gli studi salvati. */
@@ -19,15 +19,18 @@ export function AvvisoVarianti({ simbolo, modello, chiave }: { simbolo: string; 
     queryKey: ["studio", "tentativi", simbolo, modello, chiave],
     queryFn: ({ signal }) => studio.tentativi({ simbolo, modello }, signal),
   });
-  const frase = q.data ? fraseVarianti(q.data) : null;
+  const segnali = modello === "dopo_segnale";
+  const frase = q.data ? (segnali ? fraseVariantiSegnali(q.data) : fraseVarianti(q.data)) : null;
   if (!frase) return null;
   return (
     <Avviso titolo="Più varianti della stessa domanda" livello="attenzione" icona={Layers}>
-      {" "}— <span>{frase}</span>{" "}
-      <span className="text-muted-foreground">
-        (1 − 0,95ⁿ: un&apos;approssimazione che tratta le prove come indipendenti; soglie vicine guardano quasi
-        gli stessi casi.)
-      </span>
+      {" "}— <span>{frase}</span>
+      {!segnali && (
+        <span className="text-muted-foreground">
+          {" "}(1 − 0,95ⁿ: un&apos;approssimazione che tratta le prove come indipendenti; soglie vicine guardano quasi
+          gli stessi casi.)
+        </span>
+      )}
     </Avviso>
   );
 }

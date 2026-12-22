@@ -1,8 +1,9 @@
 import type { Misura } from "@/api/studio";
+import { SIGNAL_NAMES } from "@/lib/alertMeta";
 
 /* Formati e lettura dei parametri della pagina Studio (FA-157). */
 
-export type Modello = "dopo_movimento" | "dopo_livello" | "stagionalita" | "evento" | "primo_passaggio" | "cali" | "cono";
+export type Modello = "dopo_movimento" | "dopo_livello" | "stagionalita" | "evento" | "primo_passaggio" | "cali" | "cono" | "dopo_segnale";
 
 export const MODELLI: { id: Modello; label: string }[] = [
   { id: "dopo_movimento", label: "Dopo un movimento" },
@@ -12,6 +13,7 @@ export const MODELLI: { id: Modello; label: string }[] = [
   { id: "primo_passaggio", label: "Toccare prima" },
   { id: "cali", label: "Cali e recuperi" },
   { id: "cono", label: "Cono dei movimenti" },
+  { id: "dopo_segnale", label: "Dopo un segnale" },
 ];
 
 /** FA-197: i riferimenti per «al netto di». */
@@ -48,7 +50,15 @@ export type ParametriStudio = {
   condizione: Condizione;
   /** F5: "" = nessun filtro. */
   contesto: ContestoMacro | "";
+  /** FA-202: il detector del motore e il verso ("" = i due insieme). */
+  detector: string;
+  tono: "" | "bull" | "bear";
 };
+
+/** FA-202: i detector che il motore non emette piu' (`registry.NON_EMESSI`).
+ *  Il modulo non li propone; un link vecchio li apre ancora, perche' la loro
+ *  storia e' nel magazzino. Un test del backend confronta i due elenchi. */
+export const DETECTOR_NON_EMESSI: readonly string[] = ["adx_confirmation"];
 
 /** F4: gli stati in cui il prezzo puo' ENTRARE (il caso e' il primo giorno). */
 export const CONDIZIONI = [
@@ -99,6 +109,8 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
     condizione: CONDIZIONI.find((c) => c.id === sp.get("condizione"))?.id ?? "rsi_sotto_30",
     contesto: CONTESTI.find((c) => c.id === sp.get("contesto"))?.id ?? "",
+    detector: SIGNAL_NAMES.find((n) => n === sp.get("detector")) ?? "trend_pullback",
+    tono: sp.get("tono") === "bull" ? "bull" : sp.get("tono") === "bear" ? "bear" : "",
   };
 }
 
@@ -107,6 +119,10 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
   const n = new URLSearchParams();
   n.set("simbolo", p.simbolo.trim().toUpperCase());
   n.set("modello", p.modello);
+  if (p.modello === "dopo_segnale") {
+    n.set("detector", p.detector);
+    if (p.tono) n.set("tono", p.tono);
+  }
   if (p.modello === "dopo_movimento") {
     n.set("sedute", String(p.sedute));
     n.set("soglia", String(p.soglia));

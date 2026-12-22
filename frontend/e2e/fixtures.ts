@@ -72,13 +72,11 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
   { path: "/institutionals",   nome: "Superinvestor", minChars: 8000 },
   { path: "/diagnostics",      nome: "Diagnostica",   minChars: 400 },
   { path: "/stocks/AAPL",      nome: "Dettaglio titolo", minChars: 400 },
-  /* FA-202 fetta 2: lo Studio sta nel cancello PRIMA della pagina che deve
-   * passarlo. Il modello e' `dopo_movimento` perche' `dopo_segnale` il frontend
-   * non lo conosce ancora (la fetta 3 sposta qui la rotta) e aprirebbe un
-   * altro modello. I parametri sono nell'URL: senza, il modulo non lancia
+  /* FA-202: lo Studio sul modello `dopo_segnale`, con gli esiti seminati da
+   * `seed_e2e` per AAPL (trend_pullback). I parametri sono nell'URL: senza, il modulo non lancia
    * nessuna domanda e la pagina misurata sarebbe quella vuota (solo il modulo).
-   * Misurato in locale sul seme: 2.544 caratteri a 375px, 3.110 a 1440px;
-   * 1.500 lascia margine e sta sopra il solo modulo. */
-  { path: "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-5&sedute=5&orizzonte=21",
-    nome: "Studio", minChars: 1500 },
+   * Misurato in locale sul seme: 2.193 caratteri a 375px, 2.739 a 768 e 1440px;
+   * senza righe in `esiti_orizzonti` 813 e 1.359. 1.800 distingue le due. */
+  { path: "/studio?simbolo=AAPL&modello=dopo_segnale&detector=trend_pullback",
+    nome: "Studio", minChars: 1800 },
 ];

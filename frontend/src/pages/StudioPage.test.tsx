@@ -16,6 +16,8 @@ const risposte: Record<string, unknown> = {
   "/api/studio/tentativi": { simbolo: "AAPL", modello: "dopo_movimento", giorni: 30, varianti: 1, probabilita_falso: 0.05 },
   "/api/studio/salvati": [],
 };
+/** Gli URL letti, nell'ordine. */
+const chieste: string[] = [];
 /** Le chiamate che scrivono (FA-200): metodo, percorso e corpo. */
 const scritture: { metodo: string; url: string; corpo: unknown }[] = [];
 vi.mock("@/api/client", async () => {
@@ -29,7 +31,10 @@ vi.mock("@/api/client", async () => {
         scritture.push({ metodo: init.method, url, corpo: init.body ? JSON.parse(String(init.body)) : null });
         return init.method === "DELETE" ? undefined : { id: 99 };
       }
-      return risposte[url.split("?")[0]];
+      chieste.push(url);
+      const r = risposte[url.split("?")[0]];
+      if (r === "mercato") throw new actual.ApiError(404, "^GSPC non e' un titolo del catalogo");
+      return r;
     },
   };
 });
@@ -480,5 +485,27 @@ describe("FA-200: varianti e studi salvati", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Salva" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Studio non salvato: il nome e' troppo lungo");
     delete risposte.__scrittura_fallisce;
+  });
+});
+
+describe("dopo un segnale (FA-202)", () => {
+  it("dall'URL chiede il detector e il verso, e conta le combinazioni senza probabilita'", async () => {
+    risposte["/api/studio/dopo_segnale"] = {
+      simbolo: "ENI.MI", detector: "trend_pullback", tono: "bull", settore: null, orizzonte_proprio: 63,
+      dal: "2026-05-15", al: "2026-12-18", in_attesa: 0, ambiti: [{ ambito: "universo", celle: [] }], casi: [],
+    };
+    risposte["/api/studio/tentativi"] = { simbolo: "ENI.MI", modello: "dopo_segnale", giorni: 30, varianti: 3, probabilita_falso: 0.14 };
+    monta("/studio?simbolo=ENI.MI&modello=dopo_segnale&detector=trend_pullback&tono=bull");
+    expect(await screen.findByText(/Hai guardato 3 combinazioni di detector e verso su ENI\.MI/)).toBeInTheDocument();
+    expect(screen.queryByText(/0,95/)).toBeNull();
+    expect(chieste).toContain("/api/studio/dopo_segnale?simbolo=ENI.MI&detector=trend_pullback&tono=bull");
+    expect(screen.getByRole("heading", { name: "ENI.MI · Dopo un segnale" })).toBeInTheDocument();
+  });
+
+  it("un mercato non ha segnali, e la pagina non dice che non esiste", async () => {
+    risposte["/api/studio/dopo_segnale"] = "mercato";
+    monta("/studio?simbolo=%5EGSPC&modello=dopo_segnale&detector=trend_pullback");
+    expect(await screen.findByText(/solo i titoli hanno segnali, i mercati no/)).toBeInTheDocument();
+    expect(screen.queryByText(/né fra i mercati/)).toBeNull();
   });
 });
