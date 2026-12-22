@@ -79,7 +79,8 @@ DopoSegnaleOut
   casi: [CasoSegnaleOut]            # sul titolo, dal più recente, al massimo 50
     data, tono, ingresso
     esiti: { "1": {rendimento, eccesso_controllo} | None, … }
-  in_attesa: int                    # segnali sul titolo ancora senza nessun esito
+  in_attesa: int                    # segnali sul titolo senza ancora nessun esito, fra
+                                    # quelli che la maturazione cerca ancora (200 giorni)
 ```
 
 - `rendimento` è quello del prezzo, senza segno invertito. `eccesso_controllo` è già nel
@@ -180,6 +181,6 @@ Nessuna. La funzione si completa con le unioni.
 
 ## Piano a fette
 
-- [ ] Fetta 1 — API e calcolo: `studio_segnali_service.py`, `cella(con_verdetto)`, rotta `dopo_segnale` in `MODELLI`, `schemas/studio.py`, tipi rigenerati; file: `backend/app/services/studio_segnali_service.py`, `backend/app/services/esiti_orizzonti_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`; test: `backend/tests/test_studio_dopo_segnale.py` (parità dell'universo con `celle_per_detector`, titolo dentro settore dentro universo, filtro sul verso, verdetto solo per l'universo all'orizzonte proprio, alert archiviati contati, settore assente, casi dal più recente con gli orizzonti non maturati a `None`, tentativo registrato, 422 e 404); ~250 righe
+- [x] Fetta 1 — API e calcolo: `studio_segnali_service.py`, `cella(con_verdetto)`, rotta `dopo_segnale` in `MODELLI`, `schemas/studio.py`, tipi rigenerati; file: `backend/app/services/studio_segnali_service.py`, `backend/app/services/esiti_orizzonti_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`; test: `backend/tests/test_studio_dopo_segnale.py` (parità dell'universo con `celle_per_detector`, titolo dentro settore dentro universo, filtro sul verso, verdetto solo per l'universo all'orizzonte proprio, alert archiviati contati, settore assente, casi dal più recente con gli orizzonti non maturati a `None`, tentativo registrato, 422 e 404); ~250 righe
 - [ ] Fetta 2 — Pagina Studio: modello nel modulo, parametri nell'URL e negli studi salvati, `RisultatoDopoSegnale.tsx`; file: `frontend/src/lib/studio.ts`, `frontend/src/api/studio.ts`, `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `frontend/src/pages/StudioPage.tsx`; test: `frontend/src/lib/studio.test.ts` (andata e ritorno dell'URL), `frontend/src/components/studio/RisultatoDopoSegnale.test.tsx` (verdetto solo su «tutti i titoli», differenza dal controllo senza colore di direzione, nessun caso), un test backend che confronta l'elenco dei detector del modulo con `registry.DETECTORS` meno `NON_EMESSI`; ~350 righe
 - [ ] Fetta 3 — Ingressi: link nella scheda del segnale e modello nel server MCP; file: `frontend/src/components/AlertDetailDialog.tsx`, `mcp/finance_alert_mcp.py`; test: link presente coi parametri giusti per un segnale e assente per un avviso di prezzo, `mcp/test_finance_alert_mcp.py`; ~120 righe
