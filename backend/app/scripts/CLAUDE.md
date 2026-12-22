@@ -121,6 +121,11 @@ Storia: docs/lezioni/cancelli-verifica.md § «Un seme SEMINATO», § «Il seme 
   dentro la griglia del mese visibile): un elenco scritto a mano con date assolute
   (`calendar_macros._MACRO_EVENTS`) è un orologio che scade, e il gate smette di misurare
   senza dirlo.
+- `semina_esiti_orizzonti` (FA-202) scrive i casi dello Studio «Dopo un segnale»: 17 alert
+  ARCHIVIATI di `trend_pullback` nel passato del seme e le loro righe di `esiti_orizzonti`.
+  La guardia di idempotenza è il marcatore nello snapshot, non «la tabella ha righe»: la
+  valutazione del seme ne scrive già 28 per i segnali recenti. Gira DOPO `valuta_senza_rete`
+  e non tocca `rng`; test in `test_seed_e2e_esiti.py`.
 - `test_seed_e2e_deterministico.py` (diciotto test) porta i controlli negativi che
   ricostruiscono la forma vecchia e ne pretendono l'instabilità: non «semplificarli».
 
