@@ -190,6 +190,26 @@ export function sogliaInFrase(soglia: number): string {
   return `${soglia < 0 ? "−" : "+"}${corpo}%`;
 }
 
+/** FA-202: l'URL di «Dopo un segnale» per un segnale del motore, o null.
+ *  Null anche per un detector che il modulo non conosce: `parametriDaUrl` lo
+ *  cambierebbe in silenzio in un altro. */
+export function urlDopoSegnale(a: {
+  rule_kind?: string | null;
+  ticker?: string | null;
+  snapshot?: unknown;
+}): string | null {
+  const detector = SIGNAL_NAMES.find((n) => a.rule_kind === `signal:${n}`);
+  if (!detector || !a.ticker) return null;
+  const tono = (a.snapshot as { tone?: unknown } | null | undefined)?.tone;
+  return `/studio?${urlDaParametri({
+    ...parametriDaUrl(new URLSearchParams()),
+    simbolo: a.ticker,
+    modello: "dopo_segnale",
+    detector,
+    tono: tono === "bull" || tono === "bear" ? tono : "",
+  }).toString()}`;
+}
+
 /** FA-199 (F15): tre domande pronte su un simbolo, con l'URL dello Studio. */
 export function domandePronte(simbolo: string, tipo: "titolo" | "mercato"): { testo: string; url: string }[] {
   const url = (p: Record<string, string>) => `/studio?${new URLSearchParams({ simbolo, ...p }).toString()}`;
