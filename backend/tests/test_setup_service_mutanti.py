@@ -20,12 +20,16 @@ mancante»:
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
+from app.models import Stock
+from app.models.scan_run import KIND_ALERTS_SCAN, ScanRun
+from app.models.stock_setup import REASON_AGED, STATUS_ACTIVE, StockSetup
 from app.services import setup_service as ss
+from app.signals.setups.base import SetupMatch, convenience
 
 # ─── 1. La mediana ────────────────────────────────────────────────────────
 
@@ -146,3 +150,152 @@ def test_senza_esiti_giudicati_non_c_e_un_intervallo() -> None:
     assert s["converted_ci_low"] is None
     assert s["converted_ci_high"] is None
     assert s["converted_effective_n"] == 0
+
+
+# ─── 3. Le righe per detector ─────────────────────────────────────────────
+
+
+def _convertiti(n: int, colpi: int):
+    """`n` setup convertiti di uno stesso detector, coi loro esiti."""
+    conv = [SimpleNamespace(id=i, detector="sr_flip", tone="bull") for i in range(n)]
+    return conv, dict(enumerate(_distanziati(n, colpi)))
+
+
+def test_la_riga_del_detector_conta_colpi_e_mancati() -> None:
+    """`hits = sum(1 for o in judged if o.mkt_neutral_hit == 1)`: nessun test
+    guardava i conteggi PER DETECTOR, che sono quelli con cui si sceglie di quale
+    setup fidarsi. Col verso rovesciato «3 su 10» diventa «7 su 10»."""
+    conv, esiti = _convertiti(10, 3)
+    (riga,) = ss._per_detector(conv, [], esiti)
+    assert (riga["judged"], riga["positive"], riga["negative"]) == (10, 3, 7)
+    assert riga["hit_rate"] == 30.0
+
+
+def test_i_tassi_del_detector_hanno_una_cifra_decimale() -> None:
+    """Un convertito a segno su tre, piu' tre scaduti: 33,3 e 50, non 33,33."""
+    conv, esiti = _convertiti(3, 1)
+    scaduti = [SimpleNamespace(id=100 + i, detector="sr_flip", tone="bull") for i in range(3)]
+    (riga,) = ss._per_detector(conv, scaduti, esiti)
+    assert riga["hit_rate"] == 33.3
+    assert riga["conversion_rate"] == 50.0
+    conv, esiti = _convertiti(1, 0)
+    (riga,) = ss._per_detector(conv, scaduti[:2], esiti)
+    assert riga["conversion_rate"] == 33.3
+
+
+def test_l_intervallo_del_detector_non_e_SCAMBIATO() -> None:
+    """`"ci_low": ci[0]` -> `ci[1]`: il limite alto presentato come basso."""
+    conv, esiti = _convertiti(20, 14)
+    (riga,) = ss._per_detector(conv, [], esiti)
+    assert riga["ci_low"] < riga["hit_rate"] < riga["ci_high"]
+
+
+def test_un_detector_senza_esiti_non_ha_finestre() -> None:
+    """Zero finestre, non una: e' il campione che accompagna il tasso."""
+    conv, _ = _convertiti(2, 0)
+    (riga,) = ss._per_detector(conv, [], {})
+    assert riga["effective_n"] == 0
+    assert riga["hit_rate"] is None and riga["ci_low"] is None and riga["ci_high"] is None
+
+
+def test_la_riga_del_detector_e_scarsa_SOTTO_la_soglia_non_SU() -> None:
+    from app.services.detector_performance_service import _DEFAULT_MIN_N
+
+    conv, esiti = _convertiti(_DEFAULT_MIN_N, _DEFAULT_MIN_N // 2)
+    (al_bordo,) = ss._per_detector(conv, [], esiti)
+    assert al_bordo["effective_n"] == _DEFAULT_MIN_N
+    assert al_bordo["low_confidence"] is False
+    (sotto,) = ss._per_detector(conv[:-1], [], esiti)
+    assert sotto["low_confidence"] is True
+
+
+def test_le_percentuali_dei_rendimenti_hanno_due_decimali() -> None:
+    assert ss._pct(0.123456) == 12.35
+    assert ss._pct(None) is None
+
+
+# ─── 4. I bordi delle scadenze e i conteggi restituiti ────────────────────
+#
+# Si fissa da che parte sta il bordo, non quanto valgono 10 e 28 giorni: quelli
+# sono tarature e restano libere (le soglie si leggono dal modulo).
+
+_OGGI = date(2026, 8, 26)
+
+
+def _mezzanotte(giorni_fa: int) -> datetime:
+    return datetime.combine(_OGGI - timedelta(days=giorni_fa), datetime.min.time(), tzinfo=UTC)
+
+
+def _scansioni(db, quando: datetime) -> None:
+    for _ in range(ss._MIN_SCANS_BEFORE_EXPIRY):
+        db.add(ScanRun(
+            kind=KIND_ALERTS_SCAN, trigger="cron", status="success",
+            started_at=quando, completed_at=quando, progress_done=0, progress_total=0,
+        ))
+    db.commit()
+
+
+def _setup(db, ticker: str, *, visto: datetime, aperto: datetime, convenienza: float = 70.0):
+    titolo = Stock(ticker=ticker, exchange="NASDAQ", name=ticker, country="US")
+    db.add(titolo)
+    db.flush()
+    riga = StockSetup(
+        stock_id=titolo.id, detector="sr_flip", tone="bull", proximity=0.8,
+        convenience=convenienza, missing="la barra deve girare", factors_json="{}",
+        annotations_json="{}", status=STATUS_ACTIVE, first_seen_at=aperto, last_seen_at=visto,
+    )
+    db.add(riga)
+    db.commit()
+    return riga
+
+
+def test_il_bordo_del_decadimento_e_del_tetto_e_ancora_vivo(db) -> None:
+    """Visto l'ultima volta ESATTAMENTE alla soglia, o aperto esattamente al
+    tetto: il setup resta. Sul tetto e' la stessa promessa di `pending_until`,
+    che dice «oggi» come ultimo giorno in cui puo' essere pendente."""
+    _scansioni(db, _mezzanotte(1))
+    visto_al_bordo = _setup(db, "AAA", visto=_mezzanotte(ss._EXPIRE_AFTER_DAYS), aperto=_mezzanotte(12))
+    aperto_al_bordo = _setup(db, "BBB", visto=_mezzanotte(0), aperto=_mezzanotte(ss._MAX_AGE_DAYS))
+    assert ss.pending_until(aperto_al_bordo.first_seen_at) == _OGGI
+
+    assert ss.expire_stale_setups(db, today=_OGGI) == 0
+    assert visto_al_bordo.status == STATUS_ACTIVE
+    assert aperto_al_bordo.status == STATUS_ACTIVE
+
+
+def test_le_scansioni_finite_ALLA_soglia_contano(db) -> None:
+    """`completed_at >= cutoff`: col bordo escluso un'app che ha scansionato
+    proprio allora sembrerebbe ferma, e niente scadrebbe."""
+    _scansioni(db, _mezzanotte(ss._EXPIRE_AFTER_DAYS))
+    _setup(db, "CCC", visto=_mezzanotte(ss._EXPIRE_AFTER_DAYS + 1), aperto=_mezzanotte(12))
+    assert ss.expire_stale_setups(db, today=_OGGI) == 1
+
+
+def test_un_setup_invecchiato_si_conta_UNA_volta(db) -> None:
+    """`n_aged += 1`: il conteggio restituito e' quello che il log dichiara."""
+    _scansioni(db, _mezzanotte(1))
+    riga = _setup(db, "DDD", visto=_mezzanotte(0), aperto=_mezzanotte(ss._MAX_AGE_DAYS + 1))
+    assert ss.expire_stale_setups(db, today=_OGGI) == 1
+    assert riga.closed_reason == REASON_AGED
+
+
+def test_il_taglio_dice_QUANTI_sono_usciti_dalla_lista(db, monkeypatch) -> None:
+    monkeypatch.setattr(ss.settings, "setup_max_per_detector", 1)
+    righe = [_setup(db, t, visto=_mezzanotte(0), aperto=_mezzanotte(1), convenienza=c)
+             for t, c in (("EEE", 90.0), ("FFF", 80.0), ("GGG", 70.0))]
+    for r in righe:
+        r.shortlisted = True
+    db.commit()
+    assert ss.prune_to_top_per_detector(db) == 2
+    assert [r.shortlisted for r in righe] == [True, False, False]
+
+
+def test_un_setup_ESATTAMENTE_sulla_soglia_di_emissione_entra(db, monkeypatch) -> None:
+    """`score < setup_min_convenience`: la soglia e' il minimo ammesso."""
+    match = SetupMatch(detector="sr_flip", tone="bull", proximity=0.8,
+                       missing="la barra deve girare", factors={"livello": 0.6})
+    monkeypatch.setattr(ss.settings, "setup_min_convenience", convenience(match))
+    titolo = Stock(ticker="HHH", exchange="NASDAQ", name="HHH", country="US")
+    db.add(titolo)
+    db.commit()
+    assert ss.upsert_setup(db, stock_id=titolo.id, match=match) is not None
