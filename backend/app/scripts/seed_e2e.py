@@ -422,6 +422,99 @@ def semina_posizioni(db, stocks: list[Stock], oggi: date) -> int:
     return n
 
 
+#: (indice nel `CATALOGO`, [(sedute fra l'ancora e l'ultima barra, verso)]).
+#: Le sedute decidono quali orizzonti sono maturati (1, 5, 21, 63): 90 e 70
+#: li hanno tutti, 3 solo il primo. Cosi' lo Studio rende anche le celle «—».
+#: AAPL ha cinque segnali; TSM, HPE, NTAP e DELL, dello stesso settore, due a
+#: testa; SHEL.L e UCG.MI, di altri settori, due a testa: la riga del titolo sta
+#: dentro quella del settore, che sta dentro quella dell'universo.
+SEGNALI_PASSATI = (
+    (0, ((90, "bull"), (70, "bull"), (40, "bear"), (12, "bull"), (3, "bull"))),
+    (1, ((80, "bull"), (30, "bear"))),
+    (2, ((80, "bull"), (30, "bear"))),
+    (9, ((80, "bull"), (30, "bear"))),
+    (10, ((80, "bull"), (30, "bear"))),
+    (3, ((75, "bull"), (20, "bull"))),
+    (7, ((75, "bull"), (20, "bull"))),
+)
+DETECTOR_PASSATO = "trend_pullback"
+#: Chiave dello snapshot che riconosce gli alert di questa semina.
+MARCATORE = "seme_esiti_orizzonti"
+
+
+def semina_esiti_orizzonti(db, stocks: list[Stock], oggi: date) -> int:
+    """Gli esiti a piu' orizzonti per lo Studio «Dopo un segnale» (FA-202).
+
+    ⚠️ Il gate non vedeva la pagina e, vedendola, l'avrebbe misurata VUOTA:
+    `esiti_orizzonti` si scrive solo quando un segnale e' vecchio abbastanza
+    da avere barre dopo di se', e i segnali del seme stanno tutti negli ultimi
+    cinque giorni. Senza righe lo Studio rende «nessun segnale di questo tipo»
+    e il pavimento di contenuto misurerebbe quella frase.
+
+    Alert veri (la chiave esterna e' attiva), ARCHIVIATI: l'elenco di /alerts
+    non li mostra e la sua linea di base non si muove. Ingresso e uscita sono
+    le chiusure SEMINATE; il controllo e' aritmetica sugli indici, mai `rng`
+    (la trappola di `_giorni_feriali`), e l'eccesso passa da
+    `contro_il_controllo`, cioe' dal codice che lo calcola in produzione.
+    Idempotente, e il segno e' un MARCATORE nello snapshot dei SUOI alert: non
+    basta guardare se `esiti_orizzonti` ha righe, perche' la valutazione del
+    seme ne scrive gia' per i segnali degli ultimi giorni (misurato: 28 righe,
+    a uno o due orizzonti), e la guardia «ci sono righe» spegnerebbe la semina
+    proprio quando serve."""
+    from app.models import EsitoOrizzonte
+    from app.services import esiti_orizzonti_service as eo
+
+    if db.query(Alert).filter(Alert.snapshot.like(f'%"{MARCATORE}"%')).count() > 0:
+        return 0
+    feriali = _giorni_feriali(oggi, BARRE)
+    chiusure: dict[int, dict[date, float]] = {}
+    scritte = 0
+    n = 0
+    for indice, voci in SEGNALI_PASSATI:
+        s = stocks[indice]
+        if s.id not in chiusure:
+            chiusure[s.id] = {
+                d: float(c) for d, c in db.query(OhlcvDaily.date, OhlcvDaily.close)
+                .filter(OhlcvDaily.stock_id == s.id, OhlcvDaily.date.in_(feriali))
+            }
+        for sedute, tono in voci:
+            n += 1
+            pos = len(feriali) - 1 - sedute
+            giorno = feriali[pos]
+            ingresso = chiusure[s.id].get(giorno)
+            if ingresso is None:
+                continue
+            alert = Alert(
+                stock_id=s.id, triggered_at=_ancora(giorno), emitted_at=_ancora(giorno),
+                signal_date=giorno, signal_name=DETECTOR_PASSATO, trigger_price=ingresso,
+                archived_at=_ancora(oggi),
+                snapshot=json.dumps({"tone": tono, "first_emitted_at": giorno.isoformat(),
+                                     MARCATORE: True}),
+            )
+            db.add(alert)
+            db.flush()
+            for h in eo.ORIZZONTI:
+                uscita = chiusure[s.id].get(feriali[pos + h]) if pos + h < len(feriali) else None
+                if uscita is None:
+                    continue
+                rend = uscita / ingresso - 1.0
+                d = 0.004 * (((n * 3 + h) % 7) - 3)
+                med = rend - d
+                ecc_m = (rend - med) if tono == "bull" else -(rend - med)
+                controllo, ecc_c, colpo_c = eo.contro_il_controllo(
+                    rend, [med + 0.002 * j for j in range(-2, 3)], tono)
+                db.add(EsitoOrizzonte(
+                    alert_id=alert.id, stock_id=s.id, detector=DETECTOR_PASSATO, tono=tono,
+                    ancora=giorno, orizzonte=h, ingresso=ingresso, uscita=uscita, rendimento=rend,
+                    mediana_universo=med, eccesso_mediana=ecc_m, colpo_mediana=1 if ecc_m > 0 else 0,
+                    controllo=controllo, controlli_n=eo.CONTROLLI, eccesso_controllo=ecc_c,
+                    colpo_controllo=colpo_c, metodo=eo.METODO, maturato_il=_ancora(oggi),
+                ))
+                scritte += 1
+    db.flush()
+    return scritte
+
+
 def main() -> None:
     rng = random.Random(20260912)  # deterministico: un gate che cambia esito da solo non e' un gate
     db = SessionLocal()
@@ -539,6 +632,10 @@ def main() -> None:
         # ⚠️ DOPO il commit: la valutazione apre le proprie transazioni e deve
         # vedere il seme intero. Vedi `valuta_senza_rete` sul perche' esiste.
         valuta_senza_rete(db)
+        db.commit()
+        # ⚠️ DOPO la valutazione, che puo' rivedere gli alert: questi sono gia'
+        # archiviati e la scansione non deve poterli toccare.
+        semina_esiti_orizzonti(db, stocks, oggi)
         db.commit()
         print(f"seme e2e: {db.query(User).count()} utenti, {len(stocks)} titoli, "
               f"{seminati} segnali seminati + {db.query(Alert).count() - seminati} "
