@@ -414,6 +414,10 @@ def cella(righe: list, orizzonte: int, proprio: bool, min_n: int, *, con_verdett
         "colpo_controllo": t_c,
         "colpo_controllo_ci_low": lo_c,
         "colpo_controllo_ci_high": hi_c,
+        # La frazione, per chi la scrive al posto di una percentuale su pochi
+        # casi: `n` conta anche gli esiti senza un controllo.
+        "n_controllo": len(controllo),
+        "colpi_controllo": sum(c for _, c in controllo),
         "colpo_controllo_per_giorno": per_giorno,
         "eccesso_controllo_medio": round(sum(ecc) / len(ecc) * 100.0, 2) if ecc else None,
         "verdetto": verdetto,

@@ -156,9 +156,39 @@ def test_in_attesa_conta_solo_i_segnali_che_possono_ancora_maturare(db):
     _segnale(db, s, giorno=oggi_ago - 1, detector="candle_reversal")      # altro detector
     _segnale(db, s, giorno=oggi_ago - eo.ETA_MASSIMA_GIORNI - 1)          # la maturazione non lo cerca piu'
     _segnale(db, s, giorno=oggi_ago - 1, tono="undetermined")             # non si misura mai
+    _segnale_maturo(db, s, giorno=oggi_ago - 30, orizzonti=(1,))          # ha gia' un esito
+    _segnale(db, _titolo(db, "BBB"), giorno=oggi_ago - 1)                 # altro titolo
     db.commit()
     assert _calcola(db, s, tono="bull")["in_attesa"] == 1
     assert _calcola(db, s)["in_attesa"] == 2
+
+
+def test_dal_e_al_sono_del_detector_anche_col_verso(db):
+    """Quanta storia ha il detector, non quanta ne ha un verso: per uno solo
+    rialzista, chiedere i ribassisti renderebbe «maturato dal null»."""
+    s = _titolo(db, "AAA")
+    _segnale_maturo(db, s, giorno=0, tono="bull")
+    _segnale_maturo(db, s, giorno=100, tono="bear")
+    attese = (str(D0), str(D0 + timedelta(days=100)))
+    for tono in (None, "bull", "bear"):
+        r = _calcola(db, s, tono=tono)
+        assert (r["dal"], r["al"]) == attese, tono
+
+
+def test_la_cella_dice_quanti_esiti_hanno_il_controllo(db):
+    """Tre esiti, uno senza controllo: n = 3 e 50%, ma la frazione da scrivere e'
+    «1 su 2» (sotto venti casi la pagina non scrive percentuali)."""
+    s = _titolo(db, "AAA")
+    _segnale_maturo(db, s, giorno=0, orizzonti=(1,), colpo=1)
+    _segnale_maturo(db, s, giorno=10, orizzonti=(1,), colpo=0)
+    a = _segnale(db, s, giorno=20)
+    _esito(db, a, 1, giorno=20)
+    db.flush()
+    db.scalars(select(EsitoOrizzonte).where(EsitoOrizzonte.alert_id == a.id)).one().colpo_controllo = None
+    for ambito in ("titolo", "settore", "universo"):
+        c = _celle(_calcola(db, s), ambito)[1]
+        assert (c["n"], c["colpo_controllo"]) == (3, 50.0), ambito
+        assert (c["colpi_controllo"], c["n_controllo"]) == (1, 2), ambito
 
 
 def test_l_elenco_si_ferma_a_cinquanta_ma_la_cella_li_conta_tutti(db):
@@ -207,6 +237,26 @@ def test_la_rotta_risponde_e_conta_i_tentativi(client, db):
     assert righe == [("dopo_segnale", "ENI.MI")]
     v = client.get("/api/studio/tentativi", params={"simbolo": "ENI.MI", "modello": "dopo_segnale"}).json()
     assert v["varianti"] == 2
+
+
+def test_la_rotta_rende_tutto_cio_che_il_servizio_calcola(client, db):
+    """Un campo che manca dallo schema sparirebbe dalla risposta in silenzio."""
+    q = {"simbolo": "ENI.MI", "detector": "trend_pullback"}
+    corpo = client.get("/api/studio/dopo_segnale", params=q).json()
+    s = db.scalars(select(Stock).where(Stock.ticker == "ENI.MI")).one()
+    assert corpo["casi"] and corpo["ambiti"][0]["celle"]
+    assert corpo == json.loads(json.dumps(sseg.dopo_segnale(db, s, detector="trend_pullback")))
+
+
+def test_il_verso_e_una_variante_e_un_detector_non_piu_emesso_risponde(client):
+    q = {"simbolo": "ENI.MI", "detector": "trend_pullback"}
+    for extra in ({}, {"tono": "bull"}, {"tono": "bear"}):
+        assert client.get("/api/studio/dopo_segnale", params={**q, **extra}).status_code == 200
+    v = client.get("/api/studio/tentativi", params={"simbolo": "ENI.MI", "modello": "dopo_segnale"}).json()
+    assert v["varianti"] == 3
+    # I vecchi segnali di adx_confirmation restano, e il loro link deve aprire quello.
+    r = client.get("/api/studio/dopo_segnale", params={**q, "detector": "adx_confirmation"})
+    assert r.status_code == 200 and r.json()["detector"] == "adx_confirmation"
 
 
 @pytest.mark.parametrize(("parametri", "stato"), [

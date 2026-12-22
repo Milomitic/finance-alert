@@ -82,27 +82,27 @@ def _in_attesa(db: Session, stock_id: int, detector: str, tono: str | None, oggi
 def dopo_segnale(db: Session, stock: Stock, *, detector: str, tono: str | None = None,
                  oggi: date | None = None) -> dict:
     """La risposta di `DopoSegnaleOut`. `tono` None = i due versi insieme."""
-    cond = [EsitoOrizzonte.detector == detector]
-    if tono is not None:
-        cond.append(EsitoOrizzonte.tono == tono)
-    # Una lettura per detector (indice su `detector`), poi divisa in tre. La
-    # giunzione e' esterna: una riga senza titolo mancherebbe dall'universo e
-    # la parita' col pannello delle prestazioni si romperebbe in silenzio.
-    righe = db.execute(
+    # Una lettura per detector (indice su `detector`), poi divisa in memoria. Il
+    # verso si filtra DOPO: `dal` e `al` dicono quanta storia ha il detector, e
+    # per uno solo rialzista un verso ribassista li farebbe sparire. La giunzione
+    # e' esterna: una riga senza titolo mancherebbe dall'universo e la parita'
+    # col pannello delle prestazioni si romperebbe in silenzio.
+    tutte = db.execute(
         select(EsitoOrizzonte.alert_id, EsitoOrizzonte.stock_id, EsitoOrizzonte.orizzonte, EsitoOrizzonte.tono,
                EsitoOrizzonte.ancora, EsitoOrizzonte.ingresso, EsitoOrizzonte.rendimento,
                EsitoOrizzonte.colpo_mediana, EsitoOrizzonte.colpo_controllo, EsitoOrizzonte.eccesso_controllo,
                Stock.sector)
         .outerjoin(Stock, Stock.id == EsitoOrizzonte.stock_id)
-        .where(*cond)
+        .where(EsitoOrizzonte.detector == detector)
     ).all()
+    righe = [r for r in tutte if tono is None or r.tono == tono]
     del_titolo = [r for r in righe if r.stock_id == stock.id]
     gruppi = [("titolo", del_titolo)]
     if stock.sector:
         gruppi.append(("settore", [r for r in righe if r.sector == stock.sector]))
     gruppi.append(("universo", righe))
     proprio = _horizon_days(detector)
-    ancore = [r.ancora for r in righe]
+    ancore = [r.ancora for r in tutte]
     return {
         "simbolo": stock.ticker, "detector": detector, "tono": tono, "settore": stock.sector or None,
         "orizzonte_proprio": proprio,

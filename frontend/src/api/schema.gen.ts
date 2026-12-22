@@ -1631,6 +1631,8 @@ export interface OrizzonteCellOut {
   colpo_controllo?: number | null;
   colpo_controllo_ci_low?: number | null;
   colpo_controllo_ci_high?: number | null;
+  n_controllo?: number;
+  colpi_controllo?: number;
   colpo_controllo_per_giorno?: number | null;
   eccesso_controllo_medio?: number | null;
   verdetto?: string | null;

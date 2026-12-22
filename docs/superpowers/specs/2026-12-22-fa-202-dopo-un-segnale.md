@@ -111,7 +111,8 @@ DopoSegnaleOut
   orizzonte da scegliere dopo aver visto il risultato. Verso predefinito: «nei due versi»;
   dalla scheda di un segnale, il suo. I detector vengono da `SIGNAL_NAMES`
   (`frontend/src/lib/alertMeta.ts`), non da un terzo elenco a mano: i 16 emessi, più quello
-  dell'URL. Così il link da un vecchio `adx_confirmation` apre `adx_confirmation` e non un
+  dell'URL. Quale non è più emesso lo dice il server (`registry.NON_EMESSI`), e un test
+  confronta i due elenchi. Così il link da un vecchio `adx_confirmation` apre `adx_confirmation` e non un
   altro detector in silenzio.
 - **Risultato** (`RisultatoDopoSegnale.tsx`), dall'alto:
   1. la frase: «I segnali emessi dal motore, su barre dal {dal} al {al}: non una
@@ -124,8 +125,8 @@ DopoSegnaleOut
   3. **Contro cinque titoli simili**: tre righe (titolo, settore, tutti i titoli) per
      quattro orizzonti, ognuna col colpo, l'intervallo, gli esiti e le finestre. Sotto 20
      esiti con controllo si scrive la frazione («2 su 3»), mai la percentuale
-     (`frontend/CLAUDE.md`); sul titolo la si conta dai casi, dove `eccesso_controllo` c'è
-     ed è sopra zero. Il verdetto sta solo su «tutti i titoli» all'orizzonte proprio. Una
+     (`frontend/CLAUDE.md`): la cella porta `colpi_controllo` e `n_controllo`, perché `n`
+     conta anche gli esiti senza controllo. Il verdetto sta solo su «tutti i titoli» all'orizzonte proprio. Una
      riga spiega perché la vista Esiti dà un altro numero (mediana dell'universo, non i
      simili) e ci porta con gli stessi filtri;
   4. una riga di lettura coi numeri veri: «A 63 sedute le finestre indipendenti sono 2:
@@ -195,7 +196,7 @@ test non girano in CI: si lanciano a mano, `cd mcp && uv run pytest`.
 Unire questa PR le accetta tutte. Per cambiarne una basta un commento.
 
 1. **Farla lo stesso, sapendo che per anni descriverà e non concluderà?** Scelta: **sì**,
-   in tre fette. Quando si guarda un segnale, i casi sul titolo sono la cosa più concreta
+   in quattro fette. Quando si guarda un segnale, i casi sul titolo sono la cosa più concreta
    che abbiamo, e il confronto dice già quanto poco provano.
 2. **Un verdetto per settore?** Scelta: **no**. Avrebbe al massimo le finestre
    dell'universo, e undici settori sono undici occasioni di trovare rumore.
@@ -219,6 +220,6 @@ unioni.
 ## Piano a fette
 
 - [x] Fetta 1 — API e calcolo: `studio_segnali_service.py`, `cella(con_verdetto)`, rotta `dopo_segnale` in `MODELLI`, `schemas/studio.py`, tipi rigenerati; file: `backend/app/services/studio_segnali_service.py`, `backend/app/services/esiti_orizzonti_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`; test: `backend/tests/test_studio_dopo_segnale.py` (parità dell'universo con `celle_per_detector`, titolo dentro settore dentro universo, filtro sul verso, verdetto solo per l'universo all'orizzonte proprio, alert archiviati contati, settore assente, casi dal più recente con gli orizzonti non maturati a `None`, tentativo registrato, 422 e 404); ~250 righe
-- [ ] Fetta 2 — Cancello: lo Studio nel gate UI, prima della pagina che deve passarlo; rotta con parametri in `ROTTE`, seme di `esiti_orizzonti` per AAPL, linee di base misurate in CI; file: `frontend/e2e/fixtures.ts`, `backend/app/scripts/seed_e2e.py`; test: il gate stesso su computer, tablet e telefono, chiaro e scuro, e un test del seme che pretende almeno una riga di `esiti_orizzonti`; ~80 righe
-- [ ] Fetta 3 — Pagina Studio: modello nel modulo, parametri nell'URL e negli studi salvati, `RisultatoDopoSegnale.tsx`; file: `frontend/src/lib/studio.ts`, `frontend/src/lib/studioVarianti.ts`, `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `frontend/src/pages/StudioPage.tsx`, `frontend/e2e/fixtures.ts`; test: `frontend/src/lib/studio.test.ts` (andata e ritorno dell'URL, `adx_confirmation` dall'URL non diventa un altro detector), `frontend/src/components/studio/RisultatoDopoSegnale.test.tsx` (frazione sotto 20 e percentuale da 20 in su, scarto di un ribassista a favore, scarto senza colore di direzione, verdetto solo su «tutti i titoli», frase delle varianti senza probabilità, un mercato, nessun caso); ~350 righe
+- [ ] Fetta 2 — Cancello: lo Studio nel gate UI, prima della pagina che deve passarlo; rotta con parametri in `ROTTE` col modello `dopo_movimento` (`dopo_segnale` il frontend non lo conosce ancora e aprirebbe un'altra pagina), seme di `esiti_orizzonti` per AAPL, linee di base misurate in CI; file: `frontend/e2e/fixtures.ts`, `backend/app/scripts/seed_e2e.py`; test: il gate stesso su computer, tablet e telefono, chiaro e scuro, e un test del seme che pretende almeno una riga di `esiti_orizzonti`; ~80 righe
+- [ ] Fetta 3 — Pagina Studio: modello nel modulo, parametri nell'URL e negli studi salvati, `RisultatoDopoSegnale.tsx`; file: `frontend/src/lib/studio.ts`, `frontend/src/lib/studioVarianti.ts`, `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `frontend/src/pages/StudioPage.tsx`, `frontend/e2e/fixtures.ts` (la rotta passa a `dopo_segnale`); test: `frontend/src/lib/studio.test.ts` (andata e ritorno dell'URL, `adx_confirmation` dall'URL non diventa un altro detector), `frontend/src/components/studio/RisultatoDopoSegnale.test.tsx` (frazione sotto 20 e percentuale da 20 in su, scarto di un ribassista a favore, scarto senza colore di direzione, verdetto solo su «tutti i titoli», frase delle varianti senza probabilità, un mercato, nessun caso), un test backend che confronta l'elenco del modulo con `registry.DETECTORS` meno `NON_EMESSI`; ~350 righe
 - [ ] Fetta 4 — Ingressi: link nella scheda del segnale e modello nel server MCP; file: `frontend/src/components/AlertDetailDialog.tsx`, `mcp/finance_alert_mcp.py`; test: link presente coi parametri giusti per un segnale e assente per un avviso di prezzo, `mcp/test_finance_alert_mcp.py` lanciato a mano; ~120 righe
