@@ -111,6 +111,11 @@ export interface AlertsByIndexPointOut {
   alert_count: number;
 }
 
+export interface AmbitoSegnaleOut {
+  ambito: "titolo" | "settore" | "universo";
+  celle: OrizzonteCellOut[];
+}
+
 export interface AmpiezzaIndiceOut {
   avanzano: number;
   scendono: number;
@@ -262,6 +267,13 @@ export interface CandidatoOut {
   borsa?: string | null;
   tipo?: string | null;
   nome?: string | null;
+}
+
+export interface CasoSegnaleOut {
+  data: string;
+  tono: string;
+  ingresso: number;
+  esiti: Record<string, EsitoCasoOut | null>;
 }
 
 export interface CatalogStatusOut {
@@ -521,6 +533,19 @@ export interface DigestResultOut {
   reason: string | null;
 }
 
+export interface DopoSegnaleOut {
+  simbolo: string;
+  detector: string;
+  tono?: string | null;
+  settore?: string | null;
+  orizzonte_proprio: number;
+  dal?: string | null;
+  al?: string | null;
+  ambiti: AmbitoSegnaleOut[];
+  casi: CasoSegnaleOut[];
+  in_attesa: number;
+}
+
 export interface DrawingCreate {
   kind: string;
   price?: number | null;
@@ -577,6 +602,11 @@ export interface EquityPointOut {
   date: string;
   equity: number;
   equity_mkt_neutral: number;
+}
+
+export interface EsitoCasoOut {
+  rendimento: number;
+  eccesso_controllo?: number | null;
 }
 
 export interface EstremoOut {
@@ -1601,6 +1631,8 @@ export interface OrizzonteCellOut {
   colpo_controllo?: number | null;
   colpo_controllo_ci_low?: number | null;
   colpo_controllo_ci_high?: number | null;
+  n_controllo?: number;
+  colpi_controllo?: number;
   colpo_controllo_per_giorno?: number | null;
   eccesso_controllo_medio?: number | null;
   verdetto?: string | null;

@@ -3,7 +3,8 @@
 Una rotta per modello, tutte GET e quindi leggibili anche dal server MCP. La
 risposta e' un dizionario libero (`dict`) perche' i tre modelli hanno forme
 diverse; il proprietario della forma e' `studio_service`, e il frontend la
-tipizza per modello.
+tipizza per modello. Fa eccezione `dopo_segnale` (FA-202): riusa la cella del
+pannello delle prestazioni, quindi ha uno schema (`app/schemas/studio.py`).
 """
 from __future__ import annotations
 
@@ -17,10 +18,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_json
 from app.core.config import settings
-from app.models import StudioSalvato, User
+from app.models import Stock, StudioSalvato, User
 from app.models.studio import NOME_MAX, SIMBOLO_MAX
+from app.schemas.studio import DopoSegnaleOut
+from app.services import studio_segnali_service as sseg
 from app.services import studio_service as ss
 from app.services import studio_tentativi_service as sts
+from app.signals.detectors.registry import DETECTORS
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
 
@@ -50,8 +54,11 @@ _CONTESTO_PATTERN = "^(vix_alto|vix_basso|curva_invertita|curva_positiva)$"
 
 #: I modelli che contano i tentativi (FA-200). La sensibilita' no: la griglia
 #: accompagna «dopo un movimento» da sola, non e' una domanda scelta.
-MODELLI = ("dopo_movimento", "dopo_livello", "cono", "stagionalita", "evento", "primo_passaggio", "cali")
+MODELLI = ("dopo_movimento", "dopo_livello", "cono", "stagionalita", "evento", "primo_passaggio", "cali",
+           "dopo_segnale")
 _MODELLO_PATTERN = "^(" + "|".join(MODELLI) + ")$"
+#: FA-202: tutti i detector, anche quelli non piu' emessi: la loro storia e' nel magazzino.
+_DETECTOR_PATTERN = "^(" + "|".join(d.name for d in DETECTORS) + ")$"
 
 
 def _tentativo(request: Request, db: Session, modello: str, simbolo: str, **parametri: Any) -> None:
@@ -252,6 +259,27 @@ def cali(
     """FA-198: i cali oltre la soglia, i tempi di recupero, il calo di oggi."""
     out = {"simbolo": simbolo.upper(), **ss.cali_e_recuperi(_serie(db, simbolo), soglia_pct=soglia_pct)}
     _tentativo(request, db, "cali", simbolo, soglia_pct=soglia_pct)
+    return out
+
+
+@router.get("/dopo_segnale", response_model=DopoSegnaleOut)
+def dopo_segnale(
+    request: Request,
+    simbolo: str,
+    detector: str = Query(..., pattern=_DETECTOR_PATTERN),
+    tono: str | None = Query(None, pattern="^(bull|bear)$"),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """FA-202: che cosa e' successo dopo i segnali passati di un detector, sul
+    titolo (caso per caso), nel suo settore e in tutto l'universo, contro il
+    controllo abbinato. Segnali emessi davvero, non una simulazione; il
+    verdetto sta solo sull'universo all'orizzonte proprio."""
+    s = db.scalars(select(Stock).where(Stock.ticker == simbolo.strip().upper()).limit(1)).first()
+    if s is None:
+        raise HTTPException(status_code=404, detail=f"{simbolo} non e' un titolo del catalogo: solo i titoli hanno segnali")
+    out = sseg.dopo_segnale(db, s, detector=detector, tono=tono)
+    _tentativo(request, db, "dopo_segnale", s.ticker, detector=detector, tono=tono)
     return out
 
 

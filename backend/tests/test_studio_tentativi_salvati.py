@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.api.deps import get_current_user, get_db
+from app.api.studio import MODELLI
 from app.main import app
 from app.models import MacroReleaseDate, MacroSeries, OhlcvDaily, Stock, StudioTentativo, User
 from app.services import studio_tentativi_service as sts
@@ -110,7 +111,10 @@ def test_tutti_i_modelli_registrano_e_la_sensibilita_no(client, db):
         ("primo_passaggio", {"orizzonte": 5}),
         ("cali", {}),
         ("evento", {"tipo": "macro", "serie_macro": "CPIX", "orizzonte": 3}),
+        ("dopo_segnale", {"detector": "trend_pullback"}),
     ]
+    # Un modello nuovo senza la sua riga qui sopra non conterebbe i tentativi in silenzio.
+    assert {m for m, _ in chiamate} == set(MODELLI)
     for modello, extra in chiamate:
         assert client.get(f"/api/studio/{modello}", params={"simbolo": "STU", **extra}).status_code == 200, modello
         assert _varianti(client, modello)["varianti"] == 1, modello
@@ -191,7 +195,6 @@ def test_uno_studio_salvato_non_valido_e_rifiutato(client, difetto):
 def test_i_modelli_e_l_impronta_entrano_nelle_loro_colonne():
     """SQLite ignora VARCHAR(n): le costanti scritte in colonne a lunghezza
     fissa si confrontano con la lunghezza (backend/CLAUDE.md)."""
-    from app.api.studio import MODELLI
     from app.models import StudioSalvato
 
     assert MODELLI  # pavimento: un elenco vuoto renderebbe vero il ciclo

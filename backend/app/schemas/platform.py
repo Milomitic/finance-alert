@@ -387,6 +387,9 @@ class OrizzonteCellOut(BaseModel):
     colpo_controllo: float | None = None
     colpo_controllo_ci_low: float | None = None
     colpo_controllo_ci_high: float | None = None
+    #: La frazione sotto venti casi: `n` conta anche gli esiti senza controllo.
+    n_controllo: int = 0
+    colpi_controllo: int = 0
     colpo_controllo_per_giorno: float | None = None
     eccesso_controllo_medio: float | None = None
     verdetto: str | None = None

@@ -386,8 +386,12 @@ def _intervallo(
     return round(tasso, 1), lo, hi
 
 
-def cella(righe: list, orizzonte: int, proprio: bool, min_n: int) -> dict:
-    """Una riga della tabella «per orizzonte» di un detector."""
+def cella(righe: list, orizzonte: int, proprio: bool, min_n: int, *, con_verdetto: bool = True) -> dict:
+    """Una riga della tabella «per orizzonte» di un detector.
+
+    `con_verdetto=False` per i sottoinsiemi che DESCRIVONO (un titolo, un
+    settore: FA-202): l'orizzonte proprio resta segnato, il verdetto no.
+    Undici settori per quattro orizzonti sono quarantaquattro confronti."""
     mediana = [(r.ancora, r.colpo_mediana) for r in righe if r.colpo_mediana is not None]
     controllo = [(r.ancora, r.colpo_controllo) for r in righe if r.colpo_controllo is not None]
     t_m, lo_m, hi_m = _intervallo(mediana, orizzonte)
@@ -396,7 +400,7 @@ def cella(righe: list, orizzonte: int, proprio: bool, min_n: int) -> dict:
     ecc = [r.eccesso_controllo for r in righe if r.eccesso_controllo is not None]
     eff = independent_blocks([r.ancora for r in righe], orizzonte)
     verdetto = None
-    if proprio and t_c is not None:
+    if con_verdetto and proprio and t_c is not None:
         verdetto = "above" if lo_c > 50.0 else "below" if hi_c < 50.0 else "inconclusive"
     return {
         "orizzonte": orizzonte,
@@ -410,6 +414,10 @@ def cella(righe: list, orizzonte: int, proprio: bool, min_n: int) -> dict:
         "colpo_controllo": t_c,
         "colpo_controllo_ci_low": lo_c,
         "colpo_controllo_ci_high": hi_c,
+        # La frazione, per chi la scrive al posto di una percentuale su pochi
+        # casi: `n` conta anche gli esiti senza un controllo.
+        "n_controllo": len(controllo),
+        "colpi_controllo": sum(c for _, c in controllo),
         "colpo_controllo_per_giorno": per_giorno,
         "eccesso_controllo_medio": round(sum(ecc) / len(ecc) * 100.0, 2) if ecc else None,
         "verdetto": verdetto,
