@@ -50,16 +50,28 @@ casi contro la storia dello stesso titolo, come fanno gli altri modelli dello St
 
 ### Calcolo (`app/services/replay_segnali_service.py`)
 
-Funzione pura `replay(ohlcv) -> list[(detector, tono, indice_di_emissione)]`: per ogni
+Funzione pura `replay(ohlcv) -> list[(detector, tono, data_di_emissione)]`: per ogni
 giorno costruisce la finestra di 260 barre, applica `motivo_non_negoziato`,
-`detect_signals_and_setups` senza `db` e `stock`, e poi gli **stessi predicati** della
-scansione, importati e non copiati: `NON_EMESSI`, soglia di Forza, allineamento al trend,
-`_follow_through_ok`, recenza, `troppo_tardi`, `_within_cooldown`, vita massima della
-catena. L'unico pezzo emulato è lo stato del cooldown (nella scansione sta sugli alert
-salvati), e lo tiene fermo un **test di parità**: `evaluate_signals` più la maturazione,
-giorno per giorno su SQLite, deve emettere gli stessi segnali.
+`detect_signals_and_setups` senza `db` e `stock`, e poi le **stesse regole** della
+scansione, con un proprietario solo.
 
-L'indice di emissione è il giorno in cui il segnale sarebbe comparso, non la barra del
+Oggi in `signal_scan_service.py` sono importabili `NON_EMESSI`, `_follow_through_ok`,
+`troppo_tardi`, `_sedute_trascorse`, `_within_cooldown` e `_TREND_FOLLOWING_SIGNALS`.
+Soglia di Forza, allineamento al trend, recenza e vita massima della catena sono invece
+espressioni dentro `evaluate_signals`: la fetta 1 le estrae in funzioni pure **a
+comportamento invariato** (stesse regole, quindi `EMISSION_RULES_VERSION` non cambia).
+
+Resta emulato solo lo stato che nella scansione sta sugli alert salvati: cooldown, vita
+della catena e congelamento dopo l'esito maturato. Lo tiene fermo un **test di parità**
+con `evaluate_signals` e `mature_outcomes` su SQLite, fatto come in produzione:
+
+- l'orologio del modulo è il giorno rigiocato (con `datetime.now` vero, `first_emitted_at`
+  sarebbe oggi e la vita della catena non scatterebbe mai);
+- le barre si inseriscono un giorno alla volta (con la serie intera gli alert
+  maturerebbero subito, con barre future);
+- ogni giorno si valuta, poi si matura.
+
+La data di emissione è il giorno in cui il segnale sarebbe comparso, non la barra del
 segnale: l'ingresso è quella chiusura, senza sguardo al futuro.
 
 ### Esecuzione e cache
@@ -68,42 +80,58 @@ segnale: l'ingresso è quella chiusura, senza sguardo al futuro.
   bassa), non un thread: il calcolo è tutto CPU e nel processo web terrebbe il GIL per
   minuti. Uno alla volta.
 - Il risultato va in `fetch_cache` (`kind="replay_segnali"`, `ticker`): nessuna
-  migrazione. Contiene i casi di tutti i detector, la data dell'ultima barra ed
-  `EMISSION_RULES_VERSION`.
-- Si ricalcola se cambiano le regole o dopo 30 giorni.
+  migrazione. Contiene le **date** di emissione di tutti i detector (non gli indici: una
+  barra inserita o tolta da una riparazione li sposterebbe), l'ultima barra usata,
+  `EMISSION_RULES_VERSION` e un'impronta dei sorgenti di `app/signals` e del replay.
+- Si ricalcola se cambiano la versione o l'impronta (la versione si cambia a mano e nomina
+  solo i cancelli: una correzione a un detector non la tocca), o dopo 30 giorni.
+- Un fallimento **non** va in `fetch_cache` (`backend/CLAUDE.md`): resta in memoria, e il
+  calcolo riparte solo su richiesta esplicita, mai dall'aggiornamento della pagina.
 
 ### API
 
 `GET /api/studio/storia_segnali?simbolo=ENI.MI&detector=trend_pullback&tono=bull`
 
 - `tono` obbligatorio: sommare rialzisti e ribassisti contro la stessa base non ha senso.
-- Risposta: `stato` (`pronto` | `in_preparazione` | `occupato` | `fallito`), `dal`, `al`,
-  `calcolato_il` e, per 1, 5, 21 e 63 sedute, `condizione`, `base`, `differenza` col suo
-  intervallo e, **solo all'orizzonte proprio**, il verdetto.
-- 404 per un simbolo che non è un titolo; 422 per i detector sui fondamentali, con la
-  ragione. Con un token del server MCP (sola lettura) non avvia calcoli.
+- Risposta: `stato` (`pronto` | `in_preparazione` | `occupato` | `fallito` |
+  `non_calcolato`), `dal`, `al`, `calcolato_il` e, per 1, 5, 21 e 63 sedute, `condizione`,
+  `base`, `differenza` delle medie col suo intervallo e, **solo all'orizzonte proprio**, il
+  verdetto.
+- La **base** sono i soli giorni rigiocati, dalla 260ª barra ad `al`: con tutta la storia
+  entrerebbero giorni che non possono avere casi.
+- `riprova=1` rilancia un calcolo fallito.
+- 404 per un simbolo che non è un titolo; 422, con la ragione, per i detector sui
+  fondamentali e per quelli in `NON_EMESSI` (`adx_confirmation`: direbbe «0 casi»).
+- Con un token del server MCP (sola lettura) non avvia calcoli: senza cache risponde
+  `non_calcolato`.
+- A risposta `pronto` registra il tentativo `dopo_segnale` col `detector` e il `tono`
+  chiesti (stessa impronta di FA-202, quindi non conta due volte).
 
 ### Interfaccia
 
 In `RisultatoDopoSegnale`, sotto i segnali emessi, la sezione **«Sulla storia di ENI.MI»**,
-chiusa finché non la si apre (così nessun calcolo parte da solo). Con «nei due versi»
-chiede di scegliere il verso. Testi:
+chiusa finché non la si apre (così nessun calcolo parte da solo); `storia=1` nell'URL la
+apre. Con «nei due versi» chiede di scegliere il verso. Testi:
 
 - «I detector di oggi applicati alle barre dal {dal} al {al}: nessuno ha visto questi
   segnali allora. Le regole sono state scelte anche guardando questa storia, quindi i
   numeri sono probabilmente più favorevoli di quanto sarebbero stati dal vivo.»
 - durante il calcolo: «Sto rileggendo nove anni di barre: servono alcuni minuti. Puoi
   chiudere la pagina.»
-- quattro celle in griglia, ognuna con mediana dei casi, mediana della base, casi e
-  finestre indipendenti.
+- quattro celle in griglia, ognuna con media e mediana dei casi, media e mediana della
+  base, casi e finestre indipendenti; sull'orizzonte proprio anche la differenza **delle
+  medie** col suo intervallo (è su quella che nasce il verdetto).
+- Il rendimento è quello del prezzo. Per un ribassista una differenza positiva è contro il
+  segnale: la cella lo scrive («contro il segnale» / «a favore»), come fa FA-202.
 
 ## Statistica e onestà
 
 - Ogni cella porta casi e finestre; sotto 20 casi la quota di positivi è una frazione.
 - Verdetto solo all'orizzonte proprio, con la regola di `studio_service.confronto` (mai
   «conviene»).
-- La sezione non crea tentativi nuovi: vale quello di `dopo_segnale`, con `detector` e
-  `tono` nell'impronta (FA-200).
+- Guardare un verso è un tentativo (FA-200): vedi «API». Qui una base c'è, e la frase
+  delle varianti nella sezione lo dice: «N combinazioni guardate, la migliore è scelta dopo
+  aver visto i numeri».
 - Due limiti a schermo: regole scelte su quella storia; il titolo è fra quelli
   sopravvissuti fino a oggi.
 - I numeri di questa sezione e quelli dei segnali emessi **non si sommano** e hanno
@@ -118,18 +146,19 @@ chiede di scegliere il verso. Testi:
   registra il picco nel log.
 - **Divergenza dalla scansione:** il test di parità; un cancello nuovo nella scansione che
   il replay non applica lo farebbe fallire solo se la serie del test lo tocca, quindi il
-  test pretende almeno un segnale scartato per ciascun cancello.
+  test pretende che ogni regola del criterio 1 morda almeno una volta.
 - **Lettura come prova:** è la parte più esposta. La frase sulle regole sta sopra i numeri,
   non in un suggerimento.
 
 ## Criteri di accettazione
 
 1. Test di parità verde: stessi (detector, verso, giorno) di `evaluate_signals`, con almeno
-   5 segnali emessi e almeno uno scartato per Forza, trend e follow-through.
+   5 segnali emessi e almeno un caso fermato o fuso per Forza, trend, follow-through,
+   recenza, `troppo_tardi`, cooldown, vita della catena e congelamento dopo l'esito.
 2. In produzione la sezione su ENI.MI, `trend_pullback` rialzista, passa da
    `in_preparazione` a `pronto`, e mentre calcola `/api/health` risponde.
 3. A 63 sedute le finestre indipendenti dei casi sono più di quelle dei segnali emessi.
-4. Gate UI verde: 375 px, CLS, axe.
+4. Gate UI verde (375 px, CLS, axe) con la sezione **aperta e piena**, dal seme.
 
 ## Decisioni per l'utente
 
@@ -152,6 +181,6 @@ Nessuna.
 
 Le fette 3 e successive richiedono FA-202 fetta 3 unita (la pagina).
 
-- [ ] Fetta 1 — Replay di un titolo: funzione pura con i predicati della scansione; file: `backend/app/services/replay_segnali_service.py`; test: `backend/tests/test_replay_segnali.py` (parità con `evaluate_signals` giorno per giorno, un caso per cancello, nessun segnale su un titolo fermo, il futuro non cambia il passato: allungando la serie i casi già emessi restano); ~150 righe
-- [ ] Fetta 2 — Processo, cache e API: script, lancio a priorità bassa uno alla volta, `fetch_cache`, rotta `storia_segnali`, schema e tipi rigenerati, tempo e picco di memoria nel log; file: `backend/app/scripts/replay_segnali_titolo.py`, `backend/app/services/replay_segnali_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`, `frontend/src/api/schema.gen.ts`; test: `backend/tests/test_studio_storia_segnali.py` (stati, un solo processo, ricalcolo al cambio di regole, verdetto solo all'orizzonte proprio, 404 e 422, il token di sola lettura non avvia); ~300 righe
-- [ ] Fetta 3 — La sezione nella pagina: apertura, attesa con aggiornamento, quattro celle, i due limiti; file: `frontend/src/api/studio.ts`, `frontend/src/components/studio/StoriaSegnali.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`; test: `frontend/src/components/studio/StoriaSegnali.test.tsx` (nessuna richiesta finché è chiusa, verso da scegliere, attesa, frazione sotto 20, verdetto solo sul proprio, le due frasi dei limiti); ~220 righe
+- [ ] Fetta 1 — Replay di un titolo: estrazione a comportamento invariato delle regole di `evaluate_signals` e funzione pura che le usa; file: `backend/app/signals/signal_scan_service.py`, `backend/app/services/replay_segnali_service.py`; test: `backend/tests/test_replay_segnali.py` (parità con `evaluate_signals` e `mature_outcomes` giorno per giorno con orologio e barre del giorno, ogni regola del criterio 1 che morde, nessun segnale su un titolo fermo, allungando la serie i casi già emessi restano), più la suite dei segnali invariata; ~220 righe
+- [ ] Fetta 2 — Processo, cache e API: script, lancio a priorità bassa uno alla volta, `fetch_cache`, rotta `storia_segnali` con i cinque stati, schema e tipi rigenerati, tempo e picco di memoria nel log; file: `backend/app/scripts/replay_segnali_titolo.py`, `backend/app/services/replay_segnali_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`, `frontend/src/api/schema.gen.ts`; test: `backend/tests/test_studio_storia_segnali.py` (stati, un solo processo, ricalcolo al cambio di versione o impronta, un fallito non riparte da solo, base dai soli giorni rigiocati, verdetto solo all'orizzonte proprio, 404 e i due 422, il token di sola lettura non avvia, tentativo registrato a `pronto`); ~320 righe
+- [ ] Fetta 3 — La sezione nella pagina: apertura (anche da `storia=1`), attesa con aggiornamento, quattro celle, i due limiti, una riga `replay_segnali` nel seme e la rotta del gate con la sezione aperta; file: `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/StoriaSegnali.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `backend/app/scripts/seed_e2e.py`, `frontend/e2e/fixtures.ts` (`minChars` che pretende la sezione piena); test: `frontend/src/components/studio/StoriaSegnali.test.tsx` (nessuna richiesta finché è chiusa, verso da scegliere, attesa, fallito con «riprova», frazione sotto 20, verdetto solo sul proprio, ribassista «contro il segnale», le due frasi dei limiti), test del seme; ~300 righe
