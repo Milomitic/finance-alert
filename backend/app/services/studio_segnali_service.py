@@ -2,8 +2,11 @@
 segnali passati dello stesso detector, sul titolo, nel suo settore e in tutto
 l'universo.
 
-Legge `esiti_orizzonti`, cioe' i segnali EMESSI davvero (da meta' maggio 2026):
-non e' una simulazione. La cella e' quella del pannello delle prestazioni
+Legge `esiti_orizzonti`, cioe' i segnali EMESSI dal motore, nato il 23/05/2026:
+non e' una simulazione. `dal` e `al` sono ancore: per i pochi alert senza data
+di emissione l'ancora e' la barra del segnale, che puo' precedere quel giorno.
+
+La cella e' quella del pannello delle prestazioni
 (`esiti_orizzonti_service.cella`), un proprietario solo: la riga dell'universo
 qui e «per orizzonte» la' devono dire lo stesso numero, e un test lo pretende.
 

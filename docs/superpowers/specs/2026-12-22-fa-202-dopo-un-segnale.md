@@ -7,8 +7,16 @@ Scheda d'origine: F10 in `docs/analisi-studio-2026-11-22.md`, FA-202 in
 
 Davanti a un segnale, per esempio un `trend_pullback` rialzista su ENI.MI, la domanda
 naturale è: le altre volte che il motore ha detto la stessa cosa, che cosa è successo?
-Oggi si risponde solo per detector, nel pannello delle prestazioni nelle Impostazioni.
-Non si può restringere a un titolo o a un settore, e non si vedono i casi uno per uno.
+Oggi ci sono due risposte a metà:
+
+- in Segnali, il pannello delle prestazioni misura un detector a quattro orizzonti contro
+  il controllo abbinato, ma solo su tutto l'universo;
+- la vista Esiti (`/alerts?vista=esiti`) si restringe a un titolo e a un detector, ma
+  racconta i **piani** (target, stop, scadenza) e la direzione a un orizzonte solo, contro
+  la mediana dell'universo.
+
+Manca la misura del pannello per il titolo che si ha davanti e per il suo settore, coi casi
+uno per uno a quattro orizzonti.
 
 Lo Studio guadagna il modello **«Dopo un segnale»** (`dopo_segnale`): per un titolo, un
 detector e un verso mostra
@@ -23,8 +31,10 @@ Ci si arriva dal modulo dello Studio e, con un clic, dalla scheda di un segnale.
 
 - Non prevede e non consiglia. Non tocca Forza, Probabilità, calibrazione o soglie.
 - Non dà verdetti su un titolo o un settore (vedi «Statistica e onestà»).
-- Non simula: usa i segnali emessi davvero dal 15/05/2026. La storia lunga ricostruita
-  è un'altra voce (vedi «Decisioni», punto 3).
+- Non simula: usa i segnali emessi dal motore, nato il 23/05/2026. Le prime ancore sono
+  del 15/05 perché, per i pochi alert senza data di emissione, l'ancora è la barra del
+  segnale (`esiti_orizzonti_service.ancora`). La storia lunga ricostruita è un'altra voce
+  (vedi «Decisioni», punto 3).
 - Non filtra per archiviazione né per altri campi che scrive l'utente
   (`backend/app/signals/CLAUDE.md`, «Misurare l'efficacia»).
 
@@ -99,37 +109,53 @@ DopoSegnaleOut
 - **Modulo**: «Dopo i segnali [Trend + Pullback ▾] [rialzisti ▾] su [ENI.MI], che cosa
   è successo?» Nessun campo per l'orizzonte: si vedono tutti e quattro, quindi non c'è un
   orizzonte da scegliere dopo aver visto il risultato. Verso predefinito: «nei due versi»;
-  dalla scheda di un segnale, il suo.
+  dalla scheda di un segnale, il suo. I detector vengono da `SIGNAL_NAMES`
+  (`frontend/src/lib/alertMeta.ts`), non da un terzo elenco a mano: i 16 emessi, più quello
+  dell'URL. Così il link da un vecchio `adx_confirmation` apre `adx_confirmation` e non un
+  altro detector in silenzio.
 - **Risultato** (`RisultatoDopoSegnale.tsx`), dall'alto:
-  1. la frase: «I segnali veri che il motore ha emesso dal {dal}, non una
-     simulazione» (oggi da metà maggio 2026);
-  2. **I casi su ENI.MI**: data, verso, ingresso e, per ogni orizzonte, rendimento e
-     differenza dal controllo; «—» se non è ancora maturato. Il rendimento usa
-     rosa/smeraldo, perché è la direzione di un prezzo. La differenza resta neutra: non
-     lo è;
+  1. la frase: «I segnali emessi dal motore, su barre dal {dal} al {al}: non una
+     simulazione»;
+  2. **I casi su ENI.MI**: data, verso, ingresso e, per ogni orizzonte, il rendimento e lo
+     scarto dai simili **nel verso del segnale** («+2,5 a favore», «−1,2 contro»); «—» se
+     non è ancora maturato. Per un ribassista un titolo sceso più dei simili è a favore, e
+     un'etichetta «differenza» direbbe il contrario. Il rendimento usa rosa/smeraldo,
+     perché è la direzione di un prezzo; lo scarto resta neutro, perché non lo è;
   3. **Contro cinque titoli simili**: tre righe (titolo, settore, tutti i titoli) per
-     quattro orizzonti, ognuna col colpo, l'intervallo, gli esiti e le finestre. Il
-     verdetto sta solo su «tutti i titoli» all'orizzonte proprio;
+     quattro orizzonti, ognuna col colpo, l'intervallo, gli esiti e le finestre. Sotto 20
+     esiti con controllo si scrive la frazione («2 su 3»), mai la percentuale
+     (`frontend/CLAUDE.md`); sul titolo la si conta dai casi, dove `eccesso_controllo` c'è
+     ed è sopra zero. Il verdetto sta solo su «tutti i titoli» all'orizzonte proprio. Una
+     riga spiega perché la vista Esiti dà un altro numero (mediana dell'universo, non i
+     simili) e ci porta con gli stessi filtri;
   4. una riga di lettura coi numeri veri: «A 63 sedute le finestre indipendenti sono 2:
      venti segnali dello stesso giorno sono un giorno di mercato»;
-  5. l'avviso delle varianti di FA-200, che qui conta i detector provati sul titolo.
+  5. le varianti, con una frase propria: «Hai guardato N combinazioni di detector e verso
+     su ENI.MI in 30 giorni: la migliore di N è scelta dopo aver visto i numeri». Quella di
+     FA-200, con 1 − 0,95ⁿ, parla di confronti con la base, e qui una base non c'è.
 - **Telefono (375 px)**: ogni caso è un blocco con quattro celle in griglia, non una
   tabella che scorre di lato.
 - **Scheda di un segnale**: un link «Le altre volte su ENI.MI» sotto il grafico del
   segnale, solo per i segnali del motore.
+- Un mercato nel campo: la pagina dice che i mercati non hanno segnali, invece di «non è
+  né nel catalogo né fra i mercati», che sarebbe falso.
 - Nessun caso: una frase sola («Nessun segnale di questo tipo su ENI.MI con un esito
   maturato dal {dal}»), più il confronto con settore e universo.
 
 ### Server MCP
 
 `studio(modello="dopo_segnale", simbolo, detector, tono)`, in sola lettura, col docstring
-che dice le stesse cautele.
+che dice le stesse cautele. Gira sul PC dell'utente dalla copia locale del repo, e i suoi
+test non girano in CI: si lanciano a mano, `cd mcp && uv run pytest`.
 
 ## Statistica e onestà
 
 - Verdetto solo per l'universo e solo all'orizzonte proprio: è la regola già scritta in
   `esiti_orizzonti_service` (regola B, scegliere il migliore dei quattro dopo averli
   visti). Titolo e settore descrivono.
+- Il verdetto sull'universo è lo stesso da qualunque titolo lo si guardi, e il conteggio
+  delle varianti è per titolo: non è corretto per chi prova molti detector, e la frase
+  delle varianti lo dice invece di stampare una probabilità inventata.
 - Benchmark: il controllo abbinato, la mediana di cinque. Mai la media.
 - Ogni numero col suo campione: esiti e finestre in ogni cella, date del magazzino nella
   frase.
@@ -142,6 +168,8 @@ che dice le stesse cautele.
   concludente». Per questo i casi vengono prima, e la riga di lettura dice perché.
 - **Lettura aneddotica**: tre casi positivi su tre sembrano una regola. L'intervallo e
   la frase sulle finestre stanno accanto, e sul titolo non c'è un verdetto.
+- **Due pagine, due riferimenti**: Esiti usa la mediana dell'universo, qui ci sono i
+  simili. Senza la riga che lo spiega sembrerebbero due errori.
 - Motore: nessuna scrittura e nessun parametro. L'unica modifica a codice esistente fuori
   dallo Studio è il parametro `con_verdetto` di `cella`, che lascia `celle_per_detector`
   invariata.
@@ -155,8 +183,12 @@ che dice le stesse cautele.
 2. ENI.MI, `trend_pullback` rialzista: fra i casi ci sono quelli comparsi il 02/09, il
    15/10 e il 05/11/2026.
 3. Un titolo senza settore non mostra la riga del settore, invece di mostrarne una a zero.
-4. Nessuno scorrimento laterale a 375 px; axe senza violazioni nuove, chiaro e scuro.
-5. Dalla scheda di un segnale si arriva allo studio coi suoi tre parametri.
+4. Lo Studio è fra le rotte del gate UI (`ROTTE` in `frontend/e2e/fixtures.ts`; oggi non
+   c'è), col modello `dopo_segnale`: nessuno scorrimento laterale a 375 px, CLS ≤ 0,1, axe
+   senza violazioni nuove, chiaro e scuro.
+5. Dalla scheda di un segnale si arriva allo studio coi suoi tre parametri, anche per un
+   vecchio `adx_confirmation`.
+6. Un ribassista col titolo a −4% e i simili a −1,5% legge «+2,5 a favore».
 
 ## Decisioni per l'utente
 
@@ -168,19 +200,25 @@ Unire questa PR le accetta tutte. Per cambiarne una basta un commento.
 2. **Un verdetto per settore?** Scelta: **no**. Avrebbe al massimo le finestre
    dell'universo, e undici settori sono undici occasioni di trovare rumore.
 3. **Aprire una voce per la storia lunga?** Scelta: **sì, FA-208 (P3)**, da studiare a
-   parte. Riapplicare i detector al passato di un titolo costa 134 ms per finestra di 500
-   barre, misurati su una serie sintetica: circa 5 minuti e mezzo per 10 anni di un
-   titolo. Vuole quindi un lavoro in sottofondo con una cache, e darebbe circa 120
-   finestre a 21 sedute invece di 6. Due limiti da dichiarare lì: le regole sono state
+   parte. Riapplicare i detector al passato di un titolo costa 74 ms per finestra di 260
+   barre, quella dello scan, misurati su una serie sintetica: circa 3 minuti per 10 anni di
+   un titolo. Vuole quindi un lavoro in sottofondo con una cache, e darebbe circa 120
+   finestre a 21 sedute invece di 6. Deve partire da `conditional_screen_replay` e
+   `backend/scripts/studio_taratura/`, che esistono già e scrivono una riga per segnale, e
+   applicare i cancelli della scansione. Due limiti da dichiarare lì: le regole sono state
    scelte guardando quella stessa storia, e i detector sui fondamentali non si possono
    ricostruire.
 
 ## Azioni per l'utente
 
-Nessuna. La funzione si completa con le unioni.
+Una, dopo la fetta 4: il server MCP gira dalla copia locale, quindi serve un `git pull` nel
+repo principale e una sessione nuova. L'agente lo verifica da solo: lo strumento
+`studio(modello="dopo_segnale", …)` risponde con `ambiti`. Il resto si completa con le
+unioni.
 
 ## Piano a fette
 
 - [x] Fetta 1 — API e calcolo: `studio_segnali_service.py`, `cella(con_verdetto)`, rotta `dopo_segnale` in `MODELLI`, `schemas/studio.py`, tipi rigenerati; file: `backend/app/services/studio_segnali_service.py`, `backend/app/services/esiti_orizzonti_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`; test: `backend/tests/test_studio_dopo_segnale.py` (parità dell'universo con `celle_per_detector`, titolo dentro settore dentro universo, filtro sul verso, verdetto solo per l'universo all'orizzonte proprio, alert archiviati contati, settore assente, casi dal più recente con gli orizzonti non maturati a `None`, tentativo registrato, 422 e 404); ~250 righe
-- [ ] Fetta 2 — Pagina Studio: modello nel modulo, parametri nell'URL e negli studi salvati, `RisultatoDopoSegnale.tsx`; file: `frontend/src/lib/studio.ts`, `frontend/src/api/studio.ts`, `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `frontend/src/pages/StudioPage.tsx`; test: `frontend/src/lib/studio.test.ts` (andata e ritorno dell'URL), `frontend/src/components/studio/RisultatoDopoSegnale.test.tsx` (verdetto solo su «tutti i titoli», differenza dal controllo senza colore di direzione, nessun caso), un test backend che confronta l'elenco dei detector del modulo con `registry.DETECTORS` meno `NON_EMESSI`; ~350 righe
-- [ ] Fetta 3 — Ingressi: link nella scheda del segnale e modello nel server MCP; file: `frontend/src/components/AlertDetailDialog.tsx`, `mcp/finance_alert_mcp.py`; test: link presente coi parametri giusti per un segnale e assente per un avviso di prezzo, `mcp/test_finance_alert_mcp.py`; ~120 righe
+- [ ] Fetta 2 — Cancello: lo Studio nel gate UI, prima della pagina che deve passarlo; rotta con parametri in `ROTTE`, seme di `esiti_orizzonti` per AAPL, linee di base misurate in CI; file: `frontend/e2e/fixtures.ts`, `backend/app/scripts/seed_e2e.py`; test: il gate stesso su computer, tablet e telefono, chiaro e scuro, e un test del seme che pretende almeno una riga di `esiti_orizzonti`; ~80 righe
+- [ ] Fetta 3 — Pagina Studio: modello nel modulo, parametri nell'URL e negli studi salvati, `RisultatoDopoSegnale.tsx`; file: `frontend/src/lib/studio.ts`, `frontend/src/lib/studioVarianti.ts`, `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `frontend/src/pages/StudioPage.tsx`, `frontend/e2e/fixtures.ts`; test: `frontend/src/lib/studio.test.ts` (andata e ritorno dell'URL, `adx_confirmation` dall'URL non diventa un altro detector), `frontend/src/components/studio/RisultatoDopoSegnale.test.tsx` (frazione sotto 20 e percentuale da 20 in su, scarto di un ribassista a favore, scarto senza colore di direzione, verdetto solo su «tutti i titoli», frase delle varianti senza probabilità, un mercato, nessun caso); ~350 righe
+- [ ] Fetta 4 — Ingressi: link nella scheda del segnale e modello nel server MCP; file: `frontend/src/components/AlertDetailDialog.tsx`, `mcp/finance_alert_mcp.py`; test: link presente coi parametri giusti per un segnale e assente per un avviso di prezzo, `mcp/test_finance_alert_mcp.py` lanciato a mano; ~120 righe
