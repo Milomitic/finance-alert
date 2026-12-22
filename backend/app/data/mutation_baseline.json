@@ -61,7 +61,6 @@
     "app/services/detector_performance_service.py::_cell#0  2 -> 3",
     "app/services/detector_performance_service.py::_cell#1  1 -> 2",
     "app/services/detector_performance_service.py::_replay_block#2  0 -> 1",
-    "app/services/detector_performance_service.py::compute_detector_performance#0  0 -> 1",
     "app/services/detector_performance_service.py::compute_equity_curve#0  1 -> 2",
     "app/services/detector_performance_service.py::compute_equity_curve#0  2 -> 3",
     "app/services/detector_performance_service.py::compute_equity_curve#0  4 -> 5",

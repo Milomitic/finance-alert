@@ -365,6 +365,11 @@ EQUIVALENTI: dict[str, str] = {
         "IRRAGGIUNGIBILE: `_cell` calcola `n = len(rows)` e poi divide per n "
         "due righe sopra, quindi con `rows` vuoto sarebbe gia' esplosa. Il "
         "default non viene mai usato.",
+    "app/services/detector_performance_service.py::compute_detector_performance#0  0 -> 1":
+        "Lo spareggio `kv[0]` -> `kv[1]` ordina per lista di righe invece che per "
+        "nome. Le righe sono `Row` di SQLAlchemy, confrontabili come tuple, con "
+        "`detector` in PRIMA colonna della select: l'ordine e' identico. Smette "
+        "di valere se si cambia l'ordine delle colonne, e va ridecisa li'.",
     "app/services/detector_performance_service.py::compute_equity_curve#0  Gt -> GtE":
         "`if peak > 0`. Il picco parte da 1.0 ed e' aggiornato solo con "
         "`max(peak, eq)`, quindi non scende MAI sotto 1: `> 0` e' sempre vero e "
