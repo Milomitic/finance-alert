@@ -314,11 +314,11 @@ def test_un_sommario_senza_conteggio_segnali_legge_ZERO() -> None:
 
 
 def test_i_detector_a_PARI_MERITO_si_ordinano_per_nome(db, titolo) -> None:
-    """`sorted(by_detector.items(), key=lambda kv: (-len(kv[1]), kv[0]))` nella
-    lista VIVA. Stessa forma del replay: col mutante la parita' si scioglie
-    confrontando le liste di righe invece dei nomi — e in Python due liste di
-    oggetti ORM non sono nemmeno confrontabili, quindi si passa da un ordine
-    stabile a un `TypeError` durante il rendering della pagina."""
+    """A parita' di conteggio la lista VIVA e' in ordine di nome.
+
+    ⚠️ Questo test non uccide il mutante `kv[0] -> kv[1]`: le righe sono `Row`
+    di SQLAlchemy, confrontabili come tuple, con `detector` in prima colonna,
+    quindi ordinare per righe da' lo stesso ordine (vedi `EQUIVALENTI`)."""
     d0 = date(2026, 1, 1)
     for nome in ("zulu", "alfa"):
         _esito(db, titolo.id, detector=nome, tono="bull", giorno=d0, rendimento=0.05)
@@ -326,5 +326,51 @@ def test_i_detector_a_PARI_MERITO_si_ordinano_per_nome(db, titolo) -> None:
 
     cubo = perf.compute_detector_performance(db)
     nomi = [d["detector"] for d in cubo["detectors"]]
-    assert nomi == sorted(nomi), nomi
-    assert nomi[0] == "alfa"
+    assert nomi == ["alfa", "zulu"]
+
+
+# ─── 6. Le cifre decimali che il pannello riceve ──────────────────────────
+
+
+def test_i_tassi_di_una_cella_hanno_le_cifre_dichiarate() -> None:
+    """Percentuali con un decimale, rendimento medio con due. I casi sono scelti
+    perche' una cifra in piu' dia un numero DIVERSO (un terzo, due terzi)."""
+    d0 = date(2026, 1, 1)
+    righe = [_riga(d0 + timedelta(days=10 * i), colpo_mkt=1 if i < 2 else 0)
+             for i in range(3)]
+    for i, riga in enumerate(righe):
+        riga.abs_hit = 1 if i == 0 else 0
+        riga.fwd_return = 0.0123456
+
+    cella = perf._cell("k", righe, min_n=1)
+    assert cella["abs_hit_rate"] == 33.3
+    assert cella["mkt_neutral_hit_rate"] == 66.7
+    assert cella["avg_fwd_return"] == 1.23
+
+
+def test_la_curva_di_equity_ha_le_cifre_dichiarate(db, titolo) -> None:
+    """Punti della curva con quattro decimali, riepilogo con due (uno per la
+    percentuale di vittorie). Attese calcolate a mano da 1,123456 · 0,9345679 ·
+    0,9888889."""
+    d0 = date(2026, 1, 1)
+    for i, r in enumerate((0.123456, -0.0654321, -0.0111111)):
+        _esito(db, titolo.id, detector="d", tono="bull",
+               giorno=d0 + timedelta(days=i), rendimento=r)
+    db.commit()
+
+    s = perf.compute_equity_curve(db, horizon_days=21)
+    assert [p["equity"] for p in s["points"]] == [1.1235, 1.0499, 1.0383]
+    assert [p["equity_mkt_neutral"] for p in s["points"]] == [1.1235, 1.0499, 1.0383]
+    assert s["total_return_pct"] == 3.83
+    assert s["mkt_neutral_return_pct"] == 3.83
+    assert s["win_rate_pct"] == 33.3
+    assert s["avg_return_pct"] == 1.56
+    assert s["max_drawdown_pct"] == 7.58
+
+
+def test_un_detector_di_replay_SENZA_totale_mostra_zero_casi() -> None:
+    """`block.get("total", {"key": "totale", "n": 0})`: senza totale la cella
+    dichiara ZERO casi, non uno — ed e' a campione scarso anche con la soglia
+    piu' bassa possibile."""
+    blocco = _replay_block({"detectors": {"x": {}}}, 1)["detectors"][0]
+    assert blocco["total"] == {"key": "totale", "n": 0, "low_confidence": True}
