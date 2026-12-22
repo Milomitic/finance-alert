@@ -326,8 +326,7 @@ def test_i_detector_a_PARI_MERITO_si_ordinano_per_nome(db, titolo) -> None:
 
     cubo = perf.compute_detector_performance(db)
     nomi = [d["detector"] for d in cubo["detectors"]]
-    assert nomi == sorted(nomi), nomi
-    assert nomi[0] == "alfa"
+    assert nomi == ["alfa", "zulu"]
 
 
 # ─── 6. Le cifre decimali che il pannello riceve ──────────────────────────
