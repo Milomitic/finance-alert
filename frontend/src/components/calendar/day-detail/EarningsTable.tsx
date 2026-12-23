@@ -268,6 +268,7 @@ function EarningsTableRow({ event }: { event: EarningsEvent }) {
               <span
                 className="text-[0.7059rem] leading-none shrink-0"
                 title="Pre-market: earnings rilasciati prima dell'apertura della sessione"
+                role="img"
                 aria-label="pre-market"
               >
                 ☀
@@ -277,6 +278,7 @@ function EarningsTableRow({ event }: { event: EarningsEvent }) {
               <span
                 className="text-[0.7059rem] leading-none shrink-0 opacity-80"
                 title="After-market: earnings rilasciati dopo la chiusura della sessione"
+                role="img"
                 aria-label="after-market"
               >
                 ☾

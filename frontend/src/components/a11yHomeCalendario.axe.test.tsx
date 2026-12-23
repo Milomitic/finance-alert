@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CalendarEvent, MoversBlock } from "@/api/types";
+import type { CalendarEvent, EarningsEvent, MoversBlock } from "@/api/types";
+import { EarningsTable } from "@/components/calendar/day-detail/EarningsTable";
 import { DayCell } from "@/components/calendar/DayCell";
 import { EventChip } from "@/components/calendar/EventChip";
 import { MonthGrid } from "@/components/calendar/MonthGrid";
@@ -124,6 +125,22 @@ describe("calendario: etichette su elementi che possono portarle", () => {
     expect(screen.getByRole("img", { name: "pre-market" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "ha battuto le stime" })).toBeInTheDocument();
     await nessunaViolazione(container);
+  });
+
+  it.each([
+    ["pre", "pre-market"],
+    ["after", "after-market"],
+  ] as const)("l'icona %s nella tabella del pannello del giorno", (quando, nome) => {
+    monta(
+      <EarningsTable
+        rows={[{ ...trimestrale("AAA"), earnings_when: quando } as EarningsEvent]}
+        sort={{ key: "marketcap", dir: "desc" }}
+        onSort={() => {}}
+        query=""
+        onQueryChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole("img", { name: nome })).toBeInTheDocument();
   });
 
   it("«+N altri» in una casella piena", async () => {
