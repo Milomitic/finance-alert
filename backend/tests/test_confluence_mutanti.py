@@ -251,9 +251,12 @@ def test_le_cifre_pubblicate_hanno_i_decimali_dichiarati(db, monkeypatch) -> Non
 
     Il peso della stessa famiglia si forza a un valore con molte cifre: con 0,15
     `effective_n` ha per costruzione al massimo due decimali e l'arrotondamento
-    non si vedrebbe.
+    non si vedrebbe. Tetto e decadimento sono fissati qui perché gli attesi ne
+    dipendono: ritararli nel modulo non deve far fallire questo test.
     """
     monkeypatch.setattr(cs, "_SAME_FAMILY_WEIGHT", 0.12345)
+    monkeypatch.setattr(cs, "_CONFLUENCE_CEIL", 98.0)
+    monkeypatch.setattr(cs, "_CONFLUENCE_DECAY", 0.5)
     s = _titolo(db, "CIFRE")
     _segnale(db, s.id, "trend_pullback", 80.1234, "bull")      # famiglia trend
     _segnale(db, s.id, "volume_breakout", 61.5678, "bull")     # famiglia trend
