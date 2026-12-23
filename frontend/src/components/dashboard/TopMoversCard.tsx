@@ -9,7 +9,7 @@ import { StockIdentity } from "@/components/dashboard/StockIdentity";
 import { Card, CardContent } from "@/components/ui/card";
 import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useFlipList } from "@/hooks/useFlipList";
@@ -533,13 +533,16 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
             right={
               <div className="flex items-center gap-2">
                 {liveActive ? <MarketStateBadge phase={phase} /> : null}
-                <Tabs value={window} onValueChange={(v) => setWindow(v as Window)}>
-                  <TabsList className="h-6 p-0.5">
-                    <TabsTrigger value="1d" className="h-5 text-[0.6765rem] px-1.5" title="Variazione giornaliera — ranking live ogni 15s">1G</TabsTrigger>
-                    <TabsTrigger value="1w" className="h-5 text-[0.6765rem] px-1.5" title="Variazione settimanale (~5 giorni)">1S</TabsTrigger>
-                    <TabsTrigger value="1m" className="h-5 text-[0.6765rem] px-1.5" title="Variazione mensile (~20 giorni)">1M</TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                <Segmentato<Window>
+                  etichetta="Periodo"
+                  valore={window}
+                  onCambia={setWindow}
+                  voci={[
+                    { id: "1d", label: "1G", titolo: "Variazione giornaliera — ranking live ogni 15s" },
+                    { id: "1w", label: "1S", titolo: "Variazione settimanale (~5 giorni)" },
+                    { id: "1m", label: "1M", titolo: "Variazione mensile (~20 giorni)" },
+                  ]}
+                />
               </div>
             }
           />

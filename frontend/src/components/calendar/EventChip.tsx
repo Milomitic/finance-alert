@@ -115,6 +115,7 @@ function EarningsChip({
           {reported && (
             <span
               className="text-[0.7059rem] font-bold leading-none shrink-0"
+              role="img"
               aria-label={beat ? "ha battuto le stime" : "sotto le stime"}
               title={beat ? "Ha battuto le stime" : "Sotto le stime"}
             >
@@ -129,6 +130,7 @@ function EarningsChip({
             <span
               className="text-[0.7059rem] leading-none shrink-0"
               title="Pre-market: earnings rilasciati prima dell'apertura della sessione"
+              role="img"
               aria-label="pre-market"
             >
               ☀
@@ -138,6 +140,7 @@ function EarningsChip({
             <span
               className="text-[0.7059rem] leading-none shrink-0 opacity-80"
               title="After-market: earnings rilasciati dopo la chiusura della sessione"
+              role="img"
               aria-label="after-market"
             >
               ☾

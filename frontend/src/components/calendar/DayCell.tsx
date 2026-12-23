@@ -183,7 +183,6 @@ export const DayCell = forwardRef<HTMLDivElement, DayCellProps>(
                     /* Spans whatever the grid currently is — hard-coding
                        col-span-2 would overflow the single-column layout. */
                     className="col-span-full self-start text-[0.7647rem] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors px-1 cursor-help"
-                    aria-label={`${overflowCount} altri eventi`}
                   >
                     +{overflowCount} altri
                   </span>

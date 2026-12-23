@@ -115,6 +115,7 @@ export function MonthGrid({
               <span>{wd.short}</span>
               {isTodayWeekday && (
                 <span
+                  role="img"
                   aria-label="Oggi"
                   title="Oggi"
                   className="inline-block h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-sky-400 shadow-[0_0_0_3px_rgba(14,165,233,0.18)]"
