@@ -9,7 +9,11 @@ name: ci
 
 on:
   push:
-    branches: [cloud, master]
+    # `auto/**` is the automatic agent's work in progress: it piles up commits on a
+    # branch and opens ONE pull request when the work is finished, so the checks have
+    # to run on the push too. Verification only: image, image-scan, bump and latest
+    # are guarded by `github.ref == 'refs/heads/cloud'`.
+    branches: [cloud, master, 'auto/**']
     # A docs-only commit used to build a full arm64 image, push it to GHCR,
     # bump the GitOps tag and roll the pod. Measured on the node 2026-09-09:
     # SIX app images retained, containerd at 8.1G against 4.8G free on the

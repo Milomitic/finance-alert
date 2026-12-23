@@ -81,7 +81,8 @@ Storia: docs/lezioni/comuni.md § «Checking CI», § «`head_sha` vuole lo SHA 
   parallelo: un commit rosso lascia nel registro un'immagine che nessuno usa; `latest` si
   sposta solo dopo il bump. `bump` saltato = niente rilasciato.
 - **`workflow_dispatch` verifica ma non rilascia** (`gh workflow run ci`): `image`, `image-scan`, `bump` e
-  `latest` girano solo su `push` a `cloud`. Se un push non crea nessuna run, solo un
+  `latest` girano solo su `push` a `cloud`. Lo stesso per i push sui rami `auto/**`
+  dell'agente automatico: solo verifica. Se un push non crea nessuna run, solo un
   altro push costruisce e rilascia.
 - **Verde non è rilasciato, e nemmeno «Synced + Healthy»**: il bump del tag è un commit
   SEPARATO che arriva dopo il tuo, quindi ArgoCD «Synced» al tuo commit ha applicato
