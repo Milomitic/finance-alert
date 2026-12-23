@@ -123,6 +123,16 @@ class TestTassoNonPositivo:
         assert fx_service._get_rate("EUR") == pytest.approx(1.234)
 
 
+class TestTassoSottoUno:
+    """Yen e won valgono millesimi di dollaro: la guardia sul non positivo deve
+    fermarsi a ZERO. Se si alzasse, il tasso vivo verrebbe scartato in silenzio
+    e al suo posto uscirebbe quello fisso della tabella."""
+
+    def test_un_tasso_vivo_minore_di_uno_viene_accettato(self, monkeypatch):
+        _falsifica_yfinance(monkeypatch, [0.0067])
+        assert fx_service._fetch_live_rate("JPY") == pytest.approx(0.0067)
+
+
 class TestScadenzaDellaCache:
     """⚠️ Due mutanti su riga 134, e uno e' grave.
 
