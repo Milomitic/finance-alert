@@ -38,9 +38,12 @@ interface Props {
   /** Il testo della spiegazione. Sta fuori dal documento finché non serve. */
   text: string;
   className?: string;
+  /** `-1` dove il grilletto sta in una copia nascosta ai lettori di schermo:
+   *  resta cliccabile ma esce dal giro del Tab. */
+  tabIndex?: number;
 }
 
-export function InfoHint({ label, text, className }: Props) {
+export function InfoHint({ label, text, className, tabIndex }: Props) {
   const [open, setOpen] = React.useState(false);
 
   return (
@@ -48,6 +51,7 @@ export function InfoHint({ label, text, className }: Props) {
       <PopoverTrigger asChild>
         <button
           type="button"
+          tabIndex={tabIndex}
           aria-label={`Spiegazione: ${label}`}
           className={cn(
             // `shrink-0` perché la regola di questo repo è che a cedere non

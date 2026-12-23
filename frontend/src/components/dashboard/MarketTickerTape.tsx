@@ -140,6 +140,10 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
     : null;
 
   const pct = fmtPct(changePct);
+  // La copia del nastro sta sotto `aria-hidden`: niente di ciò che contiene
+  // deve ricevere il Tab, né il link né l'aiuto del «—» (che appare quando
+  // manca la quotazione).
+  const tabIndex = copia ? -1 : undefined;
   // Say WHY it is missing. The upstream error is the most useful answer when
   // there is one; otherwise the honest statement is that the quote has not
   // arrived, not a guess at the cause.
@@ -157,7 +161,7 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
       to={`/markets/${encodeURIComponent(asset.symbol)}`}
       className="inline-flex items-center gap-2 px-4 py-0.5 border-r border-border/40 whitespace-nowrap shrink-0 hover:bg-accent/40 transition-colors"
       title={`${asset.name} — apri la pagina di dettaglio`}
-      tabIndex={copia ? -1 : undefined}
+      tabIndex={tabIndex}
     >
       {/* Pulsing green dot for OPEN markets — the "live" tell.
           When cash is closed but futures price is being shown, an
@@ -183,7 +187,7 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
         {asset.name}
       </span>
       <span className="font-mono text-sm tabular-nums text-foreground/85">
-        {hasValue(price) ? formatLivello(price) : <NoValue hint={unavailableHint} />}
+        {hasValue(price) ? formatLivello(price) : <NoValue hint={unavailableHint} tabIndex={tabIndex} />}
       </span>
       <span
         className={cn(
@@ -192,7 +196,7 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
         )}
       >
         {ArrowIcon && <ArrowIcon className="h-3.5 w-3.5" />}
-        {pct ?? <NoValue hint={unavailableHint} />}
+        {pct ?? <NoValue hint={unavailableHint} tabIndex={tabIndex} />}
       </span>
     </Link>
   );

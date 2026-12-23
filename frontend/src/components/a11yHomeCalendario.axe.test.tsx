@@ -67,6 +67,13 @@ describe("home: nastro dei prezzi", () => {
     expect(copiati).toHaveLength(2);
     expect(originali.map((a) => a.getAttribute("tabindex"))).toEqual([null, null]);
     expect(copiati.map((a) => a.getAttribute("tabindex"))).toEqual(["-1", "-1"]);
+    // Senza quotazione (in CI non c'è rete) ogni «—» porta un bottone di
+    // aiuto: due per titolo. Era il nodo che il gate contava davvero.
+    const focalizzabili = [...copia!.querySelectorAll("a, button, [tabindex]")];
+    expect(focalizzabili).toHaveLength(6);
+    expect(focalizzabili.filter((e) => e.getAttribute("tabindex") !== "-1")).toHaveLength(0);
+    // Gli originali restano raggiungibili.
+    expect(container.querySelectorAll("button:not([tabindex])")).toHaveLength(4);
     await nessunaViolazione(container);
   });
 });
