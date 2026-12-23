@@ -240,3 +240,34 @@ def test_i_tre_orizzonti_hanno_un_ordine_STRETTO() -> None:
     assert set(valori) == {"short", "medium", "long"}
     assert len(set(valori.values())) == 3, f"orizzonti a pari chiave: {valori}"
     assert valori["short"] < valori["medium"] < valori["long"]
+
+
+# ─── Le cifre pubblicate: una per le forze, due per le evidenze ────────────
+
+
+def test_le_cifre_pubblicate_hanno_i_decimali_dichiarati(db, monkeypatch) -> None:
+    """Forza (anche per lato e per componente) esce con UN decimale, le evidenze
+    indipendenti con DUE: sono i numeri che l'API manda e la pagina stampa.
+
+    Il peso della stessa famiglia si forza a un valore con molte cifre: con 0,15
+    `effective_n` ha per costruzione al massimo due decimali e l'arrotondamento
+    non si vedrebbe. Tetto e decadimento sono fissati qui perché gli attesi ne
+    dipendono: ritararli nel modulo non deve far fallire questo test.
+    """
+    monkeypatch.setattr(cs, "_SAME_FAMILY_WEIGHT", 0.12345)
+    monkeypatch.setattr(cs, "_CONFLUENCE_CEIL", 98.0)
+    monkeypatch.setattr(cs, "_CONFLUENCE_DECAY", 0.5)
+    s = _titolo(db, "CIFRE")
+    _segnale(db, s.id, "trend_pullback", 80.1234, "bull")      # famiglia trend
+    _segnale(db, s.id, "volume_breakout", 61.5678, "bull")     # famiglia trend
+    _segnale(db, s.id, "rsi_divergence", 55.4321, "bear")
+    _segnale(db, s.id, "oversold_reversal", 41.8765, "bear")
+    db.commit()
+
+    (gruppo,) = compute_confluence(db, days=30)
+
+    assert gruppo.effective_n == 1.12                 # 1 + 0.12345
+    assert gruppo.bull_strength == 81.6               # 81.5896...
+    assert gruppo.bear_strength == 76.7               # (55.4321 + 98) / 2
+    assert gruppo.strength == 81.6
+    assert sorted(c.confidence for c in gruppo.components) == [41.9, 55.4, 61.6, 80.1]
