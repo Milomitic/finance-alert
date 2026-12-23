@@ -555,3 +555,45 @@ describe("StudioPage: la condizione sul rapporto (FA-203)", () => {
     expect(container.textContent).not.toContain("sedute in comune");
   });
 });
+
+describe("StudioPage: rapporto, i casi ai bordi (FA-203)", () => {
+  const base = {
+    simbolo: "AAPL", netto: "TSM", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+    intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+  };
+
+  it("«dopo un livello» parla del rapporto", async () => {
+    risposte["/api/studio/dopo_livello"] = {
+      ...base, parametri: { condizione: "rsi_sotto_30", orizzonte: 21 },
+      oggi: { data: "2026-12-18", dentro: false, valore: 44 },
+    };
+    const { container } = monta("/studio?simbolo=AAPL&modello=dopo_livello&condizione=rsi_sotto_30&orizzonte=21&netto=TSM&su=rapporto");
+    expect(await screen.findByText(/il rapporto AAPL\/TSM oggi \(al 18\/12\/2026\) non è/)).toBeInTheDocument();
+    expect(container.textContent).toContain("ogni volta che il rapporto AAPL/TSM è entrato");
+  });
+
+  it("un link con «Contro» uguale al simbolo lo dice, e non chiede niente", async () => {
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&netto=AAPL&su=rapporto");
+    expect(await screen.findByText(/non si può fare il rapporto di AAPL con se stesso/i)).toBeInTheDocument();
+    expect(chieste.filter((u) => u.startsWith("/api/studio/dopo_movimento"))).toHaveLength(0);
+  });
+
+  it("«Salva» dà al nome il riferimento, e cambiare «Condizione su» rifà la richiesta", async () => {
+    risposte["/api/studio/dopo_movimento"] = { ...base, parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 } };
+    chieste.length = 0;
+    scritture.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21&netto=TSM&su=rapporto");
+    await screen.findByRole("heading", { name: /rapporto con TSM/ });
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(scritture).toHaveLength(1));
+    expect((scritture[0].corpo as { nome: string }).nome).toMatch(/^AAPL · .*· rapporto con TSM$/);
+    fireEvent.click(screen.getByRole("button", { name: "il prezzo di AAPL" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calcola" }));
+    await waitFor(() => {
+      const movimenti = chieste.filter((u) => u.startsWith("/api/studio/dopo_movimento"));
+      expect(movimenti).toHaveLength(2);
+      expect(new URLSearchParams(movimenti[1].split("?")[1]).has("su")).toBe(false);
+    });
+  });
+});

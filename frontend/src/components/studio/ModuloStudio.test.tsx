@@ -136,3 +136,32 @@ describe("ModuloStudio: «Contro» e la condizione sul rapporto (FA-203)", () =>
     expect(lista.getByRole("option", { name: /S&P 500/ })).toBeInTheDocument();
   });
 });
+
+describe("ModuloStudio: rifiniture di «Contro» (FA-203)", () => {
+  it("in «Contro» si può scrivere uno spazio, e il nome si cerca", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    const campo = screen.getByRole("combobox", { name: /Contro/ });
+    fireEvent.change(campo, { target: { value: "euro " } });
+    expect(campo).toHaveValue("EURO ");
+  });
+
+  it("col rapporto, lo stato non è più «del prezzo»", () => {
+    monta("simbolo=AAPL&modello=dopo_livello&netto=TSM&su=rapporto");
+    expect(screen.getByRole("combobox", { name: "Stato in cui entra il rapporto" })).toBeInTheDocument();
+  });
+
+  it("la lista dei suggerimenti non esce dal lato destro dello schermo", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    const campo = screen.getByRole("combobox", { name: /Contro/ });
+    const larghezza = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+    campo.getBoundingClientRect = () => ({ left: 147 }) as DOMRect;
+    try {
+      fireEvent.focus(campo);
+      // 375 - 16 di margine - (147 + 288 di lista) = -76
+      expect(screen.getByRole("listbox", { name: "Suggerimenti" }).style.left).toBe("-76px");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: larghezza });
+    }
+  });
+});

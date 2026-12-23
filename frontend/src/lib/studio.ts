@@ -91,13 +91,13 @@ export const CON_RAPPORTO: readonly Modello[] = ["dopo_movimento", "dopo_livello
 /** «Contro» uguale al simbolo: il rapporto sarebbe costante e il server
  *  rifiuta (422). */
 export function controSeStesso(p: ParametriStudio): boolean {
-  return CON_NETTO.includes(p.modello) && p.netto !== "" && p.netto.trim().toUpperCase() === p.simbolo.trim().toUpperCase();
+  return CON_NETTO.includes(p.modello) && p.netto.trim() !== "" && p.netto.trim().toUpperCase() === p.simbolo.trim().toUpperCase();
 }
 
 /** La condizione sta davvero sul rapporto: l'unico proprietario della regola,
  *  per URL, richieste e frasi. */
 export function usaRapporto(p: ParametriStudio): boolean {
-  return p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && p.netto !== "" && !controSeStesso(p);
+  return p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && p.netto.trim() !== "" && !controSeStesso(p);
 }
 
 function num(v: string | null, def: number, lo: number, hi: number): number {
@@ -165,7 +165,7 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
   }
   if (p.modello === "cono") n.set("orizzonte", String(p.orizzonte));
   if (CON_CONTESTO.includes(p.modello) && p.contesto) n.set("contesto", p.contesto);
-  if (CON_NETTO.includes(p.modello) && p.netto) n.set("netto", p.netto);
+  if (CON_NETTO.includes(p.modello) && p.netto.trim()) n.set("netto", p.netto.trim());
   if (usaRapporto(p)) n.set("su", "rapporto");
   return n;
 }

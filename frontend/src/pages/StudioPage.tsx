@@ -12,7 +12,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
-import { CON_NETTO, CONDIZIONI, CONTESTI, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri, usaRapporto } from "@/lib/studio";
+import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri, usaRapporto } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -129,6 +129,9 @@ function Risultato({ p, onEsempio }: {
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
+  // FA-203: chiesto il rapporto di un simbolo con se stesso (link a mano). Senza
+  // questo la pagina risponderebbe in silenzio a un'altra domanda, sul prezzo.
+  const rapportoImpossibile = p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && controSeStesso(p);
   const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut>({
     queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
       p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono, usaRapporto(p)],
@@ -156,10 +159,17 @@ function Risultato({ p, onEsempio }: {
       return studio.dopoMovimento({ simbolo: p.simbolo, sedute: p.sedute, soglia_pct: p.soglia,
         orizzonte: p.orizzonte, netto, su, contesto }, signal);
     },
-    enabled: p.simbolo !== "" && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
+    enabled: p.simbolo !== "" && !rapportoImpossibile && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
     staleTime: 10 * 60_000,
   });
   if (p.simbolo === "") return <Esempi onScegli={onEsempio} />;
+  if (rapportoImpossibile) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Non si può fare il rapporto di {p.simbolo} con se stesso: scegli un simbolo diverso in «Contro».
+      </p>
+    );
+  }
   if (q.isError && q.error instanceof ApiError && q.error.status === 404) {
     // D-82: un simbolo sconosciuto non e' un guasto del server.
     return (
@@ -539,7 +549,9 @@ export default function StudioPage() {
   const [urlPrec, setUrlPrec] = useState(chiaveUrl);
   const voce = (q: URLSearchParams): StudioRecente | null => {
     const pp = parametriDaUrl(q);
-    return pp.simbolo === "" ? null : { query: urlDaParametri(pp).toString(), testo: riassunto(pp) };
+    // Una domanda impossibile non entra nei recenti: la riaprirebbe come un'altra.
+    const impossibile = pp.su === "rapporto" && controSeStesso(pp);
+    return pp.simbolo === "" || impossibile ? null : { query: urlDaParametri(pp).toString(), testo: riassunto(pp) };
   };
   // U3: la lista a schermo si aggiorna in render (pura), la scrittura nel
   // browser in un effetto che non tocca lo stato.

@@ -40,6 +40,13 @@ export function CampoSimbolo({ valore, onCambia, etichetta = "Simbolo: un titolo
   const id = useId();
   const [aperto, setAperto] = useState(false);
   const [attivo, setAttivo] = useState(-1);
+  // La lista e' larga 288px (l'80% dello schermo se e' meno): quanto va
+  // spostata a sinistra perche' un campo a meta' riga non la faccia uscire.
+  const [spostamento, setSpostamento] = useState(0);
+  const misura = (campo: HTMLInputElement) => {
+    const larga = Math.min(288, window.innerWidth * 0.8);
+    setSpostamento(Math.min(0, window.innerWidth - 16 - (campo.getBoundingClientRect().left + larga)));
+  };
   const q = valore.trim();
   const mercati = useLiveAssets({ attivo: q.length > 0 });
   const titoli = useQuery({
@@ -86,11 +93,11 @@ export function CampoSimbolo({ valore, onCambia, etichetta = "Simbolo: un titolo
         role="combobox" aria-expanded={mostra} aria-controls={`${id}-lista`} aria-autocomplete="list"
         aria-activedescendant={mostra && attivo >= 0 ? `${id}-${attivo}` : undefined}
         onChange={(e) => { onCambia(e.target.value); setAperto(true); setAttivo(-1); }}
-        onFocus={() => setAperto(true)} onBlur={() => setAperto(false)} onKeyDown={tasto}
+        onFocus={(e) => { misura(e.currentTarget); setAperto(true); }} onBlur={() => setAperto(false)} onKeyDown={tasto}
         className={cn(CAMPO, "w-28 font-semibold uppercase")} autoComplete="off" />
       {mostra && (
-        <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti"
-          className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 max-w-[80vw] overflow-y-auto rounded-md border bg-popover py-1 text-sm leading-normal shadow-md">
+        <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti" style={{ left: spostamento }}
+          className="absolute top-full z-20 mt-1 max-h-72 w-72 max-w-[80vw] overflow-y-auto rounded-md border bg-popover py-1 text-sm leading-normal shadow-md">
           {suggeriti.map((s, i) => (
             <li key={`${s.tipo}-${s.valore}`} id={`${id}-${i}`} role="option" aria-selected={i === attivo}
               // mousedown: il clic arriva prima del blur che chiuderebbe la lista.
@@ -149,6 +156,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
   // FA-203: con la condizione sul rapporto la domanda non parla del prezzo di A.
   const rapporto = usaRapporto(bozza);
   const nomeA = bozza.simbolo.trim().toUpperCase() || "A";
+  const nomeB = bozza.netto.trim();
   const sceso = bozza.soglia < 0;
   const entita = Math.abs(bozza.soglia);
   const simbolo = <CampoSimbolo valore={bozza.simbolo} onCambia={(v) => imposta({ simbolo: v })} />;
@@ -179,7 +187,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
         {bozza.modello === "dopo_movimento" && (
           <>
             <span>{rapporto ? "Se il rapporto fra" : "Se"}</span>{simbolo}
-            {rapporto && <span>e {bozza.netto}</span>}<span>è</span>
+            {rapporto && <span>e {nomeB}</span>}<span>è</span>
             <select aria-label="Verso del movimento" className={CAMPO} value={sceso ? "giu" : "su"}
               onChange={(e) => imposta({ soglia: (e.target.value === "giu" ? -1 : 1) * Math.max(1, entita) })}>
               <option value="giu">sceso</option>
@@ -199,8 +207,8 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
           <>
             {/* F4: il caso e' il primo giorno nello stato, non ogni giorno dentro. */}
             <span>{rapporto ? "Quando il rapporto fra" : "Quando"}</span>{simbolo}
-            {rapporto && <span>e {bozza.netto}</span>}<span>è entrato</span>
-            <select aria-label="Stato in cui entra il prezzo" className={cn(CAMPO, "max-w-full")} value={bozza.condizione}
+            {rapporto && <span>e {nomeB}</span>}<span>è entrato</span>
+            <select aria-label={rapporto ? "Stato in cui entra il rapporto" : "Stato in cui entra il prezzo"} className={cn(CAMPO, "max-w-full")} value={bozza.condizione}
               onChange={(e) => imposta({ condizione: e.target.value as Condizione })}>
               {CONDIZIONI.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
@@ -320,20 +328,21 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
         <div className="space-y-2 text-sm">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground" aria-hidden>Contro</span>
-            <CampoSimbolo valore={bozza.netto} onCambia={(v) => imposta({ netto: v.trim().toUpperCase() })}
+            <CampoSimbolo valore={bozza.netto} onCambia={(v) => imposta({ netto: v.toUpperCase() })}
               etichetta="Contro: il riferimento, facoltativo" segnaposto="nessuno"
               predefiniti={RIFERIMENTI.filter((r) => r.id !== bozza.simbolo.trim().toUpperCase())} />
           </div>
           {uguali && (
             <p className="text-xs text-muted-foreground">«Contro» è uguale al simbolo: scegli un simbolo diverso.</p>
           )}
-          {CON_RAPPORTO.includes(bozza.modello) && bozza.netto !== "" && !uguali && (
+          {CON_RAPPORTO.includes(bozza.modello) && nomeB !== "" && !uguali && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-muted-foreground" aria-hidden>Condizione su</span>
-              <Segmentato etichetta="Condizione su" valore={bozza.su} onCambia={(su) => imposta({ su })}
+              {/* A capo: due simboli lunghi non stanno su una riga a 375px. */}
+              <Segmentato etichetta="Condizione su" valore={bozza.su} onCambia={(su) => imposta({ su })} className="max-w-full flex-wrap"
                 voci={[
                   { id: "prezzo", label: `il prezzo di ${nomeA}`, titolo: "La mossa è quella del prezzo; il riferimento entra solo nell'esito." },
-                  { id: "rapporto", label: `il rapporto ${nomeA}/${bozza.netto}`, titolo: "Mossa ed esito sono entrambi sul rapporto fra i due." },
+                  { id: "rapporto", label: `il rapporto ${nomeA}/${nomeB}`, titolo: "Mossa ed esito sono entrambi sul rapporto fra i due." },
                 ]} />
             </div>
           )}
