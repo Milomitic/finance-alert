@@ -199,7 +199,8 @@ test("la linea di base non e' vuota", async ({}, info) => {
     (n, r) => n + Object.values(r).reduce((a, b) => a + b, 0),
     0,
   );
-  expect(totale).toBeGreaterThan(20);
+  // 20 fino al 2026-12-23: le correzioni hanno portato il totale da 23 a 8.
+  expect(totale).toBeGreaterThan(5);
 });
 
 test("axe SA trovare una violazione", async ({ page }, info) => {

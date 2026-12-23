@@ -44,7 +44,9 @@ def test_a11y_e_misurata():
     d = _carica("a11y_baseline.json")
     totale = sum(sum(r.values()) for r in d["rotte"].values())
     assert d["rotte"], "nessuna rotta censita"
-    assert totale > 20, (
+    # 20 fino al 2026-12-23: le correzioni di home, calendario e settori hanno
+    # portato il totale da 23 a 8, confermato da due corse di CI.
+    assert totale > 5, (
         f"solo {totale} violazioni note: la prima misura ne trovo' 99 su dieci "
         "rotte. Un crollo simile o e' una correzione vera — e allora si "
         "aggiorna questo numero — o e' uno scanner che non ha girato."
