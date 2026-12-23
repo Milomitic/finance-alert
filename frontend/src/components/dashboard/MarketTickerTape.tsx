@@ -118,7 +118,7 @@ function fmtPct(v: number | null | undefined): string | null {
   return formatVariazione(v);
 }
 
-function TickerItem({ asset }: { asset: LiveAsset }) {
+function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
   const q = asset.quote;
   const price = q?.price ?? null;
   const changePct = q?.change_pct ?? null;
@@ -140,6 +140,10 @@ function TickerItem({ asset }: { asset: LiveAsset }) {
     : null;
 
   const pct = fmtPct(changePct);
+  // La copia del nastro sta sotto `aria-hidden`: niente di ciò che contiene
+  // deve ricevere il Tab, né il link né l'aiuto del «—» (che appare quando
+  // manca la quotazione).
+  const tabIndex = copia ? -1 : undefined;
   // Say WHY it is missing. The upstream error is the most useful answer when
   // there is one; otherwise the honest statement is that the quote has not
   // arrived, not a guess at the cause.
@@ -157,6 +161,7 @@ function TickerItem({ asset }: { asset: LiveAsset }) {
       to={`/markets/${encodeURIComponent(asset.symbol)}`}
       className="inline-flex items-center gap-2 px-4 py-0.5 border-r border-border/40 whitespace-nowrap shrink-0 hover:bg-accent/40 transition-colors"
       title={`${asset.name} — apri la pagina di dettaglio`}
+      tabIndex={tabIndex}
     >
       {/* Pulsing green dot for OPEN markets — the "live" tell.
           When cash is closed but futures price is being shown, an
@@ -182,7 +187,7 @@ function TickerItem({ asset }: { asset: LiveAsset }) {
         {asset.name}
       </span>
       <span className="font-mono text-sm tabular-nums text-foreground/85">
-        {hasValue(price) ? formatLivello(price) : <NoValue hint={unavailableHint} />}
+        {hasValue(price) ? formatLivello(price) : <NoValue hint={unavailableHint} tabIndex={tabIndex} />}
       </span>
       <span
         className={cn(
@@ -191,7 +196,7 @@ function TickerItem({ asset }: { asset: LiveAsset }) {
         )}
       >
         {ArrowIcon && <ArrowIcon className="h-3.5 w-3.5" />}
-        {pct ?? <NoValue hint={unavailableHint} />}
+        {pct ?? <NoValue hint={unavailableHint} tabIndex={tabIndex} />}
       </span>
     </Link>
   );
@@ -224,11 +229,14 @@ export function MarketTickerTape() {
 
   // Duplicate the rail so the loop seam is invisible. `aria-hidden`
   // on the duplicate prevents the screen reader from reading the
-  // same tickers twice.
-  const rail = (
+  // same tickers twice, and `tabIndex={-1}` keeps its links out of the
+  // Tab order: hidden AND focusable meant the keyboard landed on
+  // something the reader could not announce. Not `inert`, which would
+  // also block the click on tiles that are plainly visible.
+  const rail = (copia: boolean) => (
     <div className="ticker-track inline-flex items-center">
       {assets.map((a) => (
-        <TickerItem key={a.symbol} asset={a} />
+        <TickerItem key={a.symbol} asset={a} copia={copia} />
       ))}
     </div>
   );
@@ -262,8 +270,8 @@ export function MarketTickerTape() {
           touch is left to the page: overflow-y is hidden, so an upward swipe
           that starts on the tape scrolls the dashboard as expected. */}
       <div ref={railRef} className="flex items-center h-9 min-w-0 overflow-x-auto overflow-y-hidden ticker-scroller">
-        {rail}
-        <div aria-hidden>{rail}</div>
+        {rail(false)}
+        <div aria-hidden>{rail(true)}</div>
       </div>
     </div>
   );

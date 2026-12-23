@@ -18,9 +18,12 @@ import { cn } from "@/lib/utils";
 export function NoValue({
   hint,
   className,
+  tabIndex,
 }: {
   hint?: string;
   className?: string;
+  /** Passato al bottone di aiuto: vedi `InfoHint`. */
+  tabIndex?: number;
 }) {
   // ⚠️ Il motivo non sta piu' in `title=` (B-75): su un telefono un `title`
   // non si apre mai, e `aria-label` su uno span senza ruolo non e' letto in
@@ -33,7 +36,7 @@ export function NoValue({
     <span className={cn("inline-flex items-center gap-0.5 text-muted-foreground tabular-nums", className)}>
       <span aria-hidden>—</span>
       <span className="sr-only">{motivo}</span>
-      {hint && <InfoHint label="dato assente" text={hint} />}
+      {hint && <InfoHint label="dato assente" text={hint} tabIndex={tabIndex} />}
     </span>
   );
 }

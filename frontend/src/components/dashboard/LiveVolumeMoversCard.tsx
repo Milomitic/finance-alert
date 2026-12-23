@@ -8,7 +8,7 @@ import { StockIdentity } from "@/components/dashboard/StockIdentity";
 import { Card, CardContent } from "@/components/ui/card";
 import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { useIsPhone } from "@/hooks/useMediaQuery";
@@ -125,24 +125,23 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
             right={
               <div className="flex items-center gap-2">
                 <MarketStateBadge phase={phase} />
-                <Tabs value={mode} onValueChange={(v) => setMode(v as VolMode)}>
-                  <TabsList className="h-6 p-0.5">
-                    <TabsTrigger
-                      value="dollar"
-                      className="h-5 text-[0.6765rem] px-1.5"
-                      title="Ordina per controvalore scambiato (volume × prezzo, convertito in USD) — la vera dimensione del flusso di denaro"
-                    >
-                      $
-                    </TabsTrigger>
-                    <TabsTrigger
-                      value="shares"
-                      className="h-5 text-[0.6765rem] px-1.5"
-                      title="Ordina per numero di azioni scambiate (favorisce i titoli a basso prezzo)"
-                    >
-                      Vol
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                <Segmentato<VolMode>
+                  etichetta="Ordina per"
+                  valore={mode}
+                  onCambia={setMode}
+                  voci={[
+                    {
+                      id: "dollar",
+                      label: "$",
+                      titolo: "Ordina per controvalore scambiato (volume × prezzo, convertito in USD) — la vera dimensione del flusso di denaro",
+                    },
+                    {
+                      id: "shares",
+                      label: "Vol",
+                      titolo: "Ordina per numero di azioni scambiate (favorisce i titoli a basso prezzo)",
+                    },
+                  ]}
+                />
               </div>
             }
           />
