@@ -760,6 +760,14 @@ def allinea_al_netto(s: Serie, rif: Serie) -> tuple[Serie, list[float]]:
     return sub, rapporto
 
 
+def rapporto_di(s: Serie, rif: Serie) -> Serie:
+    """FA-203: il rapporto s/rif come serie a se', sulle date in comune: su di
+    essa stanno sia la condizione sia l'esito. Senza massimi e minimi, che un
+    rapporto di chiusure non ha."""
+    sub, rapporto = allinea_al_netto(s, rif)
+    return Serie(sub.date, rapporto)
+
+
 # ─── FA-196: toccare prima il target o lo stop ─────────────────────────────
 
 MIN_FINESTRE = 20
