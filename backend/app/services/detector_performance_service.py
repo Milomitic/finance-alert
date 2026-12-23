@@ -65,7 +65,12 @@ from sqlalchemy.orm import Session
 
 from app.models import SignalOutcome
 from app.signals.horizon import _PRIOR
-from app.stats.sizing import independent_blocks, sized_interval, tasso_per_giorno
+from app.stats.sizing import (
+    blocco_di_ogni_data,
+    independent_blocks,
+    sized_interval,
+    tasso_per_giorno,
+)
 
 # Replay artifact written by `app.scripts.backfill_replay_outcomes`.
 # Module-level so tests can monkeypatch it to a tmp path.
@@ -330,6 +335,20 @@ def compute_detector_performance(db: Session, *, min_n: int = _DEFAULT_MIN_N) ->
     }
 
 
+def _a_seguirlo(r) -> float:
+    """`fwd_return` is the UNDERLYING's return: following a bear signal on a
+    stock that fell is a gain, so it flips by tone, as `abs_hit` and
+    `mkt_neutral_excess` already do at maturation."""
+    return r.fwd_return if r.tone == "bull" else -r.fwd_return
+
+
+def _resa_media(rese: Sequence[float]) -> float:
+    """La media a pesi uguali, zero se non c'e' niente. Ogni perdita si ferma
+    alla quota investita: un ribassista su un titolo raddoppiato la azzera, non
+    toglie anche il resto (il broker chiude prima)."""
+    return sum(max(r, -1.0) for r in rese) / len(rese) if rese else 0.0
+
+
 def compute_equity_curve(
     db: Session,
     *,
@@ -339,21 +358,23 @@ def compute_equity_curve(
     regime: str | None = None,
     strength_min: int | None = None,
 ) -> dict:
-    """Hypothetical cumulative equity from following every matured signal that
-    matches the filters, ordered by signal date.
+    """Che cosa avrebbe reso seguire i segnali maturati che passano i filtri.
 
-    Two curves, BOTH signed by tone: absolute (compound the DIRECTIONAL
-    return — the underlying's move for a bull, its negative for a bear) and
-    market-neutral (compound the tone-signed excess vs the universe median).
-    The absolute leg compounded the raw underlying return until 2026-09-08, so
-    a bear signal on a stock that fell rendered win rate 100% beside -10%
-    equity and +10% market-neutral: three numbers, one panel, one of them out
-    of step. This
-    is a growth-of-1 ILLUSTRATION — one unit per signal, sequential, with NO
-    overlap handling, position sizing, or costs — not a tradeable backtest P&L.
-    The market-neutral curve is the honest, beta-stripped read. Read-only over
-    the signal_outcomes warehouse.
-    """
+    A capitale FISSO, per finestre indipendenti: in ogni finestra lunga un
+    orizzonte il capitale si divide in parti uguali fra i suoi segnali, il
+    risultato e' la loro media, e i risultati delle finestre si SOMMANO. Le
+    finestre sono quelle che dimensionano i verdetti (`blocco_di_ogni_data`).
+
+    ⚠️ Fino al 2026-12-23 si reinvestiva tutto su ogni segnale in sequenza, come
+    se migliaia di operazioni sovrapposte venissero una dopo l'altra. In
+    produzione usciva un ribasso massimo del 102% e, filtrando una divergenza,
+    un guadagno di 951 miliardi per cento. Bastava un ribassista su un titolo
+    salito del 129% a rendere negativo un fattore, e da li' in poi ogni segnale
+    contava al contrario.
+
+    Due curve, entrambe col segno del tono: assoluta (il movimento del titolo
+    per un rialzista, il suo opposto per un ribassista) e al netto del mercato.
+    Senza costi ne' leva: resta un'illustrazione, non un conto replicabile."""
     stmt = (
         select(
             SignalOutcome.signal_date,
@@ -379,40 +400,25 @@ def compute_equity_curve(
 
     rows = db.execute(stmt).all()
 
-    eq = 1.0
-    eqmn = 1.0
-    peak = 1.0
+    finestre: dict[int, list] = {}
+    for blocco, r in zip(blocco_di_ogni_data([r.signal_date for r in rows], horizon_days), rows, strict=True):
+        finestre.setdefault(blocco, []).append(r)
+
+    eq = eqmn = peak = 1.0
     max_dd = 0.0
-    wins = 0
-    ret_sum = 0.0
-    by_date: dict[str, dict] = {}
-    for r in rows:
-        # `fwd_return` is the UNDERLYING's return, which is correct for what it
-        # is and wrong to compound directly: this curve claims to be the
-        # outcome of FOLLOWING the signal, and following a bear signal on a
-        # stock that fell is a gain. Every other tone-sensitive field already
-        # flips — `abs_hit` at signal_outcome_service:255 and
-        # `mkt_neutral_excess` at :261 — so the curve was the one leg out of
-        # step, and it showed: one bear signal on a 100 -> 90 move rendered
-        # win rate 100%, absolute -10%, market-neutral +10%, all in one panel.
-        #
-        # The panel's own warning that sequential compounding without overlap,
-        # sizing and costs is illustrative does NOT cover a sign error.
-        directional = r.fwd_return if r.tone == "bull" else -r.fwd_return
-        eq *= 1.0 + directional
-        excess = r.mkt_neutral_excess if r.mkt_neutral_excess is not None else 0.0
-        eqmn *= 1.0 + excess
+    points: list[dict] = []
+    for gruppo in finestre.values():
+        eq += _resa_media([_a_seguirlo(r) for r in gruppo])
+        eqmn += _resa_media([r.mkt_neutral_excess for r in gruppo if r.mkt_neutral_excess is not None])
         peak = max(peak, eq)
-        if peak > 0:
-            max_dd = max(max_dd, (peak - eq) / peak)
-        wins += int(r.abs_hit or 0)
-        ret_sum += directional
-        # One point per date — the equity after that date's last signal — for a
-        # clean, monotone time axis (several signals can share a date).
-        by_date[r.signal_date.isoformat()] = {
+        max_dd = max(max_dd, peak - eq)
+        points.append({
+            "date": gruppo[-1].signal_date.isoformat(),
             "equity": round(eq, 4),
             "equity_mkt_neutral": round(eqmn, 4),
-        }
+        })
+    wins = sum(int(r.abs_hit or 0) for r in rows)
+    avg = _resa_media([_a_seguirlo(r) for r in rows])
 
     n = len(rows)
     # Full detector list (unfiltered) so the UI dropdown always offers every one.
@@ -423,12 +429,13 @@ def compute_equity_curve(
         ).all()
     ]
     return {
-        "points": [{"date": d, **v} for d, v in by_date.items()],
+        "points": points,
         "n_signals": n,
+        "n_windows": len(points),
         "total_return_pct": round((eq - 1.0) * 100.0, 2),
         "mkt_neutral_return_pct": round((eqmn - 1.0) * 100.0, 2),
         "win_rate_pct": round(wins / n * 100.0, 1) if n else 0.0,
-        "avg_return_pct": round(ret_sum / n * 100.0, 2) if n else 0.0,
+        "avg_return_pct": round(avg * 100.0, 2),
         "max_drawdown_pct": round(max_dd * 100.0, 2),
         "horizon_days": horizon_days,
         "detectors": det_names,

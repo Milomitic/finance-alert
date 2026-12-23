@@ -589,6 +589,7 @@ export interface EffectiveRuleOut {
 export interface EquityCurveOut {
   points: EquityPointOut[];
   n_signals: number;
+  n_windows: number;
   total_return_pct: number;
   mkt_neutral_return_pct: number;
   win_rate_pct: number;

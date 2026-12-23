@@ -203,14 +203,10 @@ def test_una_forza_ESATTAMENTE_al_minimo_e_inclusa(db, titolo) -> None:
 
 
 def test_una_curva_SEMPRE_in_perdita_ha_comunque_un_drawdown(db, titolo) -> None:
-    """`if peak > 0` -> `if peak > 1`.
-
-    ⚠️ Il picco parte da 1.0 ed e' un massimo, quindi non scende mai sotto:
-    `> 0` e' sempre vero e il mutante `>=` e' equivalente. Ma `> 1` NON lo e' —
-    una curva che perde dalla prima operazione tiene il picco esattamente a 1.0
-    e il drawdown non verrebbe mai calcolato. Il pannello mostrerebbe
-    «drawdown massimo 0%» accanto a un rendimento negativo: due numeri che si
-    contraddicono in una schermata sola."""
+    """Il massimo parte dal capitale iniziale, non dalla prima finestra: una
+    curva che perde dalla prima operazione ha il suo picco PRIMA di cominciare.
+    Partendo dal primo punto il pannello mostrerebbe «ribasso massimo 0%»
+    accanto a un rendimento negativo."""
     d0 = date(2026, 1, 1)
     for i in range(3):
         _esito(db, titolo.id, detector="d", tono="bull",
@@ -219,7 +215,7 @@ def test_una_curva_SEMPRE_in_perdita_ha_comunque_un_drawdown(db, titolo) -> None
 
     s = perf.compute_equity_curve(db, horizon_days=21)
     assert s["total_return_pct"] < 0
-    assert s["max_drawdown_pct"] > 0, "una curva in perdita senza drawdown"
+    assert s["max_drawdown_pct"] == 10.0, "una curva in perdita senza drawdown"
 
 
 # ─── 4. Il sommario di replay: una struttura malformata va RIFIUTATA ──────
@@ -350,22 +346,22 @@ def test_i_tassi_di_una_cella_hanno_le_cifre_dichiarate() -> None:
 
 def test_la_curva_di_equity_ha_le_cifre_dichiarate(db, titolo) -> None:
     """Punti della curva con quattro decimali, riepilogo con due (uno per la
-    percentuale di vittorie). Attese calcolate a mano da 1,123456 · 0,9345679 ·
-    0,9888889."""
+    percentuale di vittorie). Attese calcolate a mano da 1 + 0,123456 −
+    0,0654321 − 0,0111111, una finestra per segnale."""
     d0 = date(2026, 1, 1)
     for i, r in enumerate((0.123456, -0.0654321, -0.0111111)):
         _esito(db, titolo.id, detector="d", tono="bull",
-               giorno=d0 + timedelta(days=i), rendimento=r)
+               giorno=d0 + timedelta(days=40 * i), rendimento=r)
     db.commit()
 
     s = perf.compute_equity_curve(db, horizon_days=21)
-    assert [p["equity"] for p in s["points"]] == [1.1235, 1.0499, 1.0383]
-    assert [p["equity_mkt_neutral"] for p in s["points"]] == [1.1235, 1.0499, 1.0383]
-    assert s["total_return_pct"] == 3.83
-    assert s["mkt_neutral_return_pct"] == 3.83
+    assert [p["equity"] for p in s["points"]] == [1.1235, 1.058, 1.0469]
+    assert [p["equity_mkt_neutral"] for p in s["points"]] == [1.1235, 1.058, 1.0469]
+    assert s["total_return_pct"] == 4.69
+    assert s["mkt_neutral_return_pct"] == 4.69
     assert s["win_rate_pct"] == 33.3
     assert s["avg_return_pct"] == 1.56
-    assert s["max_drawdown_pct"] == 7.58
+    assert s["max_drawdown_pct"] == 7.65
 
 
 def test_un_detector_di_replay_SENZA_totale_mostra_zero_casi() -> None:

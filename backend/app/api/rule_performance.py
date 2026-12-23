@@ -37,6 +37,8 @@ class EquityPointOut(BaseModel):
 class EquityCurveOut(BaseModel):
     points: list[EquityPointOut]
     n_signals: int
+    #: Finestre indipendenti lunghe un orizzonte: il campione vero, e i punti.
+    n_windows: int
     total_return_pct: float
     mkt_neutral_return_pct: float
     win_rate_pct: float
@@ -56,9 +58,9 @@ def get_equity_curve(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> EquityCurveOut:
-    """Hypothetical cumulative equity of following every matured signal matching
-    the filters. Absolute + market-neutral curves. Growth-of-1 illustration, not
-    a tradeable P&L (no overlap/sizing/costs). Reads the signal_outcomes
+    """What following every matured signal matching the filters would have
+    returned: fixed capital, split equally within each independent window, window
+    results summed. Absolute + market-neutral. Reads the signal_outcomes
     warehouse; horizon_days is clamped to a value the warehouse actually holds."""
     if horizon_days not in (5, 21):
         horizon_days = 21

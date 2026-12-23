@@ -370,13 +370,10 @@ EQUIVALENTI: dict[str, str] = {
         "nome. Le righe sono `Row` di SQLAlchemy, confrontabili come tuple, con "
         "`detector` in PRIMA colonna della select: l'ordine e' identico. Smette "
         "di valere se si cambia l'ordine delle colonne, e va ridecisa li'.",
-    "app/services/detector_performance_service.py::compute_equity_curve#0  Gt -> GtE":
-        "`if peak > 0`. Il picco parte da 1.0 ed e' aggiornato solo con "
-        "`max(peak, eq)`, quindi non scende MAI sotto 1: `> 0` e' sempre vero e "
-        "`>= 0` lo e' altrettanto. ⚠️ Il gemello numerico `peak > 1` invece NON "
-        "e' equivalente — una curva che perde dalla prima operazione tiene il "
-        "picco a 1.0 esatto e perderebbe il drawdown — ed e' ucciso da "
-        "`test_una_curva_SEMPRE_in_perdita_ha_comunque_un_drawdown`.",
+    "app/services/detector_performance_service.py::compute_equity_curve#0  True -> False":
+        "`zip(..., strict=True)` fra le righe e i loro blocchi: "
+        "`blocco_di_ogni_data` rende un numero per data, quindi le lunghezze "
+        "sono uguali per costruzione e `strict` non ha niente da rilevare.",
     "app/services/setup_service.py::<modulo>#0  10 -> 11":
         "`_EXPIRE_AFTER_DAYS`: per quanti giorni un setup resta in lista senza "
         "essere piu' visto. E' una TARATURA del prodotto — quanto a lungo "

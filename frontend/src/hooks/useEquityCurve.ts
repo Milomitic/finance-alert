@@ -11,6 +11,8 @@ export interface EquityPoint {
 export interface EquityCurve {
   points: EquityPoint[];
   n_signals: number;
+  /** Finestre indipendenti lunghe un orizzonte: il campione vero. */
+  n_windows: number;
   total_return_pct: number;
   mkt_neutral_return_pct: number;
   win_rate_pct: number;
@@ -28,8 +30,8 @@ export interface EquityFilters {
   strengthMin: number; // 0 = no filter
 }
 
-/** Hypothetical cumulative equity of following every matured signal matching
- *  the filters (growth-of-1 illustration; see the backend docstring). */
+/** What following every matured signal matching the filters would have returned:
+ *  fixed capital, one stake per independent window (see the backend docstring). */
 export function useEquityCurve(f: EquityFilters) {
   const params = new URLSearchParams();
   params.set("horizon_days", String(f.horizonDays));

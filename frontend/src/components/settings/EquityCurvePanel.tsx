@@ -11,16 +11,17 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 
 /* ─── EquityCurvePanel ────────────────────────────────────────────────────── *
  *
- * Reads the signal_outcomes warehouse and draws the hypothetical cumulative
- * equity of following every matured signal matching the filters. Two curves:
- *   - "Assoluta"  — compound the realised forward returns.
- *   - "Vs mercato" — compound the tone-signed excess vs the universe (the
- *     honest, beta-stripped read — flat here means "no edge over just being
- *     long the market").
+ * Reads the signal_outcomes warehouse and draws what following every matured
+ * signal matching the filters would have returned. Two curves:
+ *   - "Assoluta"  — the realised forward returns, signed by tone.
+ *   - "Vs mercato" — the tone-signed excess vs the universe (the honest,
+ *     beta-stripped read — flat here means "no edge over just being long the
+ *     market").
  *
- * It's a growth-of-1 ILLUSTRATION, not a tradeable P&L: one unit per signal,
- * sequential, no overlap/sizing/costs. Labeled as such, in keeping with the
- * platform's "don't oversell the edge" stance. */
+ * Fixed capital: one stake per independent window, split equally among its
+ * signals, and window results ADD UP. Compounding thousands of overlapping
+ * signals in sequence showed a 102% drawdown and gains in the billions of
+ * percent. Still an illustration, no costs or leverage, and it says so. */
 
 const COLORE_ASSOLUTA = "hsl(var(--primary))";
 const COLORE_NEUTRA = "#0d9488";
@@ -137,8 +138,9 @@ export function EquityCurvePanel() {
         ) : (
           <>
             {/* Summary tiles */}
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               <Stat label="Segnali" value={String(data.n_signals)} tone="muted" />
+              <Stat label="Finestre" value={String(data.n_windows)} tone="muted" />
               <Stat label="Ritorno assoluto" value={pct(data.total_return_pct)} tone={data.total_return_pct >= 0 ? "up" : "down"} />
               <Stat label="Vs mercato" value={pct(data.mkt_neutral_return_pct)} tone={data.mkt_neutral_return_pct >= 0 ? "up" : "down"} />
               <Stat label="Win rate" value={`${nf1.format(data.win_rate_pct)}%`} tone="muted" />
@@ -173,9 +175,10 @@ export function EquityCurvePanel() {
             </div>
 
             <p className="mt-2 text-xs text-muted-foreground">
-              Crescita ipotetica di 1 unità reinvestita su ogni segnale in sequenza
-              (orizzonte {data.horizon_days}g) — <strong>senza</strong> gestione degli
-              overlap, sizing o costi: è un'illustrazione, non un P&L replicabile. La
+              In ogni finestra di {data.horizon_days} sedute lo stesso capitale si divide in parti
+              uguali fra i suoi segnali, e i risultati delle finestre si sommano senza
+              reinvestirli. <strong>Senza</strong> costi né leva: è un'illustrazione, non un P&L
+              replicabile. Il campione vero sono le finestre, non i segnali. La
               curva <span className="text-teal-600 dark:text-teal-400">Vs mercato</span> è
               il segnale al netto del beta (piatta = nessun vantaggio sul mercato).
             </p>

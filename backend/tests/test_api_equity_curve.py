@@ -1,7 +1,7 @@
 """Tests for the signal equity-curve simulator (service + endpoint).
 
-Seeds the signal_outcomes warehouse directly and checks the cumulative
-compounding, filters, and drawdown math.
+Seeds the signal_outcomes warehouse directly and checks the arithmetic of the
+independent windows, the filters and the drawdown.
 """
 from __future__ import annotations
 
@@ -86,17 +86,52 @@ def test_empty_warehouse(client):
     assert b["total_return_pct"] == 0.0
 
 
-def test_compound_equity(db, client):
-    # three +5% signals on distinct dates → 1.05^3 ≈ 1.157625 → +15.76%
-    for i in range(3):
-        _mk(db, fwd_return=0.05, signal_date=date(2026, 6, 1 + i))
+def test_windows_add_up_and_are_not_reinvested(db, client):
+    # tre +5% in tre finestre diverse → +15%, non 1,05³ = +15,76%
+    for mese in (3, 5, 7):
+        _mk(db, fwd_return=0.05, signal_date=date(2026, mese, 1))
     db.commit()
     b = client.get("/api/rule-performance/equity-curve").json()
-    assert b["n_signals"] == 3
-    assert b["total_return_pct"] == pytest.approx(15.76, abs=0.05)
-    assert len(b["points"]) == 3
-    assert b["points"][-1]["equity"] == pytest.approx(1.1576, abs=0.001)
+    assert (b["n_signals"], b["n_windows"], len(b["points"])) == (3, 3, 3)
+    assert b["total_return_pct"] == 15.0
+    assert [p["equity"] for p in b["points"]] == [1.05, 1.1, 1.15]
     assert b["win_rate_pct"] == 100.0
+
+
+def test_overlapping_signals_share_one_stake(db, client):
+    """Dieci segnali negli stessi giorni sono UNA scommessa divisa in dieci, non
+    dieci guadagni in fila: qui il reinvestimento avrebbe dato +159%."""
+    for i in range(10):
+        _mk(db, fwd_return=0.10, excess=0.04, signal_date=date(2026, 6, 1 + i))
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    assert (b["n_signals"], b["n_windows"]) == (10, 1)
+    assert (b["total_return_pct"], b["mkt_neutral_return_pct"]) == (10.0, 4.0)
+    assert b["points"] == [{"date": "2026-06-10", "equity": 1.1, "equity_mkt_neutral": 1.04}]
+
+
+def test_a_bear_signal_on_a_stock_that_soared_cannot_flip_the_curve(db, client):
+    """⚠️ Il numero impossibile del 2026-12-23: un ribassista a +128,9% rendeva
+    negativo il capitale, e da li' ogni guadagno contava come perdita. In
+    produzione: ribasso massimo 102,3% e +951 miliardi per cento."""
+    _mk(db, tone="bear", fwd_return=1.289, excess=-1.2, abs_hit=0, signal_date=date(2026, 3, 1))
+    _mk(db, tone="bull", fwd_return=0.10, excess=0.10, signal_date=date(2026, 5, 1))
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    assert [p["equity"] for p in b["points"]] == [0.0, 0.1]      # perde la quota, non di piu'
+    assert [p["equity_mkt_neutral"] for p in b["points"]] == [0.0, 0.1]
+    assert (b["total_return_pct"], b["max_drawdown_pct"]) == (-90.0, 100.0)
+
+
+def test_a_window_without_benchmark_does_not_move_the_market_neutral_leg(db, client):
+    _mk(db, fwd_return=0.10, excess=0.04)
+    _mk(db, fwd_return=0.20, excess=0.0, signal_date=date(2026, 6, 2))
+    db.flush()                     # la sessione di prova non lo fa da sola
+    db.query(SignalOutcome).filter(SignalOutcome.fwd_return > 0.15).update({"mkt_neutral_excess": None})
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    # Senza riferimento il segnale manca dalla media, non vale zero.
+    assert (b["total_return_pct"], b["mkt_neutral_return_pct"]) == (15.0, 4.0)
 
 
 def test_detector_filter_and_list(db, client):
@@ -120,9 +155,9 @@ def test_horizon_filter(db, client):
 
 
 def test_max_drawdown(db, client):
-    # +10% then -20% → equity 1.1 then 0.88; peak 1.1 → dd = (1.1-0.88)/1.1 ≈ 20%
+    # +10% poi -20% in due finestre → 1,1 e 0,9: dal massimo mancano 20 punti
     _mk(db, fwd_return=0.10, signal_date=date(2026, 6, 1))
-    _mk(db, fwd_return=-0.20, abs_hit=0, signal_date=date(2026, 6, 2))
+    _mk(db, fwd_return=-0.20, abs_hit=0, signal_date=date(2026, 8, 1))
     db.commit()
     b = client.get("/api/rule-performance/equity-curve").json()
     assert b["max_drawdown_pct"] == pytest.approx(20.0, abs=0.1)

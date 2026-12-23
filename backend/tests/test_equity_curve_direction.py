@@ -1,4 +1,4 @@
-"""The equity curve must compound what FOLLOWING the signal returned.
+"""The equity curve must add up what FOLLOWING the signal returned.
 
 It compounded the stock's raw forward return instead, so a bear signal on a
 stock that fell read as a loss:
@@ -12,10 +12,10 @@ Three numbers in one panel, two of them agreeing and one disagreeing, on a
 curve presented as the outcome of following the signal. `abs_hit` flips for
 bear at maturation (`signal_outcome_service:255`) and so does
 `mkt_neutral_excess` (line 261); only `fwd_return` stays the underlying's own
-return, which is correct for what it is and wrong to compound directly.
+return, which is correct for what it is and wrong to add up directly.
 
-The panel already warns that sequential compounding without overlap, sizing
-and costs is illustrative. That declared limit does not cover a sign error.
+The panel already warns that a simulation without costs is illustrative. That
+declared limit does not cover a sign error.
 """
 
 from datetime import UTC, date, datetime
@@ -107,7 +107,7 @@ class TestABearSignalOnAFallingStockIsAWin:
 
 
 class TestBullIsUnchanged:
-    def test_a_bull_signal_on_a_rising_stock_still_compounds_up(self, db: Session):
+    def test_a_bull_signal_on_a_rising_stock_still_goes_up(self, db: Session):
         _outcome(db, tone="bull", fwd_return=0.10)
 
         assert perf.compute_equity_curve(db)["total_return_pct"] == pytest.approx(10.0)
@@ -151,5 +151,5 @@ class TestDrawdown:
 
         curve = perf.compute_equity_curve(db)
 
-        # Peak 1.10, then 1.10 * 0.80 = 0.88 → 20% off the peak.
+        # Due finestre: massimo 1,10, poi 0,90 → 20 punti sotto il massimo.
         assert curve["max_drawdown_pct"] == pytest.approx(20.0)
