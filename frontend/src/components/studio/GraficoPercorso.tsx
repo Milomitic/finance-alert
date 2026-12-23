@@ -78,10 +78,10 @@ export function Escursioni({ e, base, orizzonte }: { e: EscursioniT; base?: Escu
       <Tessere tessere={[
         { nome: "Discesa massima", valore: pct(e.mae_mediana, 1), tono: tono(e.mae_mediana),
           sotto: [sottoBase(base?.mae_mediana), `1 su 10 oltre ${pct(e.mae_p10, 1)}`].filter(Boolean).join(" · "),
-          aiuto: "Il punto più basso toccato nella finestra, dal prezzo d'ingresso. Mediana dei casi." },
+          aiuto: "Il punto più basso toccato nella finestra, rispetto all'ingresso. Mediana dei casi." },
         { nome: "Salita massima", valore: pct(e.mfe_mediana, 1), tono: tono(e.mfe_mediana),
           sotto: [sottoBase(base?.mfe_mediana), `1 su 10 oltre ${pct(e.mfe_p90, 1)}`].filter(Boolean).join(" · "),
-          aiuto: "Il punto più alto toccato nella finestra, dal prezzo d'ingresso. Mediana dei casi." },
+          aiuto: "Il punto più alto toccato nella finestra, rispetto all'ingresso. Mediana dei casi." },
         ...(e.calo_prima_mediana != null ? [{
           nome: "Calo prima del massimo", valore: pct(e.calo_prima_mediana, 1), tono: tono(e.calo_prima_mediana),
           sotto: [sottoBase(base?.calo_prima_mediana),

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -77,9 +77,9 @@ describe("ModuloStudio", () => {
     monta("simbolo=AAPL&modello=primo_passaggio");
     expect(screen.getByLabelText("Verso dell'operazione")).toHaveValue("long");
     expect(screen.getByLabelText(/Obiettivo in percentuale/)).toHaveValue(8);
-    expect(screen.queryByLabelText("Al netto di un riferimento")).toBeNull();     // non vale qui
+    expect(screen.queryByRole("combobox", { name: /Contro/ })).toBeNull();     // non vale qui
     fireEvent.click(screen.getByRole("button", { name: "Dopo un movimento" }));
-    fireEvent.change(screen.getByLabelText("Al netto di un riferimento"), { target: { value: "^GSPC" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /Contro/ }), { target: { value: "^GSPC" } });
     expect(ultima?.netto).toBe("^GSPC");
     fireEvent.click(screen.getByRole("button", { name: "Cali e recuperi" }));
     expect(screen.getByLabelText(/Soglia del calo/)).toHaveValue(10);
@@ -101,5 +101,67 @@ describe("ModuloStudio, dopo un segnale (FA-202)", () => {
   it("un detector ritirato arrivato da un link resta selezionato", () => {
     monta("simbolo=AAPL&modello=dopo_segnale&detector=adx_confirmation");
     expect(screen.getByLabelText("Segnale del motore")).toHaveValue("adx_confirmation");
+  });
+});
+
+describe("ModuloStudio: «Contro» e la condizione sul rapporto (FA-203)", () => {
+  const nomeGruppo = "Condizione su";
+
+  it("l'interruttore compare solo con «Contro» pieno e nei due modelli", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    expect(screen.queryByRole("group", { name: nomeGruppo })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: /Contro/ }), { target: { value: "tsm" } });
+    expect(ultima?.netto).toBe("TSM");
+    expect(screen.getByRole("group", { name: nomeGruppo })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "il rapporto AAPL/TSM" }));
+    expect(ultima?.su).toBe("rapporto");
+    // La frase della domanda non parla più del prezzo di AAPL da solo.
+    expect(screen.getByText("Se il rapporto fra")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stagionalità" }));
+    expect(screen.queryByRole("group", { name: nomeGruppo })).toBeNull();
+  });
+
+  it("«Contro» uguale al simbolo blocca il calcolo e lo dice", () => {
+    monta("simbolo=AAPL&modello=dopo_livello");
+    fireEvent.change(screen.getByRole("combobox", { name: /Contro/ }), { target: { value: "aapl" } });
+    expect(screen.getByRole("button", { name: "Calcola" })).toBeDisabled();
+    expect(screen.getByText(/scegli un simbolo diverso/i)).toBeInTheDocument();
+  });
+
+  it("senza testo «Contro» suggerisce i cinque riferimenti", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    fireEvent.focus(screen.getByRole("combobox", { name: /Contro/ }));
+    const lista = within(screen.getByRole("listbox", { name: "Suggerimenti" }));
+    expect(lista.getAllByRole("option")).toHaveLength(5);
+    expect(lista.getByRole("option", { name: /S&P 500/ })).toBeInTheDocument();
+  });
+});
+
+describe("ModuloStudio: rifiniture di «Contro» (FA-203)", () => {
+  it("in «Contro» si può scrivere uno spazio, e il nome si cerca", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    const campo = screen.getByRole("combobox", { name: /Contro/ });
+    fireEvent.change(campo, { target: { value: "euro " } });
+    expect(campo).toHaveValue("EURO ");
+  });
+
+  it("col rapporto, lo stato non è più «del prezzo»", () => {
+    monta("simbolo=AAPL&modello=dopo_livello&netto=TSM&su=rapporto");
+    expect(screen.getByRole("combobox", { name: "Stato in cui entra il rapporto" })).toBeInTheDocument();
+  });
+
+  it("la lista dei suggerimenti non esce dal lato destro dello schermo", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    const campo = screen.getByRole("combobox", { name: /Contro/ });
+    const larghezza = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+    campo.getBoundingClientRect = () => ({ left: 147 }) as DOMRect;
+    try {
+      fireEvent.focus(campo);
+      // 375 - 16 di margine - (147 + 288 di lista) = -76
+      expect(screen.getByRole("listbox", { name: "Suggerimenti" }).style.left).toBe("-76px");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: larghezza });
+    }
   });
 });

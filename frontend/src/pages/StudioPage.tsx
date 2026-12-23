@@ -12,7 +12,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
-import { CON_NETTO, CONDIZIONI, CONTESTI, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri } from "@/lib/studio";
+import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri, usaRapporto } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -129,9 +129,12 @@ function Risultato({ p, onEsempio }: {
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
+  // FA-203: chiesto il rapporto di un simbolo con se stesso (link a mano). Senza
+  // questo la pagina risponderebbe in silenzio a un'altra domanda, sul prezzo.
+  const rapportoImpossibile = p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && controSeStesso(p);
   const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut>({
     queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
-      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono],
+      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono, usaRapporto(p)],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
@@ -149,16 +152,24 @@ function Risultato({ p, onEsempio }: {
       if (p.modello === "cali") return studio.cali({ simbolo: p.simbolo, soglia_pct: p.sogliaCali }, signal);
       if (p.modello === "cono") return studio.cono({ simbolo: p.simbolo, orizzonte: p.orizzonte }, signal);
       const contesto = p.contesto || undefined;
+      const su = usaRapporto(p) ? "rapporto" : undefined;
       if (p.modello === "dopo_livello") {
-        return studio.dopoLivello({ simbolo: p.simbolo, condizione: p.condizione, orizzonte: p.orizzonte, netto, contesto }, signal);
+        return studio.dopoLivello({ simbolo: p.simbolo, condizione: p.condizione, orizzonte: p.orizzonte, netto, su, contesto }, signal);
       }
       return studio.dopoMovimento({ simbolo: p.simbolo, sedute: p.sedute, soglia_pct: p.soglia,
-        orizzonte: p.orizzonte, netto, contesto }, signal);
+        orizzonte: p.orizzonte, netto, su, contesto }, signal);
     },
-    enabled: p.simbolo !== "" && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
+    enabled: p.simbolo !== "" && !rapportoImpossibile && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
     staleTime: 10 * 60_000,
   });
   if (p.simbolo === "") return <Esempi onScegli={onEsempio} />;
+  if (rapportoImpossibile) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Non si può fare il rapporto di {p.simbolo} con se stesso: scegli un simbolo diverso in «Contro».
+      </p>
+    );
+  }
   if (q.isError && q.error instanceof ApiError && q.error.status === 404) {
     // D-82: un simbolo sconosciuto non e' un guasto del server.
     return (
@@ -193,15 +204,24 @@ function Risultato({ p, onEsempio }: {
     const r = q.data as DopoMovimento & DopoLivello;
     const stato = CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione;
     const contesto = r.contesto ? CONTESTI.find((c) => c.id === r.contesto?.nome)?.label ?? r.contesto.nome : null;
+    // FA-203: chi si muove, in ogni frase della pagina.
+    const rapporto = usaRapporto(p);
+    const soggetto = rapporto ? `il rapporto ${p.simbolo}/${nomeRiferimento(p.netto)}` : p.simbolo;
     return (
       <Scheletro
         frase={<>
           {livello
-            ? <>{p.orizzonte} sedute dopo ogni volta che {p.simbolo} è entrato {stato} (il primo giorno, non ogni giorno dentro)</>
-            : <>{p.orizzonte} sedute dopo ogni giorno in cui {p.simbolo} si era mosso di {sogliaInFrase(p.soglia)}
+            ? <>{p.orizzonte} sedute dopo ogni volta che {soggetto} è entrato {stato} (il primo giorno, non ogni giorno dentro)</>
+            : <>{p.orizzonte} sedute dopo ogni giorno in cui {soggetto} si era mosso di {sogliaInFrase(p.soglia)}
               {p.soglia < 0 ? " o peggio" : " o più"} in {p.sedute} sedute</>}
           {contesto ? `, solo con ${contesto} il giorno prima` : ""}
-          {p.netto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
+          {p.netto && !rapporto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
+          {rapporto && r.sedute_comuni != null && r.dal && r.al && (
+            <span className="text-muted-foreground">
+              {" "}{r.sedute_comuni} sedute in comune, dal {giorno(r.dal)} al {giorno(r.al)}. Un +3% qui significa che {p.simbolo} ha
+              battuto {nomeRiferimento(p.netto)}, non che {p.simbolo} è salito; ciascuno vale nella propria valuta.
+            </span>
+          )}
           {r.contesto && r.base_contesto && (
             <span className="text-muted-foreground">
               {" "}Il solo contesto, in ogni giorno, dà una mediana di {pct(r.base_contesto.mediana, 1)}: è il confronto per capire
@@ -211,8 +231,8 @@ function Risultato({ p, onEsempio }: {
           )}
         </>}
         verdetto={<>
-          {livello && r.oggi && <StatoOggi oggi={r.oggi} simbolo={p.simbolo} stato={stato} />}
-          {!livello && r.oggi && <CondizioneOggi oggi={r.oggi as NonNullable<DopoMovimento["oggi"]>} simbolo={p.simbolo} sedute={p.sedute} />}
+          {livello && r.oggi && <StatoOggi oggi={r.oggi} soggetto={soggetto} stato={stato} />}
+          {!livello && r.oggi && <CondizioneOggi oggi={r.oggi as NonNullable<DopoMovimento["oggi"]>} soggetto={soggetto} sedute={p.sedute} />}
           <RigaVerdetto c={r} finestre={r.condizione.finestre} />
           <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
         </>}
@@ -225,7 +245,7 @@ function Risultato({ p, onEsempio }: {
             <Titolo>Percorso</Titolo>
             {/* FA-194: il percorso, non solo il punto d'arrivo. */}
             <GraficoPercorso percorso={r.percorso}
-              etichetta={`Rendimento cumulato di ${p.simbolo} nelle ${p.orizzonte} sedute dopo il movimento`} />
+              etichetta={`Rendimento cumulato ${rapporto ? "del rapporto " + p.simbolo + "/" + nomeRiferimento(p.netto) : "di " + p.simbolo} nelle ${p.orizzonte} sedute dopo il movimento`} />
             <LegendaPercorso conSingoli={false} />
           </>
         ) : undefined}
@@ -233,7 +253,7 @@ function Risultato({ p, onEsempio }: {
         dettagli={<>
           {!livello && (
             <GrigliaSensibilita simbolo={p.simbolo} sedute={p.sedute} soglia={p.soglia} orizzonte={p.orizzonte}
-              netto={p.netto || undefined} />
+              netto={p.netto || undefined} su={rapporto ? "rapporto" : undefined} />
           )}
           <Dettagli titolo="Tabella completa">
             <TabellaMisure righe={[
@@ -367,7 +387,8 @@ function Risultato({ p, onEsempio }: {
 function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) {
   const Icona = ICONA_MODELLO[p.modello] ?? LineChart;
   const modello = MODELLI.find((m) => m.id === p.modello)?.label;
-  const netto = p.netto && CON_NETTO.includes(p.modello) ? nomeRiferimento(p.netto) : null;
+  const rapporto = usaRapporto(p);
+  const netto = !rapporto && p.netto && CON_NETTO.includes(p.modello) ? nomeRiferimento(p.netto) : null;
   return (
     <div className="relative border-b bg-gradient-to-r from-primary/[0.08] via-primary/[0.03] to-transparent px-4 py-3 xl:px-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -377,14 +398,15 @@ function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) 
         {/* Il nome accessibile e' la frase intera: il calcolo del nome toglie gli
             spazi ai bordi di ogni elemento, e «AAPL·Dopo un movimento» non si legge. */}
         <h2 className="min-w-0 text-lg font-bold tracking-tight"
-          aria-label={`${p.simbolo} · ${modello}${netto ? ` · al netto di ${netto}` : ""}`}>
+          aria-label={`${p.simbolo} · ${modello}${netto ? ` · al netto di ${netto}` : ""}${rapporto ? ` · rapporto con ${nomeRiferimento(p.netto)}` : ""}`}>
           <span className="font-mono">{p.simbolo}</span>
           <span className="text-muted-foreground" aria-hidden> · </span>
           <span>{modello}</span>
         </h2>
         <span className="flex flex-wrap gap-1.5 text-xs">
-          <span className="rounded-full border bg-background/60 px-2 py-0.5 text-muted-foreground">{riassunto(p).split(" · ").slice(1).join(" · ")}</span>
+          <span className="rounded-full border bg-background/60 px-2 py-0.5 text-muted-foreground">{domanda(p).split(" · ").slice(1).join(" · ")}</span>
           {netto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">al netto di {netto}</span>}
+          {rapporto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">rapporto con {nomeRiferimento(p.netto)}</span>}
         </span>
         <CopiaLink />
       </div>
@@ -443,31 +465,28 @@ const SORPRESA_IN_FRASE: Record<"tutte" | "battute" | "mancate", string> = {
 
 /** F1: la condizione dello studio e' vera oggi? Se si', i casi descrivono la
  *  situazione di adesso; se no, una che adesso non c'e'. */
-function CondizioneOggi({ oggi, simbolo, sedute }: {
-  oggi: { data: string; mossa: number; dentro: boolean }; simbolo: string; sedute: number;
+function CondizioneOggi({ oggi, soggetto, sedute }: {
+  oggi: { data: string; mossa: number; dentro: boolean }; soggetto: string; sedute: number;
 }) {
-  const [a, m, g] = oggi.data.split("-");
-  const quando = `${Number(g)}/${Number(m)}/${a}`;
+  const quando = giorno(oggi.data);
   return oggi.dentro ? (
     <Avviso titolo="La condizione è vera oggi" livello="esce" icona={Radar}>
-      {" "}— {simbolo} ha fatto <span className="font-semibold tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
+      {" "}— {soggetto} ha fatto <span className="font-semibold tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
       ultime {sedute} sedute (al {quando}): i casi qui sotto descrivono situazioni come quella di adesso.
     </Avviso>
   ) : (
     <p className="text-xs text-muted-foreground">
-      Oggi la condizione non c&apos;è: {simbolo} ha fatto <span className="tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
+      Oggi la condizione non c&apos;è: {soggetto} ha fatto <span className="tabular-nums">{pct(oggi.mossa, 1)}</span> nelle
       ultime {sedute} sedute (al {quando}).
     </p>
   );
 }
 
 /** F4: il prezzo e' nello stato oggi? `valore` e' l'RSI o uno scarto. */
-function StatoOggi({ oggi, simbolo, stato }: {
-  oggi: { data: string; dentro: boolean; valore: number | null }; simbolo: string; stato: string;
+function StatoOggi({ oggi, soggetto, stato }: {
+  oggi: { data: string; dentro: boolean; valore: number | null }; soggetto: string; stato: string;
 }) {
-  const [a, m, g] = oggi.data.split("-");
-  const quando = `${Number(g)}/${Number(m)}/${a}`;
-  const testo = `${simbolo} oggi (al ${quando}) ${oggi.dentro ? "è" : "non è"} ${stato}.`;
+  const testo = `${soggetto} oggi (al ${giorno(oggi.data)}) ${oggi.dentro ? "è" : "non è"} ${stato}.`;
   return oggi.dentro ? (
     <Avviso titolo="Lo stato c'è oggi" livello="esce" icona={Radar}>
       {" "}— {testo} I casi contano solo il primo giorno di ogni ingresso.
@@ -477,12 +496,25 @@ function StatoOggi({ oggi, simbolo, stato }: {
   );
 }
 
-/** La domanda in una riga, per il modulo chiuso su telefono. */
+/** «2/3/2020» da «2020-03-02», senza passare da un fuso orario. */
+function giorno(iso: string): string {
+  const [a, m, g] = iso.split("-");
+  return `${Number(g)}/${Number(m)}/${a}`;
+}
+
 function nomeRiferimento(s: string): string {
   return RIFERIMENTI.find((r) => r.id === s)?.label ?? s;
 }
 
+/** La domanda in una riga (modulo chiuso, recenti, nome dello studio salvato):
+ *  il riferimento ne fa parte, o due domande diverse avrebbero lo stesso nome. */
 function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
+  if (usaRapporto(p)) return `${domanda(p)} · rapporto con ${nomeRiferimento(p.netto)}`;
+  if (p.netto && CON_NETTO.includes(p.modello)) return `${domanda(p)} · al netto di ${nomeRiferimento(p.netto)}`;
+  return domanda(p);
+}
+
+function domanda(p: ReturnType<typeof parametriDaUrl>): string {
   if (p.modello === "stagionalita") return `${p.simbolo} · stagionalità`;
   if (p.modello === "primo_passaggio") return `${p.simbolo} · +${p.target}% / −${p.stop}% · ${p.orizzonte} sedute`;
   if (p.modello === "cali") return `${p.simbolo} · cali oltre il ${p.sogliaCali}%`;
@@ -517,7 +549,9 @@ export default function StudioPage() {
   const [urlPrec, setUrlPrec] = useState(chiaveUrl);
   const voce = (q: URLSearchParams): StudioRecente | null => {
     const pp = parametriDaUrl(q);
-    return pp.simbolo === "" ? null : { query: urlDaParametri(pp).toString(), testo: riassunto(pp) };
+    // Una domanda impossibile non entra nei recenti: la riaprirebbe come un'altra.
+    const impossibile = pp.su === "rapporto" && controSeStesso(pp);
+    return pp.simbolo === "" || impossibile ? null : { query: urlDaParametri(pp).toString(), testo: riassunto(pp) };
   };
   // U3: la lista a schermo si aggiorna in render (pura), la scrittura nel
   // browser in un effetto che non tocca lo stato.

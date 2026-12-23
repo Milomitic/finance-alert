@@ -79,4 +79,10 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
    * senza righe in `esiti_orizzonti` 813 e 1.359. 1.800 distingue le due. */
   { path: "/studio?simbolo=AAPL&modello=dopo_segnale&detector=trend_pullback",
     nome: "Studio", minChars: 1800 },
+  /* FA-203: lo Studio con la condizione sul rapporto fra due titoli del seme
+   * (i mercati non hanno barre e il gate gira senza rete). La soglia e' bassa
+   * perche' sui 260 giorni seminati ci siano casi; il pavimento sta sopra il
+   * modulo da solo (813 caratteri a 375px, 1.359 piu' largo). */
+  { path: "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-2&sedute=5&orizzonte=5&netto=TSM&su=rapporto",
+    nome: "Studio rapporto", minChars: 1800 },
 ];

@@ -4,10 +4,11 @@ import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
 import { api } from "@/api/client";
 import { stocks } from "@/api/stocks";
 import { Button } from "@/components/ui/button";
+import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { getAlertKindMeta, SIGNAL_NAMES } from "@/lib/alertMeta";
-import { CON_CONTESTO, CON_NETTO, type Condizione, CONDIZIONI, CONTESTI, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI } from "@/lib/studio";
+import { CON_CONTESTO, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, usaRapporto } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -27,10 +28,25 @@ type SerieMacro = { id: string; nome: string; rilasci: number };
  *  G5 (2026-12-03): un combobox vero invece del `<datalist>` nativo, che
  *  cambiava aspetto da un browser all'altro, in alcuni non mostrava il nome e
  *  non distingueva un titolo da un mercato. */
-export function CampoSimbolo({ valore, onCambia }: { valore: string; onCambia: (v: string) => void }) {
+export function CampoSimbolo({ valore, onCambia, etichetta = "Simbolo: un titolo o un mercato", segnaposto = "AAPL, ^GSPC", predefiniti = [] }: {
+  valore: string;
+  onCambia: (v: string) => void;
+  /** Il nome accessibile: due campi sulla stessa pagina non possono avere lo stesso. */
+  etichetta?: string;
+  segnaposto?: string;
+  /** I suggerimenti a campo vuoto. */
+  predefiniti?: readonly { id: string; label: string }[];
+}) {
   const id = useId();
   const [aperto, setAperto] = useState(false);
   const [attivo, setAttivo] = useState(-1);
+  // La lista e' larga 288px (l'80% dello schermo se e' meno): quanto va
+  // spostata a sinistra perche' un campo a meta' riga non la faccia uscire.
+  const [spostamento, setSpostamento] = useState(0);
+  const misura = (campo: HTMLInputElement) => {
+    const larga = Math.min(288, window.innerWidth * 0.8);
+    setSpostamento(Math.min(0, window.innerWidth - 16 - (campo.getBoundingClientRect().left + larga)));
+  };
   const q = valore.trim();
   const mercati = useLiveAssets({ attivo: q.length > 0 });
   const titoli = useQuery({
@@ -40,13 +56,16 @@ export function CampoSimbolo({ valore, onCambia }: { valore: string; onCambia: (
     staleTime: 60_000,
   });
   const qq = q.toLowerCase();
-  const suggeriti = [
+  const trovati = [
     ...(mercati.data?.assets ?? [])
       .filter((a) => a.symbol.toLowerCase().includes(qq) || a.name.toLowerCase().includes(qq))
       .map((a) => ({ valore: a.symbol, nome: a.name, tipo: "Mercato" })),
     ...(titoli.data?.items ?? []).map((t) => ({ valore: t.stock.ticker, nome: t.stock.name ?? "", tipo: "Titolo" })),
   ].slice(0, 12);
-  const mostra = aperto && q.length > 0 && suggeriti.length > 0;
+  const suggeriti = q.length > 0
+    ? trovati
+    : predefiniti.map((r) => ({ valore: r.id, nome: r.label, tipo: "Mercato" }));
+  const mostra = aperto && suggeriti.length > 0;
   const scegli = (v: string) => {
     onCambia(v);
     setAperto(false);
@@ -70,15 +89,15 @@ export function CampoSimbolo({ valore, onCambia }: { valore: string; onCambia: (
   };
   return (
     <span className="relative inline-block">
-      <input aria-label="Simbolo: un titolo o un mercato" value={valore} placeholder="AAPL, ^GSPC"
+      <input aria-label={etichetta} value={valore} placeholder={segnaposto}
         role="combobox" aria-expanded={mostra} aria-controls={`${id}-lista`} aria-autocomplete="list"
         aria-activedescendant={mostra && attivo >= 0 ? `${id}-${attivo}` : undefined}
         onChange={(e) => { onCambia(e.target.value); setAperto(true); setAttivo(-1); }}
-        onFocus={() => setAperto(true)} onBlur={() => setAperto(false)} onKeyDown={tasto}
+        onFocus={(e) => { misura(e.currentTarget); setAperto(true); }} onBlur={() => setAperto(false)} onKeyDown={tasto}
         className={cn(CAMPO, "w-28 font-semibold uppercase")} autoComplete="off" />
       {mostra && (
-        <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti"
-          className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 max-w-[80vw] overflow-y-auto rounded-md border bg-popover py-1 text-sm leading-normal shadow-md">
+        <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti" style={{ left: spostamento }}
+          className="absolute top-full z-20 mt-1 max-h-72 w-72 max-w-[80vw] overflow-y-auto rounded-md border bg-popover py-1 text-sm leading-normal shadow-md">
           {suggeriti.map((s, i) => (
             <li key={`${s.tipo}-${s.valore}`} id={`${id}-${i}`} role="option" aria-selected={i === attivo}
               // mousedown: il clic arriva prima del blur che chiuderebbe la lista.
@@ -132,7 +151,12 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
     e.preventDefault();
     onCalcola();
   };
-  const incompleta = bozza.simbolo.trim() === "" || (bozza.modello === "evento" && bozza.tipo === "macro" && !bozza.serie);
+  const uguali = controSeStesso(bozza);
+  const incompleta = bozza.simbolo.trim() === "" || uguali || (bozza.modello === "evento" && bozza.tipo === "macro" && !bozza.serie);
+  // FA-203: con la condizione sul rapporto la domanda non parla del prezzo di A.
+  const rapporto = usaRapporto(bozza);
+  const nomeA = bozza.simbolo.trim().toUpperCase() || "A";
+  const nomeB = bozza.netto.trim();
   const sceso = bozza.soglia < 0;
   const entita = Math.abs(bozza.soglia);
   const simbolo = <CampoSimbolo valore={bozza.simbolo} onCambia={(v) => imposta({ simbolo: v })} />;
@@ -162,7 +186,8 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm leading-8">
         {bozza.modello === "dopo_movimento" && (
           <>
-            <span>Se</span>{simbolo}<span>è</span>
+            <span>{rapporto ? "Se il rapporto fra" : "Se"}</span>{simbolo}
+            {rapporto && <span>e {nomeB}</span>}<span>è</span>
             <select aria-label="Verso del movimento" className={CAMPO} value={sceso ? "giu" : "su"}
               onChange={(e) => imposta({ soglia: (e.target.value === "giu" ? -1 : 1) * Math.max(1, entita) })}>
               <option value="giu">sceso</option>
@@ -181,8 +206,9 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
         {bozza.modello === "dopo_livello" && (
           <>
             {/* F4: il caso e' il primo giorno nello stato, non ogni giorno dentro. */}
-            <span>Quando</span>{simbolo}<span>è entrato</span>
-            <select aria-label="Stato in cui entra il prezzo" className={cn(CAMPO, "max-w-full")} value={bozza.condizione}
+            <span>{rapporto ? "Quando il rapporto fra" : "Quando"}</span>{simbolo}
+            {rapporto && <span>e {nomeB}</span>}<span>è entrato</span>
+            <select aria-label={rapporto ? "Stato in cui entra il rapporto" : "Stato in cui entra il prezzo"} className={cn(CAMPO, "max-w-full")} value={bozza.condizione}
               onChange={(e) => imposta({ condizione: e.target.value as Condizione })}>
               {CONDIZIONI.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
@@ -297,17 +323,30 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
         </label>
       )}
       {CON_NETTO.includes(bozza.modello) && (
-        // FA-197: l'esito al netto di un riferimento; la condizione resta sul prezzo.
-        <label className="flex flex-wrap items-center gap-1.5 text-sm">
-          <span className="text-muted-foreground">Al netto di</span>
-          <select aria-label="Al netto di un riferimento" className={CAMPO} value={bozza.netto}
-            onChange={(e) => imposta({ netto: e.target.value })}>
-            <option value="">nessun riferimento</option>
-            {RIFERIMENTI.filter((r) => r.id !== bozza.simbolo.trim().toUpperCase()).map((r) => (
-              <option key={r.id} value={r.id}>{r.label}</option>
-            ))}
-          </select>
-        </label>
+        // FA-197: l'esito al netto di un riferimento. FA-203: il riferimento e'
+        // libero, e la condizione puo' stare sul rapporto.
+        <div className="space-y-2 text-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground" aria-hidden>Contro</span>
+            <CampoSimbolo valore={bozza.netto} onCambia={(v) => imposta({ netto: v.toUpperCase() })}
+              etichetta="Contro: il riferimento, facoltativo" segnaposto="nessuno"
+              predefiniti={RIFERIMENTI.filter((r) => r.id !== bozza.simbolo.trim().toUpperCase())} />
+          </div>
+          {uguali && (
+            <p className="text-xs text-muted-foreground">«Contro» è uguale al simbolo: scegli un simbolo diverso.</p>
+          )}
+          {CON_RAPPORTO.includes(bozza.modello) && nomeB !== "" && !uguali && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground" aria-hidden>Condizione su</span>
+              {/* A capo: due simboli lunghi non stanno su una riga a 375px. */}
+              <Segmentato etichetta="Condizione su" valore={bozza.su} onCambia={(su) => imposta({ su })} className="max-w-full flex-wrap"
+                voci={[
+                  { id: "prezzo", label: `il prezzo di ${nomeA}`, titolo: "La mossa è quella del prezzo; il riferimento entra solo nell'esito." },
+                  { id: "rapporto", label: `il rapporto ${nomeA}/${nomeB}`, titolo: "Mossa ed esito sono entrambi sul rapporto fra i due." },
+                ]} />
+            </div>
+          )}
+        </div>
       )}
 
       <div className="flex items-center gap-2">

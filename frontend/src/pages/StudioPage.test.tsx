@@ -509,3 +509,91 @@ describe("dopo un segnale (FA-202)", () => {
     expect(screen.queryByText(/né fra i mercati/)).toBeNull();
   });
 });
+
+describe("StudioPage: la condizione sul rapporto (FA-203)", () => {
+  const url = "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21&netto=%5EGSPC&su=rapporto";
+  const risposta = {
+    simbolo: "AAPL", netto: "^GSPC", su: "rapporto", dal: "2020-03-02", al: "2026-12-18", sedute_comuni: 1712,
+    condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+    intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+    parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 },
+    oggi: { data: "2026-12-18", mossa: -0.04, dentro: false },
+    percorso: [{ seduta: 0, media: 0 }, { seduta: 1, media: 0.01 }],
+  };
+
+  it("chiede il rapporto e non nomina il prezzo di A da solo", async () => {
+    risposte["/api/studio/dopo_movimento"] = risposta;
+    chieste.length = 0;
+    const { container } = monta(url);
+    expect(await screen.findByRole("heading", { name: "AAPL · Dopo un movimento · rapporto con S&P 500" })).toBeInTheDocument();
+    await waitFor(() => expect(chieste.some((u) => u.startsWith("/api/studio/sensibilita"))).toBe(true));
+    for (const rotta of ["/api/studio/dopo_movimento", "/api/studio/sensibilita"]) {
+      const chiesta = chieste.find((u) => u.startsWith(rotta))!;
+      expect(new URLSearchParams(chiesta.split("?")[1]).get("su"), rotta).toBe("rapporto");
+    }
+    const testo = container.textContent ?? "";
+    expect(testo).toContain("ogni giorno in cui il rapporto AAPL/S&P 500 si era mosso");
+    expect(testo).toContain("il rapporto AAPL/S&P 500 ha fatto −4,0%");
+    expect(testo).toContain("1712 sedute in comune, dal 2/3/2020 al 18/12/2026");
+    expect(testo).toContain("significa che AAPL ha battuto S&P 500, non che AAPL è salito");
+    // Nessuna frase con A come soggetto della mossa.
+    expect(testo).not.toMatch(/(in cui|—|c'è:|c’è:) AAPL (si era mosso|ha fatto)/);
+    expect(testo).not.toContain("in eccesso su");
+    // Il nome dello studio (recenti e salvati) distingue le due domande.
+    expect(screen.getByRole("heading", { name: /rapporto con/ })).toBeInTheDocument();
+    expect(testo).toContain("rapporto con S&P 500");
+  });
+
+  it("col prezzo il netto resta detto, e il nome dello studio lo porta", async () => {
+    risposte["/api/studio/dopo_movimento"] = { ...risposta, su: "prezzo" };
+    chieste.length = 0;
+    const { container } = monta(url.replace("&su=rapporto", ""));
+    expect(await screen.findByRole("heading", { name: "AAPL · Dopo un movimento · al netto di S&P 500" })).toBeInTheDocument();
+    const chiesta = chieste.find((u) => u.startsWith("/api/studio/dopo_movimento"))!;
+    expect(new URLSearchParams(chiesta.split("?")[1]).has("su")).toBe(false);
+    expect(await screen.findByText(/in eccesso su S&P 500/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain("sedute in comune");
+  });
+});
+
+describe("StudioPage: rapporto, i casi ai bordi (FA-203)", () => {
+  const base = {
+    simbolo: "AAPL", netto: "TSM", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+    intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+  };
+
+  it("«dopo un livello» parla del rapporto", async () => {
+    risposte["/api/studio/dopo_livello"] = {
+      ...base, parametri: { condizione: "rsi_sotto_30", orizzonte: 21 },
+      oggi: { data: "2026-12-18", dentro: false, valore: 44 },
+    };
+    const { container } = monta("/studio?simbolo=AAPL&modello=dopo_livello&condizione=rsi_sotto_30&orizzonte=21&netto=TSM&su=rapporto");
+    expect(await screen.findByText(/il rapporto AAPL\/TSM oggi \(al 18\/12\/2026\) non è/)).toBeInTheDocument();
+    expect(container.textContent).toContain("ogni volta che il rapporto AAPL/TSM è entrato");
+  });
+
+  it("un link con «Contro» uguale al simbolo lo dice, e non chiede niente", async () => {
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&netto=AAPL&su=rapporto");
+    expect(await screen.findByText(/non si può fare il rapporto di AAPL con se stesso/i)).toBeInTheDocument();
+    expect(chieste.filter((u) => u.startsWith("/api/studio/dopo_movimento"))).toHaveLength(0);
+  });
+
+  it("«Salva» dà al nome il riferimento, e cambiare «Condizione su» rifà la richiesta", async () => {
+    risposte["/api/studio/dopo_movimento"] = { ...base, parametri: { sedute: 5, soglia_pct: -10, orizzonte: 21 } };
+    chieste.length = 0;
+    scritture.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-10&sedute=5&orizzonte=21&netto=TSM&su=rapporto");
+    await screen.findByRole("heading", { name: /rapporto con TSM/ });
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(scritture).toHaveLength(1));
+    expect((scritture[0].corpo as { nome: string }).nome).toMatch(/^AAPL · .*· rapporto con TSM$/);
+    fireEvent.click(screen.getByRole("button", { name: "il prezzo di AAPL" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calcola" }));
+    await waitFor(() => {
+      const movimenti = chieste.filter((u) => u.startsWith("/api/studio/dopo_movimento"));
+      expect(movimenti).toHaveLength(2);
+      expect(new URLSearchParams(movimenti[1].split("?")[1]).has("su")).toBe(false);
+    });
+  });
+});

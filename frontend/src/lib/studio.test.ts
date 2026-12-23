@@ -83,3 +83,29 @@ describe("dopo un segnale (FA-202)", () => {
     expect(p.tono).toBe("");
   });
 });
+
+describe("FA-203: la condizione sul rapporto nell'URL", () => {
+  const base = "simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21&netto=TSM";
+
+  it("va e torna", async () => {
+    const { parametriDaUrl, urlDaParametri, usaRapporto } = await import("@/lib/studio");
+    const p = parametriDaUrl(new URLSearchParams(`${base}&su=rapporto`));
+    expect(p.su).toBe("rapporto");
+    expect(usaRapporto(p)).toBe(true);
+    const n = urlDaParametri(p);
+    expect(n.get("su")).toBe("rapporto");
+    expect(parametriDaUrl(n)).toEqual(p);
+  });
+
+  it("col prezzo, o dove il rapporto non esiste, `su` non si scrive", async () => {
+    const { parametriDaUrl, urlDaParametri } = await import("@/lib/studio");
+    for (const q of [
+      base,
+      "simbolo=AAPL&modello=dopo_movimento&su=rapporto",               // senza «Contro»
+      "simbolo=AAPL&modello=dopo_movimento&netto=AAPL&su=rapporto",    // A = B
+      "simbolo=AAPL&modello=stagionalita&netto=TSM&su=rapporto",       // modello escluso
+    ]) {
+      expect(urlDaParametri(parametriDaUrl(new URLSearchParams(q))).has("su"), q).toBe(false);
+    }
+  });
+});
