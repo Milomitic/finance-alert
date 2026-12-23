@@ -1,5 +1,5 @@
 {
-  "_perche": "Linea di base del tema scuro (FA-175), adottata dalla candidata della corsa di CI 45732759393 (2026-11-26). Zero violazioni di contrasto su dieci rotte; le nove restanti sono strutturali (ARIA, regioni scorrevoli) e non dipendono dal tema. Arretrato misurato, non obiettivo: il gate impedisce che cresca. Si rigenera SOLO dalla candidata di CI (artefatto della parte scura), mai in locale, e solo dopo aver corretto qualcosa.",
+  "_perche": "Linea di base del tema scuro (FA-175), adottata dalla candidata della corsa di CI 45732759393 (2026-11-26). Zero violazioni di contrasto su dieci rotte; le restanti sono strutturali (ARIA, regioni scorrevoli) e non dipendono dal tema: nove all adozione, tre dal 2026-12-23 (home e calendario corretti). Arretrato misurato, non obiettivo: il gate impedisce che cresca. Si rigenera SOLO dalla candidata di CI (artefatto della parte scura), mai in locale, e solo dopo aver corretto qualcosa.",
   "rotte": {
     "/": {},
     "/alerts": {},
