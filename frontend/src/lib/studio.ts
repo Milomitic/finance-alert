@@ -42,6 +42,8 @@ export type ParametriStudio = {
   stop: number;
   /** FA-197: il simbolo di riferimento, "" = nessuno. */
   netto: string;
+  /** FA-203: su che cosa sta la condizione, il prezzo di A o il rapporto A/B. */
+  su: "prezzo" | "rapporto";
   /** FA-198 */
   sogliaCali: number;
   /** F3 (2026-12-03): solo per le trimestrali. */
@@ -83,6 +85,21 @@ export type ContestoMacro = (typeof CONTESTI)[number]["id"];
 /** Le domande che accettano il filtro di contesto. */
 export const CON_CONTESTO: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
 
+/** FA-203: le domande in cui la condizione puo' stare sul rapporto A/B. */
+export const CON_RAPPORTO: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
+
+/** «Contro» uguale al simbolo: il rapporto sarebbe costante e il server
+ *  rifiuta (422). */
+export function controSeStesso(p: ParametriStudio): boolean {
+  return CON_NETTO.includes(p.modello) && p.netto !== "" && p.netto.trim().toUpperCase() === p.simbolo.trim().toUpperCase();
+}
+
+/** La condizione sta davvero sul rapporto: l'unico proprietario della regola,
+ *  per URL, richieste e frasi. */
+export function usaRapporto(p: ParametriStudio): boolean {
+  return p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && p.netto !== "" && !controSeStesso(p);
+}
+
 function num(v: string | null, def: number, lo: number, hi: number): number {
   const n = Number(v);
   return v != null && v !== "" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
@@ -105,6 +122,7 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     target: num(sp.get("target"), 8, 0.5, 200),
     stop: num(sp.get("stop"), 5, 0.5, 90),
     netto: (sp.get("netto") ?? "").trim().toUpperCase(),
+    su: sp.get("su") === "rapporto" ? "rapporto" : "prezzo",
     sogliaCali: num(sp.get("soglia_cali"), 10, 2, 90),
     sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
     condizione: CONDIZIONI.find((c) => c.id === sp.get("condizione"))?.id ?? "rsi_sotto_30",
@@ -148,6 +166,7 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
   if (p.modello === "cono") n.set("orizzonte", String(p.orizzonte));
   if (CON_CONTESTO.includes(p.modello) && p.contesto) n.set("contesto", p.contesto);
   if (CON_NETTO.includes(p.modello) && p.netto) n.set("netto", p.netto);
+  if (usaRapporto(p)) n.set("su", "rapporto");
   return n;
 }
 

@@ -70,6 +70,13 @@ export type DopoMovimento = Confronto & {
   condizione: Misura;
   base: Misura;
   parametri: { sedute: number; soglia_pct: number; orizzonte: number };
+  /** FA-203: su che cosa sta la condizione, e le sedute su cui si e' calcolato
+   *  (col rapporto, quelle in comune fra A e B). */
+  su?: string;
+  netto?: string | null;
+  dal?: string;
+  al?: string;
+  sedute_comuni?: number;
   elenco_casi?: Caso[];
   percorso?: PuntoPercorso[];
   escursioni?: Escursioni | null;
@@ -196,15 +203,15 @@ function q(p: Record<string, string | number | undefined>): string {
 export const studio = {
   domandeDiOggi: (signal?: AbortSignal) =>
     api<{ domande: DomandaDiOggi[]; in_preparazione?: boolean }>("/api/studio/domande_di_oggi", { signal }),
-  dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
+  dopoMovimento: (p: { simbolo: string; sedute: number; soglia_pct: number; orizzonte: number; netto?: string; su?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoMovimento>(`/api/studio/dopo_movimento?${q(p)}`, { signal }),
   stagionalita: (simbolo: string, signal?: AbortSignal, netto?: string) =>
     api<Stagionalita>(`/api/studio/stagionalita?${q({ simbolo, netto })}`, { signal }),
-  dopoLivello: (p: { simbolo: string; condizione: string; orizzonte: number; netto?: string; contesto?: string }, signal?: AbortSignal) =>
+  dopoLivello: (p: { simbolo: string; condizione: string; orizzonte: number; netto?: string; su?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoLivello>(`/api/studio/dopo_livello?${q(p)}`, { signal }),
   cono: (p: { simbolo: string; orizzonte: number }, signal?: AbortSignal) =>
     api<Cono>(`/api/studio/cono?${q(p)}`, { signal }),
-  sensibilita: (p: { simbolo: string; sedute: number; soglia_pct: number; netto?: string }, signal?: AbortSignal) =>
+  sensibilita: (p: { simbolo: string; sedute: number; soglia_pct: number; netto?: string; su?: string }, signal?: AbortSignal) =>
     api<Sensibilita>(`/api/studio/sensibilita?${q(p)}`, { signal }),
   evento: (p: { simbolo: string; tipo: string; serie_macro?: string; orizzonte: number; netto?: string; sorpresa?: string }, signal?: AbortSignal) =>
     api<Evento>(`/api/studio/evento?${q(p)}`, { signal }),

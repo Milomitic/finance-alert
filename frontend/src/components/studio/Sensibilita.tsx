@@ -14,12 +14,14 @@ import { cn } from "@/lib/utils";
  * sono una famiglia di confronti: colorate solo quelle che reggono alla
  * correzione di Benjamini-Hochberg su tutte (lo decide il server). */
 
-export function GrigliaSensibilita({ simbolo, sedute, soglia, orizzonte, netto }: {
+export function GrigliaSensibilita({ simbolo, sedute, soglia, orizzonte, netto, su }: {
   simbolo: string; sedute: number; soglia: number; orizzonte: number; netto?: string;
+  /** FA-203: «rapporto» quando la condizione sta sul rapporto con `netto`. */
+  su?: "rapporto";
 }) {
   const q = useQuery<Sensibilita>({
-    queryKey: ["studio", "sensibilita", simbolo, sedute, soglia, netto ?? ""],
-    queryFn: ({ signal }) => studio.sensibilita({ simbolo, sedute, soglia_pct: soglia, netto }, signal),
+    queryKey: ["studio", "sensibilita", simbolo, sedute, soglia, netto ?? "", su ?? ""],
+    queryFn: ({ signal }) => studio.sensibilita({ simbolo, sedute, soglia_pct: soglia, netto, su }, signal),
     staleTime: 10 * 60_000,
   });
   return (
