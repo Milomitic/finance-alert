@@ -1,6 +1,34 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { auth } from "@/api/auth";
+import { ApiError } from "@/api/client";
+import type { Me } from "@/api/types";
+
+/** Chi e' connesso, coi tre casi tenuti DISTINTI: un utente, `null` = il
+ *  server dice che la sessione non c'e' (401), un errore = non si sa (server
+ *  giu', rete assente).
+ *
+ *  ⚠️ Il 401 deve diventare un DATO, non un errore. Dopo un ricaricamento
+ *  fallito React Query tiene il vecchio `data` accanto a `isError`: la guardia
+ *  leggeva l'errore e mandava al login, il login leggeva il dato e rimandava
+ *  indietro, centinaia di volte al secondo (2026-12-23). */
+async function caricaSessione(signal?: AbortSignal): Promise<Me | null> {
+  try {
+    return await auth.me(signal);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null;
+    throw e;
+  }
+}
+
+/** A sessione finita toglie dalla memoria ogni dato privato, tranne la
+ *  risposta che dice che la sessione e' finita. */
+export function scartaDatiPrivati(qc: QueryClient): void {
+  const altri = { predicate: (q: { queryKey: QueryKey }) => q.queryKey[0] !== "me" };
+  void qc.cancelQueries(altri);
+  qc.removeQueries(altri);
+}
 
 export function useMe() {
   const qc = useQueryClient();
@@ -15,7 +43,7 @@ export function useMe() {
   }, [qc]);
   return useQuery({
     queryKey: ["me"],
-    queryFn: ({ signal }) => auth.me(signal),
+    queryFn: ({ signal }) => caricaSessione(signal),
     retry: false,
     refetchOnWindowFocus: true,
   });
