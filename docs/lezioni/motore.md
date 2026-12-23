@@ -881,6 +881,51 @@ funzioni della maturazione e aggiorna SOLO le righe cambiate. Non si sa quale
 processo abbia riscritto le barre di settembre: le barre non portano un
 orario di scrittura.
 
+### ⚠️ Gli esiti partivano da un giorno che nessuno poteva conoscere (2026-12-23)
+
+Il docstring di `signal_outcome_service` diceva: «No-look-ahead is structural». Era
+falso. L'esito partiva da `alerts.signal_date`, la barra del match, e per le tre
+divergenze quella barra e' un PIVOT: si conferma cinque barre dopo, e si conferma
+perche' il prezzo ha girato. L'alert compariva in media sette giorni dopo la sua
+data, e il rendimento a cinque sedute comprendeva il rimbalzo gia' avvenuto.
+
+Misurato in produzione, in sola lettura: `macd_divergence` batteva il mercato nel
+73% dei casi dalla barra del match e nel 55% dal giorno in cui era comparsa. Fra gli
+scartati le divergenze scendevano dal 67-69% al 47-50%: il «risultato» letto a
+novembre (docs/analisi-evolutiva-2026-11-13.md, 6.2) era questo. Il difetto valeva
+anche al contrario: ogni revisione sposta `signal_date` in avanti, quindi un
+`trend_pullback` si misurava quasi dodici giorni DOPO la nascita. Di 11.864 esiti,
+7.226 cambiavano giorno di partenza.
+
+Tre cose da ricordare:
+
+- **C'era gia' una tabella con l'ancora giusta** (`esiti_orizzonti`), e la sua prova
+  di parita' ESCLUDEVA gli alert con le due date diverse, «perche' spostati da una
+  revisione». Un'esclusione spiegata bene ha nascosto il difetto: le divergenze
+  erano tutte li' dentro. Quando un controllo di parita' scarta dei casi, si
+  guarda chi scarta.
+- **La tabella degli esiti faceva anche da orologio alla deduplica**: «esiste un
+  esito?» voleva dire «l'orizzonte e' finito?» solo perche' le due partenze
+  coincidevano. Correggere la misura e basta avrebbe fatto nascere doppioni. La
+  regola ora e' scritta per quello che era (`_orizzonte_concluso`), e gli alert
+  che nascono sono gli stessi di prima.
+- **Il primo controllo negativo era sbagliato quanto il difetto**: rimettendo
+  l'ancora vecchia solo in `_label`, il test sugli scartati passava, perche' le barre
+  si caricavano ancora dal giorno giusto. Un difetto si reintroduce per INTERO.
+
+Le righe vecchie si correggono col riallineamento della domenica: sposta il giorno di
+partenza, ricalcola valori e regime, aggiorna `method_version`. Quelle il cui orizzonte
+dal giorno giusto non e' ancora trascorso restano com'erano fino al giro dopo.
+
+Nella stessa passata: l'esclusione dai controlli abbinati, per una divergenza, finiva
+due giorni PRIMA della nascita, e chi aveva lo stesso segnale lo stesso giorno faceva
+da controllo. E la curva «quanto avrebbe reso» reinvestiva tutto su ogni segnale in
+sequenza: un ribassista su un titolo salito del 129% rendeva negativo il fattore, e da
+li' in poi ogni guadagno contava come perdita (ribasso massimo 102%, +951 miliardi per
+cento filtrando una divergenza). Ora e' a capitale fisso, per finestre indipendenti.
+
+### Contesto d'emissione versione 2 (FA-150)
+
 Contesto d'emissione versione 2 (FA-150): `giorni_a_trimestrale`,
 `giorni_da_trimestrale`, `beta_252` (sul rendimento mediano del catalogo, non
 su un indice), `rs_settore_63`. Le fonti di mercato si costruiscono una volta

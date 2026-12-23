@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.provenance import emission_stamp
 from app.ml import ombra
-from app.models import Alert, SignalCandidate, SignalOutcome, Stock
+from app.models import Alert, SignalCandidate, Stock
 from app.signals.contesto_emissione import VARIABILI_ALL_EMISSIONE, contesto
 from app.signals.context import build_context
 from app.signals.detectors.registry import DETECTORS, NON_EMESSI
@@ -112,6 +112,27 @@ def troppo_tardi(detector: str, sedute: int | None) -> bool:
         return False
     from app.services.signal_drift_service import _horizon_days
     return sedute > int(_horizon_days(detector) * QUOTA_ORIZZONTE_TRASCORSA)
+
+
+def _orizzonte_concluso(detector: str, barra: date | None, idx_by_date: dict[str, int]) -> bool:
+    """True quando dalla barra che un alert MOSTRA e' gia' trascorso il suo
+    orizzonte, nelle barre che esistevano gia' prima dell'ultima.
+
+    ⚠️ Fino al 2026-12-23 questa domanda si faceva a `signal_outcomes`: «esiste
+    gia' un esito?». Equivaleva a questa regola solo perche' l'esito partiva
+    dalla stessa barra. Ora si misura dal giorno in cui l'alert e' comparso, e
+    chiederlo ancora li' avrebbe cambiato QUALI ALERT NASCONO: uno rivisto a
+    lungo matura prima, e la rilevazione dopo diventerebbe un doppione. La
+    regola di emissione e' rimasta quella, ed e' scritta per quello che e'.
+
+    L'ultima barra non conta perche' l'esito veniva scritto a FINE scansione:
+    la prima che vedeva la barra d'arrivo aggiornava ancora l'alert."""
+    if barra is None:
+        return False
+    from app.services.signal_drift_service import _horizon_days
+    prima = barra.isoformat()
+    trascorse = sum(1 for giorno in idx_by_date if giorno >= prima) - 1
+    return trascorse >= _horizon_days(detector) + 1
 
 
 def _ultimi_scartati(db: Session, stock_id: int) -> dict[tuple[str, str], date]:
@@ -403,19 +424,16 @@ def evaluate_signals(
             .limit(1)
         ).scalars().first()
         # Same ongoing setup? Evaluated once and read twice: "re-reading a
-        # frozen event" and "refreshing a live one" are two arms of one fact,
-        # and _outcome_matured is a point query we don't want to pay twice on
-        # the common path.
+        # frozen event" and "refreshing a live one" are two arms of one fact.
         same_thread = (
             prior is not None
             and _snapshot_tone(prior.snapshot) == m.tone
             and _within_cooldown(prior.signal_date, sig_date)
         )
-        already_measured = same_thread and _outcome_matured(db, prior.id)
-        # Freeze post-esito, and note what freezing MEANS. Once the prior alert
-        # has a matured SignalOutcome row, its Esito describes the FROZEN
-        # signal_date/price — amending it would make the outcome column lie
-        # about a bar the row no longer shows.
+        concluded = same_thread and _orizzonte_concluso(m.name, prior.signal_date, idx_by_date)
+        # Freeze a concluded event, and note what freezing MEANS: the horizon
+        # counted from the bar the alert shows is over, so there is nothing
+        # left to refresh.
         #
         # ⚠️ But freezing means DO NOTHING, not "insert instead of amend".
         # Until 2026-09-14 this arm fell through to the insert below and minted
@@ -427,12 +445,12 @@ def evaluate_signals(
         # day). It also fed the drift monitor: candle_reversal read 37.2% with
         # the duplicates and 46.1% without, which is the whole of its "decaying"
         # alarm.
-        if already_measured and prior.signal_date == sig_date:
+        if concluded and prior.signal_date == sig_date:
             _convert_setup(db, prior, m.tone, sig_date, last_close)
             continue
-        # A matured prior on a DIFFERENT bar is genuinely a later occurrence
+        # A concluded prior on a DIFFERENT bar is genuinely a later occurrence
         # and earns its own row: fall through to the insert.
-        if same_thread and not already_measured:
+        if same_thread and not concluded:
             try:
                 _prior_snap = json.loads(prior.snapshot) if prior.snapshot else {}
             except (ValueError, TypeError):
@@ -599,15 +617,6 @@ def _iso_to_date(v: object) -> date | None:
         return date.fromisoformat(str(v)[:10])
     except ValueError:
         return None
-
-
-def _outcome_matured(db: Session, alert_id: int) -> bool:
-    """True when the alert already has a matured SignalOutcome row. Point query
-    on the unique ix_signal_outcomes_alert index — cheap enough to run once per
-    dedup-candidate signal."""
-    return db.execute(
-        select(SignalOutcome.id).where(SignalOutcome.alert_id == alert_id).limit(1)
-    ).first() is not None
 
 
 def _snapshot_tone(snapshot_str: str | None) -> str | None:

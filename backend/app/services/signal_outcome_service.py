@@ -6,8 +6,15 @@ ohlcv_daily, write ONE labeled-outcome row (absolute hit + market-neutral skill
 replacing the duplicated forward-hit logic across signal_drift_service /
 signal_detector_outcomes / rule_performance_service.
 
-No-look-ahead is structural: a row is created only once the forward bar exists,
-and the regime is computed from data available AT the trigger bar.
+⚠️ Si misura dal giorno in cui il segnale e' COMPARSO (`alerts.emitted_at`), non
+da `alerts.signal_date`. Fino al 2026-12-23 partiva dalla barra del match, e
+questo docstring diceva che il look-ahead era impossibile per costruzione. Non lo
+era: una divergenza e' datata al pivot, che si conferma cinque barre dopo, quindi
+il rendimento comprendeva il rimbalzo che aveva reso il pivot un pivot. A schermo
+macd_divergence batteva il mercato nel 73% dei casi; dal giorno utile, nel 55%.
+All'opposto, un alert rivisto a lungo ha `signal_date` settimane DOPO la nascita.
+
+Il regime si calcola sui dati disponibili alla barra da cui si misura.
 
 Run incrementally at the end of a scan (mature_outcomes), or as a one-off
 backfill (app.scripts.backfill_signal_outcomes). Idempotent: alerts that already
@@ -22,12 +29,13 @@ from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 from loguru import logger
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import Date, and_, cast, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.provenance import OUTCOME_METHOD_VERSION
 from app.indicators.periods import FIXED_EMA_SLOW
 from app.models import Alert, OhlcvDaily, SignalCandidate, SignalOutcome, Stock, StockSetup
+from app.models.alert import giorno_utc
 from app.services.signal_drift_service import _horizon_days
 
 # EMA span for the causal regime label at the trigger bar.
@@ -250,6 +258,8 @@ def _benchmark_medians(
 @dataclass(frozen=True)
 class Label:
     trigger_index: int
+    #: La barra da cui si misura: la prima non precedente al giorno richiesto.
+    trigger_date: date
     entry: float
     forward_close: float
     fwd_return: float
@@ -261,12 +271,16 @@ class Label:
 
 def _label(
     series: tuple[np.ndarray, np.ndarray] | None,
-    signal_date: date,
+    dal: date,
     tone: str,
     horizon: int,
     medians_by_h: dict[int, dict[date, float]],
 ) -> Label | None:
-    """L'etichetta d'esito di UN evento (titolo, barra, verso, orizzonte).
+    """L'etichetta d'esito di UN evento (titolo, giorno, verso, orizzonte).
+
+    `dal` e' il giorno in cui l'evento era CONOSCIBILE: per alert e scartati
+    quello in cui sono comparsi, per una conversione quello dell'evento. Mai
+    la barra di un pivot, che si conosce solo barre dopo.
 
     Proprietario unico: la usano sia gli alert (`mature_outcomes`) sia gli
     eventi di conversione dei setup (`mature_setup_outcomes`). Due copie della
@@ -277,7 +291,7 @@ def _label(
     if series is None:
         return None
     dates, cs = series
-    ti = _trigger_index(dates, signal_date)
+    ti = _trigger_index(dates, dal)
     if ti is None:
         return None
     fi = ti + horizon
@@ -295,14 +309,29 @@ def _label(
         excess = fwd_ret - uni_median
         mkt_excess = excess if tone == "bull" else -excess
         mkt_hit = 1 if mkt_excess > 0 else 0
-    return Label(ti, entry, fwd_close, fwd_ret, abs_hit, uni_median, mkt_excess, mkt_hit)
+    return Label(ti, dates[ti], entry, fwd_close, fwd_ret, abs_hit, uni_median, mkt_excess, mkt_hit)
+
+
+def _regime_causale(cs: np.ndarray, ema: np.ndarray, ti: int) -> str | None:
+    """Chiusura contro EMA200 alla barra da cui si misura."""
+    if ema[ti] <= 0:
+        return None
+    return "bull" if cs[ti] > ema[ti] else "bear"
+
+
+def _giorno_utc_sql(db: Session, istante):
+    """`giorno_utc` detto in SQL. Su Postgres il fuso si dichiara: un cast nudo
+    userebbe quello della sessione, e un alert delle 23:32 cambierebbe giorno."""
+    if db.get_bind().dialect.name == "postgresql":
+        return cast(func.timezone("UTC", istante), Date)
+    return func.date(istante)
 
 
 def _maturable_alert_ids(db: Session, conditions: tuple) -> set[int]:
     """Gli alert in attesa il cui orizzonte e' GIA' trascorso nelle barre salvate.
 
     ⚠️ E' la stessa condizione che `_label` verifica, detta in SQL: la barra
-    del trigger e' la prima con `date >= signal_date`, e l'esito esiste se da
+    del trigger e' la prima dal giorno d'emissione in poi, e l'esito esiste se da
     li' in poi ci sono almeno H+1 barre (`ti + H < len`). Quindi filtrare qui
     non cambia nessun esito — cambia soltanto quante serie si caricano. Un
     alert senza barre dopo la sua data conta zero e resta fuori, che e'
@@ -316,7 +345,7 @@ def _maturable_alert_ids(db: Session, conditions: tuple) -> set[int]:
             OhlcvDaily,
             and_(
                 OhlcvDaily.stock_id == Alert.stock_id,
-                OhlcvDaily.date >= Alert.signal_date,
+                OhlcvDaily.date >= _giorno_utc_sql(db, Alert.emitted_at),
             ),
         )
         .where(*conditions)
@@ -363,7 +392,7 @@ def mature_outcomes(db: Session, *, commit: bool = True) -> int:
     # to scan the entire 2.4M-row table at every scan end.
     medians_by_h = _benchmark_medians(
         db,
-        min(a.signal_date for a in pending),
+        min(giorno_utc(a.emitted_at) for a in pending),
         {_horizon_days(a.signal_name) for a in pending},
     )
     ema_cache: dict[int, np.ndarray] = {}
@@ -374,22 +403,17 @@ def mature_outcomes(db: Session, *, commit: bool = True) -> int:
         if tone is None:
             continue
         H = _horizon_days(a.signal_name)
-        lab = _label(closes.get(a.stock_id), a.signal_date, tone, H, medians_by_h)
+        lab = _label(closes.get(a.stock_id), giorno_utc(a.emitted_at), tone, H, medians_by_h)
         if lab is None:
             continue
-        ti, cs = lab.trigger_index, closes[a.stock_id][1]
-
-        # Causal regime: close vs EMA200 at the trigger bar.
-        regime = None
+        cs = closes[a.stock_id][1]
         if a.stock_id not in ema_cache:
-            ema_cache[a.stock_id] = _ema(cs, _REGIME_EMA) if len(cs) else np.array([])
-        ema_arr = ema_cache[a.stock_id]
-        if ti < len(ema_arr) and ema_arr[ti] > 0:
-            regime = "bull" if cs[ti] > ema_arr[ti] else "bear"
+            ema_cache[a.stock_id] = _ema(cs, _REGIME_EMA)
+        regime = _regime_causale(cs, ema_cache[a.stock_id], lab.trigger_index)
 
         db.add(SignalOutcome(
             alert_id=a.id, stock_id=a.stock_id, detector=a.signal_name,
-            signal_date=a.signal_date, tone=tone, horizon_days=H,
+            signal_date=lab.trigger_date, tone=tone, horizon_days=H,
             entry_close=lab.entry, forward_close=lab.forward_close,
             fwd_return=lab.fwd_return,
             universe_mean_fwd=lab.universe_median, mkt_neutral_excess=lab.mkt_excess,
@@ -465,8 +489,9 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
             added += 1
 
     undated = db.execute(
-        select(StockSetup, SignalOutcome)
+        select(StockSetup, SignalOutcome, Alert.signal_date)
         .join(SignalOutcome, SignalOutcome.alert_id == StockSetup.converted_alert_id)
+        .join(Alert, Alert.id == SignalOutcome.alert_id)
         .where(
             StockSetup.status == "converted",
             StockSetup.outcome_matured_at.is_(None),
@@ -475,10 +500,13 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
             StockSetup.resolved_at.is_not(None),
         )
     ).all()
-    for r, o in undated:
+    for r, o, barra in undated:
         resolved = r.resolved_at
-        if o.signal_date > resolved.date():
-            continue  # misura un momento successivo alla conversione
+        # Sulla data dell'ALERT, non su quella dell'esito: un alert scivolato
+        # oltre la conversione descrive un altro momento, ed e' lo stesso
+        # confronto con cui `conversion_stats` lo dichiara non misurabile.
+        if barra is None or barra > resolved.date():
+            continue
         r.outcome_signal_date = o.signal_date
         r.outcome_horizon_days = o.horizon_days
         r.outcome_fwd_return = o.fwd_return
@@ -509,7 +537,7 @@ def _maturable_candidate_ids(db: Session) -> set[int]:
             OhlcvDaily,
             and_(
                 OhlcvDaily.stock_id == SignalCandidate.stock_id,
-                OhlcvDaily.date >= SignalCandidate.signal_date,
+                OhlcvDaily.date >= _giorno_utc_sql(db, SignalCandidate.created_at),
             ),
         )
         .where(SignalCandidate.matured_at.is_(None))
@@ -532,8 +560,12 @@ def mature_candidate_outcomes(db: Session, *, commit: bool = True) -> int:
     ogni titolo del catalogo — caricare la storia intera vorrebbe dire rileggere
     2,5 milioni di righe a ogni fine scansione, il difetto gia' chiuso una volta
     per gli alert (vedi `mature_outcomes`). La finestra parte dal piu' vecchio
-    in attesa: `_label` cerca la prima barra non precedente alla data del
-    segnale, e nella finestra c'e'.
+    in attesa: `_label` cerca la prima barra non precedente al giorno in cui lo
+    scarto e' stato visto, e nella finestra c'e'.
+
+    ⚠️ Da `created_at`, che per uno scartato e' cio' che `emitted_at` e' per un
+    alert: il giorno in cui la scansione l'ha visto. Dalla barra del match le
+    divergenze scartate leggevano 67-69% contro il 47-50% vero.
     """
     maturabili = _maturable_candidate_ids(db)
     if not maturabili:
@@ -547,16 +579,16 @@ def mature_candidate_outcomes(db: Session, *, commit: bool = True) -> int:
             select(SignalCandidate).where(SignalCandidate.matured_at.is_(None))
         ).scalars() if c.id in maturabili
     ]
-    dal = min(c.signal_date for c in pending)
-    # Da `dal` esatto: `_label` cerca la prima barra NON precedente alla data
-    # del segnale, e ogni data in attesa e' >= dal.
+    dal = min(giorno_utc(c.created_at) for c in pending)
+    # Da `dal` esatto: `_label` cerca la prima barra NON precedente al giorno
+    # richiesto, e ogni giorno in attesa e' >= dal.
     serie = _load_universe_closes(db, since=dal)
     medians_by_h = _benchmark_medians(db, dal, {_horizon_days(c.detector) for c in pending})
     adesso = datetime.now(UTC)
     scritte = 0
     for c in pending:
         H = _horizon_days(c.detector)
-        lab = _label(serie.get(c.stock_id), c.signal_date, c.tone, H, medians_by_h)
+        lab = _label(serie.get(c.stock_id), giorno_utc(c.created_at), c.tone, H, medians_by_h)
         if lab is None:
             continue
         c.horizon_days = H
@@ -580,6 +612,24 @@ def _cambiato(a: object, b: object) -> bool:
     return abs(float(a) - float(b)) > 1e-12
 
 
+#: Titoli per volta quando servono serie INTERE. Il primo riallineamento dal
+#: giorno d'emissione sposta righe su quasi mille titoli, e caricarle tutte
+#: insieme vorrebbe dire l'intera tabella delle barre nella memoria del pod.
+_LOTTO_SERIE_INTERE = 100
+
+
+def _riallinea_regimi(db: Session, spostati: dict[int, list[SignalOutcome]]) -> None:
+    """Il regime delle righe che hanno cambiato barra di partenza. La EMA200
+    vuole la storia intera del titolo, non la finestra del riallineamento."""
+    titoli = sorted(spostati)
+    for i in range(0, len(titoli), _LOTTO_SERIE_INTERE):
+        lotto = set(titoli[i:i + _LOTTO_SERIE_INTERE])
+        for sid, (date_, cs) in _load_stock_closes(db, lotto).items():
+            ema = _ema(cs, _REGIME_EMA)
+            for r in spostati[sid]:
+                r.regime_at_signal = _regime_causale(cs, ema, _trigger_index(date_, r.signal_date))
+
+
 def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
     """Ricalcola dai dati di OGGI gli esiti gia' scritti di alert e scartati,
     e aggiorna quelli cambiati.
@@ -594,33 +644,42 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
     la mediana coincideva con quella della tabella nuova: l'aritmetica era
     giusta, erano i dati a essere cambiati.
 
-    Riallinea con la STESSA `_label` della maturazione e sulla stessa ancora
-    (`signal_date` della riga). Una riga cambiata prende il metodo corrente:
-    e' stata ricalcolata con quello. Una riga che oggi non si calcola piu' (la
-    serie e' stata accorciata da una riparazione) resta com'era.
+    Riallinea con la STESSA `_label` della maturazione e sulla stessa ancora,
+    il giorno in cui alert o scartato sono comparsi. Per questo corregge anche
+    le righe maturate col metodo di prima, che partiva dalla barra del match:
+    dove cambia la barra di partenza si ricalcola pure il regime. Ogni riga
+    ricalcolata prende il metodo corrente, anche se i numeri coincidono. Una
+    riga che oggi non si calcola — serie accorciata da una riparazione, o
+    orizzonte non ancora trascorso dal giorno giusto — resta com'era e ci si
+    riprova al giro dopo.
 
     Gli alert del replay storico non si toccano: vengono da un artefatto,
     non dalle barre del catalogo di oggi."""
     out = {"alert_esaminati": 0, "alert_cambiati": 0,
            "scartati_esaminati": 0, "scartati_cambiati": 0}
-    alert = list(db.execute(
-        select(SignalOutcome).where(SignalOutcome.source == "live")
-    ).scalars())
+    alert = [
+        (r, giorno_utc(emesso)) for r, emesso in db.execute(
+            select(SignalOutcome, Alert.emitted_at)
+            .join(Alert, Alert.id == SignalOutcome.alert_id)
+            .where(SignalOutcome.source == "live")
+        )
+    ]
     scartati = list(db.execute(
         select(SignalCandidate).where(SignalCandidate.matured_at.is_not(None))
     ).scalars())
     if not alert and not scartati:
         return out
-    dal = min([r.signal_date for r in alert] + [c.signal_date for c in scartati])
+    dal = min([g for _, g in alert] + [giorno_utc(c.created_at) for c in scartati])
     serie = _load_universe_closes(db, since=dal - timedelta(days=10))
-    orizzonti = {r.horizon_days for r in alert} | {
+    orizzonti = {r.horizon_days for r, _ in alert} | {
         c.horizon_days for c in scartati if c.horizon_days
     }
     mediane = _benchmark_medians(db, dal, orizzonti)
+    spostati: dict[int, list[SignalOutcome]] = defaultdict(list)
 
-    for r in alert:
+    for r, giorno in alert:
         out["alert_esaminati"] += 1
-        lab = _label(serie.get(r.stock_id), r.signal_date, r.tone, r.horizon_days, mediane)
+        lab = _label(serie.get(r.stock_id), giorno, r.tone, r.horizon_days, mediane)
         if lab is None:
             continue
         nuovi = {
@@ -629,17 +688,22 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
             "mkt_neutral_excess": lab.mkt_excess, "abs_hit": lab.abs_hit,
             "mkt_neutral_hit": lab.mkt_hit,
         }
-        if any(_cambiato(getattr(r, k), v) for k, v in nuovi.items()):
+        spostato = r.signal_date != lab.trigger_date
+        if spostato:
+            r.signal_date = lab.trigger_date
+            spostati[r.stock_id].append(r)
+        if spostato or any(_cambiato(getattr(r, k), v) for k, v in nuovi.items()):
             for k, v in nuovi.items():
                 setattr(r, k, v)
-            r.method_version = OUTCOME_METHOD_VERSION
             out["alert_cambiati"] += 1
+        r.method_version = OUTCOME_METHOD_VERSION
+    _riallinea_regimi(db, spostati)
 
     for c in scartati:
         out["scartati_esaminati"] += 1
         if not c.horizon_days:
             continue
-        lab = _label(serie.get(c.stock_id), c.signal_date, c.tone, c.horizon_days, mediane)
+        lab = _label(serie.get(c.stock_id), giorno_utc(c.created_at), c.tone, c.horizon_days, mediane)
         if lab is None:
             continue
         nuovi = {"fwd_return": lab.fwd_return, "mkt_neutral_excess": lab.mkt_excess,
@@ -647,10 +711,10 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
         if any(_cambiato(getattr(c, k), v) for k, v in nuovi.items()):
             for k, v in nuovi.items():
                 setattr(c, k, v)
-            c.method_version = OUTCOME_METHOD_VERSION
             out["scartati_cambiati"] += 1
+        c.method_version = OUTCOME_METHOD_VERSION
 
-    if commit and (out["alert_cambiati"] or out["scartati_cambiati"]):
+    if commit:
         db.commit()
     logger.info(f"[signal-outcomes] riallineati: {out}")
     return out

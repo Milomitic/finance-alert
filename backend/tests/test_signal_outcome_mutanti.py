@@ -33,6 +33,7 @@ from sqlalchemy import select
 
 from app.models import Alert, OhlcvDaily, SignalOutcome, Stock
 from app.services import signal_outcome_service as sos
+from tests.nascite import sera
 
 # ─── 1. `_to_date`: la data che arriva come STRINGA ────────────────────────
 #
@@ -148,6 +149,7 @@ def _semina(
     a = Alert(
         stock_id=s.id, trigger_price=closes[sig_idx],
         signal_date=d0 + timedelta(days=sig_idx), signal_name="trend_pullback",
+        triggered_at=sera(d0 + timedelta(days=sig_idx)),
         snapshot=json.dumps({"tone": tone, "strength": 70, "probability": 55}),
     )
     db.add(a)
@@ -319,6 +321,7 @@ def test_mature_outcomes_CHIEDE_il_riferimento_senza_ETF(db, monkeypatch) -> Non
         _titolo(f"ETF{k}", [10.0, 10.0, 15.0, 15.0], tipo="etf")
 
     db.add(Alert(stock_id=s.id, trigger_price=10.0, signal_date=d0,
+                 triggered_at=sera(d0),
                  signal_name="trend_pullback",
                  snapshot=json.dumps({"tone": "bull", "strength": 70,
                                       "probability": 55})))

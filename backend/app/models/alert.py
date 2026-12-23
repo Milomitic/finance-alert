@@ -34,6 +34,12 @@ def _istante_utc(valore: object) -> datetime | None:
     return valore.replace(tzinfo=UTC) if valore.tzinfo is None else valore.astimezone(UTC)
 
 
+def giorno_utc(istante: datetime) -> date:
+    """Il giorno UTC di un istante letto dal database (SQLite lo rende senza
+    fuso, Postgres in quello della sessione)."""
+    return (istante if istante.tzinfo is None else istante.astimezone(UTC)).date()
+
+
 def nascita(snapshot: object, triggered_at: object) -> datetime:
     """L'istante in cui l'alert e' COMPARSO, dai campi con cui viene scritto.
 

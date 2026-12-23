@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.models import Alert, OhlcvDaily, SignalOutcome, Stock
 from app.services import signal_outcome_service as sos
+from tests.nascite import sera
 
 
 def _seed(db, *, closes: list[float], sig_idx: int, tone: str = "bull"):
@@ -22,7 +23,7 @@ def _seed(db, *, closes: list[float], sig_idx: int, tone: str = "bull"):
                           low=c - 1, close=c, volume=1_000_000))
     a = Alert(
         stock_id=s.id, trigger_price=closes[sig_idx], signal_date=days[sig_idx],
-        signal_name="trend_pullback",
+        triggered_at=sera(days[sig_idx]), signal_name="trend_pullback",
         snapshot=json.dumps({"tone": tone, "strength": 70, "probability": 55}),
     )
     db.add(a)
@@ -74,6 +75,7 @@ def test_windowed_universe_mean_matches_full_load(db, monkeypatch):
                               open=c, high=c + 1, low=c - 1, close=c, volume=1_000_000))
     sig_day = d0 + timedelta(days=50)
     db.add(Alert(stock_id=s1.id, trigger_price=60.0, signal_date=sig_day,
+                 triggered_at=sera(sig_day),
                  signal_name="trend_pullback",
                  snapshot=json.dumps({"tone": "bull", "strength": 70, "probability": 55})))
     db.commit()
@@ -131,3 +133,65 @@ def test_il_magazzino_prende_la_forza_dell_INGRESSO_non_dell_ultima_revisione(db
 
     row = db.execute(select(SignalOutcome)).scalars().one()
     assert row.strength == 40
+
+
+# ─── Da quando si misura: il giorno in cui l'alert e' COMPARSO ───────────────
+
+def _nato(db, *, closes: list[float], barra: int, nato: int, tone: str = "bull",
+          detector: str = "macd_divergence") -> tuple[Alert, list[date]]:
+    """Un alert datato alla barra `barra` ma comparso la sera del giorno `nato`."""
+    s = Stock(ticker="NATO", exchange="NASDAQ", name="Nato", country="US")
+    db.add(s)
+    db.flush()
+    giorni = [date(2026, 1, 1) + timedelta(days=i) for i in range(len(closes))]
+    for g, c in zip(giorni, closes, strict=True):
+        db.add(OhlcvDaily(stock_id=s.id, date=g, open=c, high=c, low=c, close=c, volume=1_000))
+    a = Alert(
+        stock_id=s.id, trigger_price=closes[nato], signal_date=giorni[barra], signal_name=detector,
+        triggered_at=sera(giorni[max(barra, nato)]),
+        snapshot=json.dumps({"tone": tone, "first_emitted_at": sera(giorni[nato]).isoformat()}),
+    )
+    db.add(a)
+    db.commit()
+    return a, giorni
+
+
+def test_il_rimbalzo_PRIMA_della_conferma_di_un_pivot_non_e_merito_del_segnale(db, monkeypatch):
+    """⚠️ Il difetto del 2026-12-23. Una divergenza e' datata al pivot, che si
+    conferma cinque barre dopo — e si conferma PERCHE' il prezzo e' rimbalzato.
+    Misurando dal pivot si incassava un rialzo gia' avvenuto: macd_divergence
+    leggeva 73% contro il 55% vero. Qui il rimbalzo sta tutto prima della
+    comparsa e dopo il prezzo e' fermo: il segnale non ha azzeccato niente."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    closes = [100.0, 90.0, 92.0, 94.0, 96.0, 98.0, 100.0] + [100.0] * 8
+    _a, giorni = _nato(db, closes=closes, barra=1, nato=6)
+
+    assert sos.mature_outcomes(db) == 1
+    riga = db.execute(select(SignalOutcome)).scalars().one()
+    assert (riga.entry_close, riga.fwd_return, riga.abs_hit) == (100.0, 0.0, 0)
+    assert riga.signal_date == giorni[6]
+
+
+def test_un_alert_rivisto_a_lungo_si_misura_dalla_NASCITA(db, monkeypatch):
+    """Il verso opposto: ogni revisione porta avanti `signal_date`, e partire da
+    li' misurava la fine dell'episodio invece del suo inizio."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 3)
+    closes = [10.0, 11.0, 12.0, 13.0, 14.0, 13.0, 12.0, 11.0, 10.0]
+    # Dalla barra 7 restano due barre: anche il prefiltro deve contare dalla nascita.
+    _a, giorni = _nato(db, closes=closes, barra=7, nato=1, detector="trend_pullback")
+
+    assert sos.mature_outcomes(db) == 1
+    riga = db.execute(select(SignalOutcome)).scalars().one()
+    assert (riga.entry_close, riga.forward_close, riga.abs_hit) == (11.0, 14.0, 1)
+    assert riga.signal_date == giorni[1]
+
+
+def test_non_matura_finche_l_orizzonte_non_passa_dalla_NASCITA(db, monkeypatch):
+    """Dal pivot le barre basterebbero, dalla comparsa ne manca una."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    a, giorni = _nato(db, closes=[10.0 + i for i in range(11)], barra=1, nato=6)
+    assert sos.mature_outcomes(db) == 0
+    db.add(OhlcvDaily(stock_id=a.stock_id, date=giorni[-1] + timedelta(days=1),
+                      open=30, high=30, low=30, close=30, volume=1))
+    db.commit()
+    assert sos.mature_outcomes(db) == 1

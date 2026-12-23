@@ -51,8 +51,7 @@ class EsitoOrizzonte(Base):
     stock_id: Mapped[int] = mapped_column(Integer, nullable=False)
     detector: Mapped[str] = mapped_column(String(64), nullable=False)
     tono: Mapped[str] = mapped_column(String(8), nullable=False)
-    #: Il giorno della prima emissione (ripiego dichiarato: `signal_date` per
-    #: i pochi alert che precedono `first_emitted_at`).
+    #: La prima barra dal giorno in cui l'alert e' comparso (`emitted_at`).
     ancora: Mapped[date] = mapped_column(Date, nullable=False)
     #: In sedute.
     orizzonte: Mapped[int] = mapped_column(Integer, nullable=False)

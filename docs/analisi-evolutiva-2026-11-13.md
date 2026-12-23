@@ -270,9 +270,14 @@ Il registro nato a settembre ha 7.847 esiti maturati su 37 giorni di segnale.
 Per detector, fra gli scartati per Forza: hidden_divergence 66,9%,
 macd_divergence 69,8%, rsi_divergence 67,6% (130-204 casi ciascuno).
 
+⚠️ **Corretto il 2026-12-23**: le percentuali delle divergenze qui sopra erano
+un errore di misura, non un mese favorevole. L'esito partiva dal pivot, che si
+conosce solo cinque barre dopo, e comprendeva il rimbalzo che lo conferma: dal
+giorno in cui la scansione le ha viste fanno 47-50%. Anche la tabella per gruppi
+usava quella partenza: va riletta dopo il riallineamento.
+
 ⚠️ **Non è un risultato**: 37 giorni sono 7 finestre da 5 sedute e meno di 2
-da 21, e le divergenze sono contrarian in un mese che è rimbalzato. Va nella
-stessa direzione dello studio di settembre (la Forza non seleziona), e lo
+da 21. Va nella stessa direzione dello studio di settembre (la Forza non seleziona), e lo
 dice dal vivo. Il momento per leggerlo è a 6 mesi di registro (marzo 2027),
 con la stessa regola pre-registrata dei modelli in prova.
 

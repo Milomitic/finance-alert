@@ -102,6 +102,20 @@ Storia: docs/lezioni/motore.md § «Engine Quality v1», § «The market-neutral
   scansione e idempotenti su `alert_id`. Ricostruzione una tantum:
   `app.scripts.backfill_signal_outcomes` (stampa un rapporto di parità; sul DB locale
   a uvicorn fermo). Ogni validazione interroga il magazzino invece di rigiocare le OHLCV.
+- **Un esito si misura dal giorno in cui il segnale è COMPARSO, mai dalla barra del
+  match**: `giorno_utc(alerts.emitted_at)` per gli alert, `signal_candidates.created_at`
+  per gli scartati. La barra di una divergenza è un pivot che si conferma cinque barre
+  dopo, quindi partire da lì incassa il rimbalzo che l'ha confermato (macd_divergence:
+  73% a schermo, 55% vero); la barra di un alert rivisto è settimane DOPO la nascita.
+  `signal_outcomes.signal_date` è perciò la barra di PARTENZA, non quella dell'alert.
+  Cambiare il giorno di partenza vuol dire cambiare `OUTCOME_METHOD_VERSION`: la
+  versione dice quali righe sono ancora da riallineare.
+- **La deduplica non chiede agli esiti**: se l'alert precedente è concluso lo dice
+  `signal_scan_service._orizzonte_concluso` (barre trascorse dalla barra che mostra).
+  Legarla a `signal_outcomes` faceva dipendere QUALI ALERT NASCONO da come si misura.
+- La curva «quanto avrebbe reso» (`compute_equity_curve`) è a capitale FISSO: media
+  dei segnali per finestra indipendente, finestre SOMMATE. Mai reinvestire in sequenza
+  segnali sovrapposti: usciva un ribasso massimo oltre il 100%.
 - **Il benchmark market-neutral è la MEDIANA dell'universo, ovunque**: un segnale
   senza abilità deve fare 50%, e con rendimenti asimmetrici a destra la media carica
   1,6-2,9 punti a ogni rialzista. Live: `_universe_fwd_medians`; studi:
@@ -136,9 +150,8 @@ Storia: docs/lezioni/motore.md § «Engine Quality v1», § «The market-neutral
   scansione): ogni alert a 1, 5, 21 e 63 sedute; `signal_outcomes` resta la fonte
   dell'orizzonte proprio (cinque consumatori). Riempimento e parità:
   `python -m app.scripts.backfill_esiti_orizzonti` (esce 1 se le due tabelle
-  divergono). Ancora = giorno di emissione (`first_emitted_at`, il giorno del prezzo
-  d'ingresso), non `signal_date`: la parità si controlla solo sugli alert mai
-  spostati da una revisione. Controllo = MEDIANA di cinque titoli dello stesso giorno e
+  divergono). Ancora = giorno di emissione (`emitted_at`), la stessa di
+  `signal_outcomes`. Controllo = MEDIANA di cinque titoli dello stesso giorno e
   dello stesso terzile di volatilità a 20 sedute, esclusi quelli con un alert dello
   stesso detector entro 5 giorni (con la mediana di un dispari il nullo vale 50%
   esatti); meno di cinque candidati = nessun controllo, mai un controllo più piccolo.
@@ -147,7 +160,8 @@ Storia: docs/lezioni/motore.md § «Engine Quality v1», § «The market-neutral
 - Gli esiti si riallineano ai dati di oggi (FA-164): le barre vengono riscritte dopo
   la maturazione e non portano un orario di scrittura. Il job `riallinea_esiti`
   (domenica 06:30) ricalcola alert, scartati e orizzonti con le funzioni della
-  maturazione e aggiorna SOLO le righe cambiate.
+  maturazione e aggiorna SOLO le righe cambiate, giorno di partenza compreso: è
+  anche la strada con cui un metodo nuovo arriva sulle righe vecchie.
 - Magazzino dei piani: le medie si fanno solo a finestre CHIUSE
   (`plan_performance_service._chiusa`: `legs_window_complete is True`, NULL conta come
   aperta) — le finestre aperte contengono per costruzione solo le uscite veloci, cioè
@@ -201,10 +215,9 @@ Storia: docs/lezioni/motore.md § «Alert dual-timestamp model», § «Un alert 
   divergenze leggono 100% di ritardo vero (un pivot si conferma barre dopo) e va
   lasciata suonare. Alert legacy con `signal_date = null`: la UI ripiega su
   `triggered_at` («—» o «n/d · legacy»).
-- **`signal_date` nel database non si tocca alla leggera**: cinque consumatori
-  (raffreddamento dei duplicati, finestra di recenza, finestra di confluenza,
-  magazzino a orizzonte fisso, monitor di deriva) e gli ultimi due producono ogni
-  numero d'efficacia a schermo.
+- **`alerts.signal_date` nel database non si tocca alla leggera**: decide quali alert
+  nascono (raffreddamento dei duplicati, finestra di recenza) e la finestra di
+  confluenza. L'efficacia non la legge più: parte da `emitted_at`.
 
 ## Periodi degli indicatori: FISSI
 Storia: docs/lezioni/motore.md § «Indicator periods are FIXED», § «La fonte unica c'era da mesi».

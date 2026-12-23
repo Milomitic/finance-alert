@@ -317,6 +317,13 @@ ESCLUSI_DAI_BERSAGLI: dict[str, dict[str, str]] = {
             "Importa `SignalMatch` come contenitore per il registro degli "
             "scartati su Postgres; non chiama lo scorer della Forza.",
     },
+    "app/services/signal_outcome_service.py": {
+        "tests/test_postgres_integration.py":
+            "Importa `_giorno_utc_sql` per fissarne il ramo Postgres; la "
+            "notturna della sonda non ha un Postgres, quindi li' il test e' "
+            "saltato e non puo' uccidere niente. Il ramo SQLite e' coperto dagli "
+            "altri file dell'elenco.",
+    },
     "app/services/detector_performance_service.py": {
         "tests/test_setup_service_mutanti.py":
             "Importa la soglia `_DEFAULT_MIN_N` per formulare l'attesa; il file "
@@ -370,10 +377,6 @@ EQUIVALENTI: dict[str, str] = {
         "nome. Le righe sono `Row` di SQLAlchemy, confrontabili come tuple, con "
         "`detector` in PRIMA colonna della select: l'ordine e' identico. Smette "
         "di valere se si cambia l'ordine delle colonne, e va ridecisa li'.",
-    "app/services/detector_performance_service.py::compute_equity_curve#0  True -> False":
-        "`zip(..., strict=True)` fra le righe e i loro blocchi: "
-        "`blocco_di_ogni_data` rende un numero per data, quindi le lunghezze "
-        "sono uguali per costruzione e `strict` non ha niente da rilevare.",
     "app/services/setup_service.py::<modulo>#0  10 -> 11":
         "`_EXPIRE_AFTER_DAYS`: per quanti giorni un setup resta in lista senza "
         "essere piu' visto. E' una TARATURA del prodotto — quanto a lungo "
@@ -582,7 +585,7 @@ EQUIVALENTI: dict[str, str] = {
         "Il margine prima del primo segnale da cui si caricano le chiusure, la "
         "stessa forma di `_load_universe_closes`: undici giorni invece di dieci "
         "caricano qualche barra in piu' che nessun calcolo legge, e l'ancora "
-        "di ogni esito resta il giorno del segnale.",
+        "di ogni esito resta il giorno in cui e' comparso.",
     "app/services/signal_outcome_service.py::_load_stock_closes#0  900 -> 901":
         "SQLite tronca a 999 parametri legati, e 900 e' il margine sotto quel "
         "tetto. Il vincolo e' `< 999`, non `== 900`: 901 lo soddisfa "
@@ -610,20 +613,18 @@ EQUIVALENTI: dict[str, str] = {
         "I dieci giorni di margine con cui la finestra dell'universo parte "
         "prima del primo trigger. E' un cuscinetto: allargarlo di un giorno "
         "carica una barra in piu' e non cambia nessun numero calcolato.",
-    "app/services/signal_outcome_service.py::mature_outcomes#0  Lt -> LtE":
-        "La guardia `ti < len(ema_arr)` e' IRRAGGIUNGIBILE nel ramo mutato: "
-        "`ema_arr` ha la lunghezza di `cs` e `ti` viene da `_trigger_index`, "
-        "che rende solo indici validi di `cs`. `ti == len` non accade.",
-    "app/services/signal_outcome_service.py::mature_outcomes#0  Gt -> GtE":
-        "`ema_arr[ti] >= 0`. La EMA all'indice `ti` include `cs[ti]` col peso "
-        "alpha, e `entry > 0` e' gia' stato verificato in `_label`: "
-        "quindi `ema_arr[ti] >= alpha * cs[ti] > 0` sempre. Il bordo zero non "
-        "esiste.",
-    "app/services/signal_outcome_service.py::mature_outcomes#0  And -> Or":
-        "Col primo termine sempre vero (vedi sopra), `and` e `or` "
-        "corto-circuitano allo stesso risultato. Il caso in cui divergono — "
-        "`ema_arr` vuoto — richiede zero barre, che `_trigger_index` ha gia' "
-        "escluso rendendo None.",
+    "app/services/detector_performance_service.py::compute_equity_curve#0  True -> False":
+        "`zip(..., strict=True)` fra le righe e i loro blocchi: "
+        "`blocco_di_ogni_data` rende un numero per data, quindi le lunghezze "
+        "sono uguali per costruzione e `strict` non ha niente da rilevare.",
+    "app/services/signal_outcome_service.py::_regime_causale#0  LtE -> Lt":
+        "`ema[ti] <= 0`. La EMA all'indice `ti` include `cs[ti]` col peso "
+        "alpha, e `entry > 0` e' gia' stato verificato in `_label`: quindi "
+        "`ema[ti] >= alpha * cs[ti] > 0` sempre. Il bordo zero non esiste.",
+    "app/services/signal_outcome_service.py::<modulo>#0  100 -> 101":
+        "`_LOTTO_SERIE_INTERE`: quanti titoli per volta si caricano a serie "
+        "intera. Protegge la memoria del pod, non un risultato; che i lotti "
+        "coprano TUTTI i titoli e' fissato con un lotto da due.",
     "app/services/setup_service.py::convert_setups_for_event#0  And -> Or":
         "`first is not None and first.tzinfo is None`: `first_seen_at` e' NOT "
         "NULL, quindi il primo termine e' sempre vero e `or` rende vero anche "

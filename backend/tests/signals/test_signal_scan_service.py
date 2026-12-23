@@ -120,7 +120,7 @@ def _seed_prior(db, stock, *, signal_date, tone="bull", price=50.0, archived=Fal
 
 
 def _seed_outcome(db, alert):
-    """Matured SignalOutcome row for `alert` (freeze post-esito substrate)."""
+    """Matured SignalOutcome row for `alert` (must not steer the dedup)."""
     db.add(SignalOutcome(
         alert_id=alert.id, stock_id=alert.stock_id, detector=alert.signal_name,
         signal_date=alert.signal_date, tone="bull", horizon_days=10,
@@ -192,21 +192,26 @@ def test_cooldown_respects_archived_alert(db, monkeypatch):
 
 # --- Freeze post-esito ------------------------------------------------------
 
-def test_matured_prior_is_frozen_and_new_row_inserted(db, monkeypatch):
-    """Once the prior alert's outcome matured, the refresh must NOT amend it:
-    the Esito describes the frozen bar. The re-detection inserts a NEW row."""
+def _orizzonte(monkeypatch, sedute: int):
+    monkeypatch.setattr("app.services.signal_drift_service._horizon_days", lambda _d: sedute)
+
+
+def test_concluded_prior_is_frozen_and_new_row_inserted(db, monkeypatch):
+    """Once the horizon counted from the bar the prior alert shows is over, the
+    re-detection is a later occurrence: a NEW row, and the prior stays put."""
     _relax(monkeypatch)
+    _orizzonte(monkeypatch, 2)
     s = Stock(ticker="CD_FROZEN", exchange="NASDAQ", name="Cd", country="US")
     db.add(s); db.flush()
-    prior = _seed_prior(db, s, signal_date=date(2026, 4, 28), price=50.0)
-    _seed_outcome(db, prior)
+    # Barre dal 18/4: 18, 19, 20 e l'ultima, 1/5. Senza l'ultima sono 3 = H + 1.
+    prior = _seed_prior(db, s, signal_date=date(2026, 4, 18), price=50.0)
     db.commit()
     evaluate_signals(db, s, _confirmed_df())  # volume_breakout signal_date 2026-05-01
     db.commit()
     rows = _vb_rows(db, s)
     assert len(rows) == 2                            # new row, prior NOT refreshed
     frozen = next(r for r in rows if r.id == prior.id)
-    assert frozen.signal_date == date(2026, 4, 28)   # anchor frozen
+    assert frozen.signal_date == date(2026, 4, 18)   # anchor frozen
     assert float(frozen.trigger_price) == 50.0       # price frozen
     assert "amended_at" not in json.loads(frozen.snapshot)
     fresh = next(r for r in rows if r.id != prior.id)
@@ -214,54 +219,70 @@ def test_matured_prior_is_frozen_and_new_row_inserted(db, monkeypatch):
     assert "amended_at" not in json.loads(fresh.snapshot)
 
 
-def test_same_bar_redetected_after_maturation_creates_nothing(db, monkeypatch):
-    """Re-reading the SAME event after its outcome matured is not a new event.
-
-    The defect this closes (FA-051) was 668 excess rows across 9,034 alerts —
-    7.4% of the warehouse, 596 of them identical to the cent. The freeze guard
-    dropped out of the WHOLE dedup block once the outcome existed, so the
-    detection fell through to the insert arm and minted a row on every SCAN
-    pass — not every day: CPRX collected 8 in a single day, all at 31.49.
-
-    The freeze itself stays and is right: the Esito describes the frozen bar
-    and price, and amending them would make the outcome column lie. What was
-    wrong is that freezing meant "insert instead of amend" rather than "do
-    nothing"."""
+def test_one_session_short_of_the_horizon_is_still_the_same_alert(db, monkeypatch):
+    """Il bordo: la scansione che vede per la PRIMA volta la barra d'arrivo
+    aggiorna ancora l'alert, come quando l'esito si scriveva a fine scansione."""
     _relax(monkeypatch)
-    s = Stock(ticker="CD_SAMEDAY", exchange="NASDAQ", name="Cd", country="US")
+    _orizzonte(monkeypatch, 3)
+    s = Stock(ticker="CD_BORDO", exchange="NASDAQ", name="Cd", country="US")
     db.add(s); db.flush()
-    # Same bar the volume_breakout in _confirmed_df() stamps.
-    prior = _seed_prior(db, s, signal_date=date(2026, 5, 1), price=50.0)
+    prior = _seed_prior(db, s, signal_date=date(2026, 4, 18), price=50.0)
+    db.commit()
+    evaluate_signals(db, s, _confirmed_df())
+    db.commit()
+    (riga,) = _vb_rows(db, s)
+    assert riga.id == prior.id and riga.signal_date == date(2026, 5, 1)
+
+
+def test_an_existing_outcome_does_not_change_which_alerts_are_born(db, monkeypatch):
+    """⚠️ L'esito si misura dal giorno in cui l'alert e' comparso, quindi uno
+    rivisto a lungo matura mentre e' ancora VIVO. Se la deduplica guardasse gli
+    esiti, la rilevazione dopo nascerebbe come alert nuovo: un doppione, e una
+    regola di emissione cambiata da una correzione della misura."""
+    _relax(monkeypatch)
+    s = Stock(ticker="CD_VIVO", exchange="NASDAQ", name="Cd", country="US")
+    db.add(s); db.flush()
+    prior = _seed_prior(db, s, signal_date=date(2026, 4, 28), price=50.0)
     _seed_outcome(db, prior)
     db.commit()
     evaluate_signals(db, s, _confirmed_df())
     db.commit()
-    rows = _vb_rows(db, s)
-    assert len(rows) == 1                        # no new row
-    assert rows[0].id == prior.id
-    assert rows[0].signal_date == date(2026, 5, 1)
+    (riga,) = _vb_rows(db, s)
+    assert riga.id == prior.id
+    assert riga.signal_date == date(2026, 5, 1)      # amended, not duplicated
+
+
+def test_same_bar_redetected_after_its_horizon_creates_nothing(db, monkeypatch):
+    """Re-reading the SAME event after its horizon is over is not a new event.
+
+    The defect this closes (FA-051) was 668 excess rows across 9,034 alerts —
+    7.4% of the warehouse, 596 of them identical to the cent. The freeze guard
+    dropped out of the WHOLE dedup block once the event was concluded, so the
+    detection fell through to the insert arm and minted a row on every SCAN
+    pass — not every day: CPRX collected 8 in a single day, all at 31.49.
+
+    `troppo_tardi` today stops such a match earlier; it is switched off here so
+    this net is tested on its own. Three passes, because the scan runs several
+    times a day and each pass added a row."""
+    _relax(monkeypatch)
+    _orizzonte(monkeypatch, 2)
+    monkeypatch.setattr("app.signals.signal_scan_service.troppo_tardi", lambda _d, _s: False)
+    s = Stock(ticker="CD_SAMEDAY", exchange="NASDAQ", name="Cd", country="US")
+    db.add(s); db.flush()
+    # Same bar the volume_breakout in _confirmed_df() stamps.
+    prior = _seed_prior(db, s, signal_date=date(2026, 5, 1), price=50.0)
+    db.commit()
+    for _ in range(3):
+        evaluate_signals(db, s, _confirmed_then_stale_df(), max_age_days=30)
+        db.commit()
+    rows = [r for r in _vb_rows(db, s) if r.signal_date == date(2026, 5, 1)]
+    assert [r.id for r in rows] == [prior.id]    # no new row
     assert float(rows[0].trigger_price) == 50.0  # frozen, not refreshed
     assert "amended_at" not in json.loads(rows[0].snapshot)
 
 
-def test_rescanning_the_same_matured_event_is_idempotent(db, monkeypatch):
-    """FA-051's closure criterion, in the shape the defect actually took: the
-    scan runs several times a day and each pass added a row. Three passes must
-    leave exactly one."""
-    _relax(monkeypatch)
-    s = Stock(ticker="CD_IDEMP", exchange="NASDAQ", name="Cd", country="US")
-    db.add(s); db.flush()
-    prior = _seed_prior(db, s, signal_date=date(2026, 5, 1), price=50.0)
-    _seed_outcome(db, prior)
-    db.commit()
-    for _ in range(3):
-        evaluate_signals(db, s, _confirmed_df())
-        db.commit()
-    assert len(_vb_rows(db, s)) == 1
-
-
-def test_unmatured_prior_still_amended(db, monkeypatch):
-    """No outcome row yet → the living-setup refresh amends in place as before
+def test_prior_within_its_horizon_still_amended(db, monkeypatch):
+    """Horizon not over yet → the living-setup refresh amends in place as before
     (the other side of the freeze boundary)."""
     _relax(monkeypatch)
     s = Stock(ticker="CD_LIVE", exchange="NASDAQ", name="Cd", country="US")

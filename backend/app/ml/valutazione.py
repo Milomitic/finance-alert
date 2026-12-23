@@ -99,6 +99,7 @@ def valuta_volatilita(db) -> dict:
 
 def valuta_selezione(db) -> dict:
     from app.models import Alert, PlanOutcome, SignalCandidate, SignalOutcome
+    from app.models.alert import giorno_utc
 
     gruppi: dict[bool, dict[str, list]] = {
         v: {"hit": [], "date": [], "orizzonti": [], "R": [], "date_R": []} for v in (True, False)
@@ -127,7 +128,7 @@ def valuta_selezione(db) -> dict:
             continue
         g = gruppi[sel["top30"]]
         g["hit"].append(int(c.mkt_neutral_hit))
-        g["date"].append(c.signal_date)
+        g["date"].append(giorno_utc(c.created_at))  # come l'esito: da quando e' comparso
         g["orizzonti"].append(c.horizon_days or 21)
     out: dict = {}
     for chiave, top in (("top30", True), ("resto", False)):

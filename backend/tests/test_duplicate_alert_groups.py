@@ -24,6 +24,9 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
+from app.core.provenance import OUTCOME_METHOD_VERSION
 from app.models import Alert, Position, SignalOutcome, Stock, StockSetup
 from app.scripts import repair_duplicate_alerts as repair
 from app.services.alert_service import find_duplicate_alert_groups
@@ -49,12 +52,11 @@ def _alert(db, stock, *, signal_date, tone="bull", price=50.0, minutes=0,
     return a
 
 
-def _outcome(db, alert, *, signal_date=None) -> SignalOutcome:
-    """`signal_date` defaults to the alert's own — pass a different one to
-    build the pre-freeze-guard misalignment."""
+def _outcome(db, alert, *, metodo=OUTCOME_METHOD_VERSION) -> SignalOutcome:
+    """Measured with the current method unless told otherwise."""
     o = SignalOutcome(
         alert_id=alert.id, stock_id=alert.stock_id, detector=alert.signal_name,
-        signal_date=signal_date or alert.signal_date, tone="bull", horizon_days=5,
+        signal_date=alert.signal_date, tone="bull", horizon_days=5, method_version=metodo,
         entry_close=50.0, forward_close=52.0, fwd_return=0.04, abs_hit=1,
     )
     db.add(o)
@@ -163,22 +165,19 @@ def test_an_excess_row_closing_a_setup_blocks_its_group(db) -> None:
     assert "setup" in g.blockers
 
 
-def test_a_misaligned_original_outcome_blocks_its_group(db) -> None:
-    """⚠️ The case that justifies looking at the divergent outcomes one by one.
+@pytest.mark.parametrize("metodo", ["2026-09-16", None])
+def test_a_misaligned_original_outcome_blocks_its_group(db, metodo) -> None:
+    """⚠️ The case that justifies looking at the outcomes one by one.
 
-    Before the freeze-post-esito guard existed, a cooldown refresh could move
-    an alert's `signal_date` forward AFTER its outcome had matured, so the
-    outcome describes a bar the alert no longer shows. 18 such rows exist in
-    production, all matured in June/July and none since August.
-
-    In those groups the ORIGINAL carries the stale measurement and an excess
-    row carries the one that matches the bar on screen — so "keep the first,
-    delete the rest" would keep the wrong number. The detector must refuse and
-    say so rather than pick."""
+    An outcome labelled by an older method may start from another bar than the
+    day its alert appeared. Until `riallinea_esiti` has re-measured it, "keep
+    the first, delete the rest" could keep the wrong number: the detector must
+    refuse and say so rather than pick. NULL is the oldest method of all, and
+    a plain `!=` would let it through in SQL."""
     s = _stock(db, "DUP_STALE")
     first = _alert(db, s, signal_date=date(2026, 7, 9), minutes=0)
     _alert(db, s, signal_date=date(2026, 7, 9), minutes=30)
-    _outcome(db, first, signal_date=date(2026, 6, 25))   # barra precedente
+    _outcome(db, first, metodo=metodo)
     db.commit()
 
     (g,) = find_duplicate_alert_groups(db)

@@ -15,6 +15,7 @@ from app.core.provenance import OUTCOME_METHOD_VERSION
 from app.models import Alert, EsitoOrizzonte, OhlcvDaily, SignalCandidate, SignalOutcome, Stock
 from app.services import esiti_orizzonti_service as eo
 from app.services import signal_outcome_service as sos
+from tests.nascite import sera
 
 D0 = date(2026, 1, 5)
 
@@ -37,6 +38,7 @@ def _seme(db, n=40):
     db.add(a)
     db.add(SignalCandidate(stock_id=titoli[1].id, detector="trend_pullback", tone="bear",
                            signal_date=D0 + timedelta(days=30), bar_date=D0 + timedelta(days=30),
+                           created_at=sera(D0 + timedelta(days=30)),
                            close=1.0, strength=55, passa_forza=False, passa_trend=True,
                            passa_follow=True))
     db.commit()
@@ -172,3 +174,100 @@ def test_un_valore_che_compare_o_sparisce_e_un_cambiamento():
     assert sos._cambiato(None, None) is False
     assert sos._cambiato(0.1, 0.1) is False
     assert sos._cambiato(0.1, 0.2) is True
+
+
+# ─── Le righe maturate col metodo di prima (dalla barra del match) ───────────
+
+def _torna_al_metodo_vecchio(db, o: SignalOutcome, barra: date) -> None:
+    """La riga come la scriveva il codice fino al 2026-12-23."""
+    o.signal_date, o.method_version = barra, "2026-09-16"
+    o.entry_close, o.fwd_return, o.regime_at_signal = 1.0, 0.99, "bear"
+    db.commit()
+
+
+def test_una_riga_del_metodo_vecchio_riparte_dal_giorno_di_comparsa(db, monkeypatch):
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    _titoli, a = _seme(db)
+    sos.mature_outcomes(db)
+    o = db.execute(select(SignalOutcome)).scalars().one()
+    giusti = (o.signal_date, o.entry_close, o.fwd_return, o.regime_at_signal)
+    assert giusti[0] == D0 + timedelta(days=30) and giusti[3] == "bull"
+    _torna_al_metodo_vecchio(db, o, D0 + timedelta(days=23))
+
+    assert sos.riallinea_esiti(db)["alert_cambiati"] == 1
+    db.rollback()                  # cio' che non e' stato salvato sparisce qui
+    db.refresh(o)
+    assert (o.signal_date, o.entry_close, o.fwd_return, o.regime_at_signal) == giusti
+    assert o.method_version == OUTCOME_METHOD_VERSION
+    assert a.signal_date == D0 + timedelta(days=30)      # l'alert non si tocca
+
+
+def test_chi_coincide_gia_prende_solo_la_versione(db, monkeypatch):
+    """Ricalcolata col metodo nuovo e uguale: e' verificata, non cambiata."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    _seme(db)
+    sos.mature_outcomes(db)
+    sos.mature_candidate_outcomes(db)
+    o = db.execute(select(SignalOutcome)).scalars().one()
+    c = db.execute(select(SignalCandidate)).scalars().one()
+    o.method_version = c.method_version = None
+    db.commit()
+    out = sos.riallinea_esiti(db)
+    assert (out["alert_cambiati"], out["scartati_cambiati"]) == (0, 0)
+    db.rollback()
+    db.refresh(o)
+    db.refresh(c)
+    assert o.method_version == c.method_version == OUTCOME_METHOD_VERSION
+
+
+def test_orizzonte_non_trascorso_dal_giorno_giusto_resta_com_era(db, monkeypatch):
+    """Maturata dal pivot, ma dalla comparsa le barre non bastano ancora: niente
+    numeri a meta', e la versione vecchia dice che la riga e' da rifare."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    _titoli, a = _seme(db)
+    sos.mature_outcomes(db)
+    o = db.execute(select(SignalOutcome)).scalars().one()
+    _torna_al_metodo_vecchio(db, o, D0 + timedelta(days=50))
+    a.emitted_at = sera(D0 + timedelta(days=57))         # ultima barra: giorno 59
+    db.commit()
+    assert sos.riallinea_esiti(db)["alert_cambiati"] == 0
+    db.refresh(o)
+    assert (o.signal_date, o.method_version) == (D0 + timedelta(days=50), "2026-09-16")
+
+
+def test_uno_scartato_si_misura_da_quando_la_scansione_l_ha_visto(db, monkeypatch):
+    """Alert e scartati si confrontano fra loro: due giorni di partenza diversi
+    misurerebbero i metodi, non i cancelli."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli, _a = _seme(db)
+    c = db.execute(select(SignalCandidate)).scalars().one()
+    c.signal_date = D0 + timedelta(days=23)              # il pivot, sette giorni prima
+    db.commit()
+    assert sos.mature_candidate_outcomes(db) == 1
+    barre = dict(db.execute(select(OhlcvDaily.date, OhlcvDaily.close)
+                            .where(OhlcvDaily.stock_id == titoli[1].id)).all())
+    atteso = float(barre[D0 + timedelta(days=35)]) / float(barre[D0 + timedelta(days=30)]) - 1
+    assert abs(c.fwd_return - atteso) < 1e-9
+    assert sos.riallinea_esiti(db)["scartati_cambiati"] == 0
+
+
+def test_i_regimi_si_ricalcolano_a_lotti_e_per_tutti(db, monkeypatch):
+    """Il primo riallineamento sposta righe su quasi mille titoli: le serie
+    intere si caricano a lotti, e nessun titolo deve restare fuori."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    monkeypatch.setattr(sos, "_LOTTO_SERIE_INTERE", 2)
+    titoli, _a = _seme(db)
+    for t in titoli[1:5]:
+        db.add(Alert(stock_id=t.id, trigger_price=1.0, signal_name="trend_pullback",
+                     signal_date=D0 + timedelta(days=30), triggered_at=sera(D0 + timedelta(days=30)),
+                     snapshot=json.dumps({"tone": "bull"})))
+    db.commit()
+    assert sos.mature_outcomes(db) == 5
+    for o in db.execute(select(SignalOutcome)).scalars():
+        _torna_al_metodo_vecchio(db, o, D0 + timedelta(days=23))
+    lotti: list[int] = []
+    vero = sos._load_stock_closes
+    monkeypatch.setattr(sos, "_load_stock_closes", lambda d, ids: lotti.append(len(ids)) or vero(d, ids))
+    assert sos.riallinea_esiti(db)["alert_cambiati"] == 5
+    assert lotti == [2, 2, 1]
+    assert {o.regime_at_signal for o in db.execute(select(SignalOutcome)).scalars()} == {"bull"}

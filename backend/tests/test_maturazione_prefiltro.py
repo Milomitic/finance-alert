@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.models import Alert, OhlcvDaily, SignalOutcome, Stock
 from app.services import signal_outcome_service as sos
+from tests.nascite import sera
 
 H = 5
 _CAMPI = ("alert_id", "signal_date", "horizon_days", "entry_close", "forward_close",
@@ -57,7 +58,7 @@ def universo(db, monkeypatch):
         # CONFINE meno uno (H barre, no), ultima barra, e un sabato fra due barre.
         for idx in (3, n_barre - H - 1, n_barre - H, n_barre - 1):
             a = Alert(stock_id=s.id, signal_name="trend_pullback", signal_date=giorni[idx],
-                      trigger_price=prezzo,
+                      triggered_at=sera(giorni[idx]), trigger_price=prezzo,
                       snapshot=json.dumps({"tone": rng.choice(["bull", "bear"])}))
             db.add(a)
             db.flush()
@@ -65,7 +66,7 @@ def universo(db, monkeypatch):
                 attesi_maturabili.add(a.id)
         sabato = giorni[10] + timedelta(days=(5 - giorni[10].weekday()) % 7)
         a = Alert(stock_id=s.id, signal_name="trend_pullback", signal_date=sabato,
-                  trigger_price=prezzo, snapshot=json.dumps({"tone": "bull"}))
+                  triggered_at=sera(sabato), trigger_price=prezzo, snapshot=json.dumps({"tone": "bull"}))
         db.add(a)
         db.flush()
         if sum(1 for g in giorni[:n_barre] if g >= sabato) >= H + 1:

@@ -21,6 +21,7 @@ from app.models import Alert, OhlcvDaily, SignalCandidate, SignalOutcome, Stock
 from app.services import signal_outcome_service as sos
 from app.signals.detectors.base import SignalMatch
 from app.signals.signal_scan_service import _registra_scartato, evaluate_signals
+from tests.nascite import sera
 
 _OGGI = date(2026, 5, 30)
 
@@ -203,9 +204,10 @@ def test_l_esito_di_uno_scartato_e_quello_che_avrebbe_avuto_un_alert(db, monkeyp
     _barre(db, s, [10, 11, 12, 13, 14, 15, 16, 17], dal)
     giorno = dal + timedelta(days=2)
     db.add(SignalCandidate(stock_id=s.id, detector="sr_flip", tone="bull", signal_date=giorno,
-                           bar_date=giorno, close=12.0, strength=40, passa_forza=False,
+                           bar_date=giorno, created_at=sera(giorno), close=12.0, strength=40, passa_forza=False,
                            passa_trend=True, passa_follow=True, factors="{}"))
     db.add(Alert(stock_id=s.id, trigger_price=12.0, signal_date=giorno, signal_name="sr_flip",
+                 triggered_at=sera(giorno),
                  snapshot=json.dumps({"tone": "bull", "strength": 70})))
     db.commit()
 
@@ -229,7 +231,7 @@ def test_un_orizzonte_non_ancora_trascorso_non_matura(db, monkeypatch) -> None:
     dal = date(2026, 1, 1)
     _barre(db, s, [10, 11, 12, 13, 14], dal)
     db.add(SignalCandidate(stock_id=s.id, detector="sr_flip", tone="bull", signal_date=dal,
-                           bar_date=dal, close=10.0, strength=40, passa_forza=False,
+                           bar_date=dal, created_at=sera(dal), close=10.0, strength=40, passa_forza=False,
                            passa_trend=True, passa_follow=True, factors="{}"))
     db.commit()
 
@@ -245,7 +247,7 @@ def test_la_maturazione_e_idempotente(db, monkeypatch) -> None:
     dal = date(2026, 1, 1)
     _barre(db, s, [10, 11, 12, 13, 14, 15, 16, 17], dal)
     db.add(SignalCandidate(stock_id=s.id, detector="sr_flip", tone="bear", signal_date=dal,
-                           bar_date=dal, close=10.0, strength=40, passa_forza=False,
+                           bar_date=dal, created_at=sera(dal), close=10.0, strength=40, passa_forza=False,
                            passa_trend=True, passa_follow=True, factors="{}"))
     db.commit()
 
@@ -268,7 +270,7 @@ def test_matura_ESATTAMENTE_quando_l_orizzonte_e_trascorso(db, monkeypatch) -> N
     dal = date(2026, 1, 1)
     _barre(db, s, [10, 11, 12, 13], dal)          # segnale + esattamente 3 barre
     db.add(SignalCandidate(stock_id=s.id, detector="sr_flip", tone="bull", signal_date=dal,
-                           bar_date=dal, close=10.0, strength=40, passa_forza=False,
+                           bar_date=dal, created_at=sera(dal), close=10.0, strength=40, passa_forza=False,
                            passa_trend=True, passa_follow=True, factors="{}"))
     db.commit()
 
@@ -288,7 +290,7 @@ def test_senza_commit_non_scrive(db, monkeypatch) -> None:
     dal = date(2026, 1, 1)
     _barre(db, s, [10, 11, 12, 13, 14], dal)
     db.add(SignalCandidate(stock_id=s.id, detector="sr_flip", tone="bull", signal_date=dal,
-                           bar_date=dal, close=10.0, strength=40, passa_forza=False,
+                           bar_date=dal, created_at=sera(dal), close=10.0, strength=40, passa_forza=False,
                            passa_trend=True, passa_follow=True, factors="{}"))
     db.commit()
 

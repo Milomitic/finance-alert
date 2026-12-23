@@ -7,9 +7,9 @@ tabella e dei suoi due riferimenti sta in `app.models.esito_orizzonte`.
 ⚠️ Tre regole che non sono dettagli.
 
 1. **L'aritmetica del riferimento di mercato e' quella del magazzino
-   esistente** (`signal_outcome_service._universe_fwd_medians`, solo societa'):
-   all'orizzonte proprio le due tabelle devono dire la stessa cosa sugli alert
-   mai rivisti, e lo script di riempimento lo verifica.
+   esistente** (`signal_outcome_service._universe_fwd_medians`, solo societa'),
+   e anche il giorno da cui si misura: all'orizzonte proprio le due tabelle
+   devono dire la stessa cosa, e lo script di riempimento lo verifica.
 
 2. **Il controllo si confronta con la MEDIANA dei cinque, non con la media.**
    Con la mediana il colpo vale 3/6 = 50% sotto ipotesi nulla per qualunque
@@ -29,15 +29,16 @@ import json
 import random
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import numpy as np
 import pandas as pd
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Alert, EsitoOrizzonte, Stock
+from app.models.alert import giorno_utc
 from app.services.signal_drift_service import _horizon_days
 from app.services.signal_outcome_service import (
     _load_universe_closes,
@@ -50,8 +51,10 @@ from app.stats.sizing import independent_blocks, sized_interval, tasso_per_giorn
 #: detector, cosi' ognuno ha anche la riga del proprio.
 ORIZZONTI: tuple[int, ...] = (1, 5, 21, 63)
 
-#: Cambia quando cambia una regola di questo modulo.
-METODO = "1"
+#: Cambia quando cambia una regola di questo modulo. "2" (2026-12-23): l'ancora
+#: e' `emitted_at` anche per gli alert piu' vecchi del campo nello snapshot, e
+#: l'esclusione dai controlli copre pure gli alert nati dopo la loro barra.
+METODO = "2"
 
 #: Quanti titoli di controllo per esito. Cinque perche' con la mediana di un
 #: numero DISPARI l'ipotesi nulla vale 50% esatti (vedi il modulo).
@@ -84,16 +87,11 @@ def _snapshot(alert: Alert) -> dict:
     return snap if isinstance(snap, dict) else {}
 
 
-def ancora(alert: Alert) -> date | None:
-    """Il giorno in cui l'alert e' comparso; `signal_date` se e' piu' vecchio
-    del campo (ripiego dichiarato)."""
-    grezzo = _snapshot(alert).get("first_emitted_at")
-    if isinstance(grezzo, str) and len(grezzo) >= 10:
-        try:
-            return date.fromisoformat(grezzo[:10])
-        except ValueError:
-            pass
-    return alert.signal_date
+def ancora(alert: Alert) -> date:
+    """Il giorno in cui l'alert e' comparso: lo stesso da cui misura
+    `signal_outcomes`. Dalla colonna e non dallo snapshot, che sugli alert piu'
+    vecchi del campo costringeva a ripiegare su `signal_date`."""
+    return giorno_utc(alert.emitted_at)
 
 
 def _tono(alert: Alert) -> str | None:
@@ -155,8 +153,9 @@ def _da_esaminare(db: Session, oggi: date, eta_massima: int | None) -> list[Aler
         Alert.signal_date.is_not(None),
         func.coalesce(fatti.c.n, 0) < len(ORIZZONTI),
     ]
-    # `signal_date` e' sempre >= dell'ancora (la revisione la sposta solo in
-    # avanti), quindi come prefiltro non perde nessuno.
+    # `signal_date` precede l'ancora al massimo della finestra di recenza (una
+    # divergenza e' datata al pivot), e l'eta' massima e' il doppio del tempo
+    # che serve all'orizzonte piu' lungo: come prefiltro non perde nessuno.
     if eta_massima is not None:
         cond.append(Alert.signal_date >= oggi - timedelta(days=eta_massima))
     return list(db.execute(
@@ -168,19 +167,27 @@ def _esclusioni(
     db: Session, dal: date,
 ) -> dict[tuple[str, int], list[tuple[date, date]]]:
     """{(detector, titolo): intervalli in cui quel titolo aveva un alert del
-    detector}, allargati di `ESCLUSIONE_GIORNI` per lato."""
+    detector}, allargati di `ESCLUSIONE_GIORNI` per lato.
+
+    ⚠️ L'intervallo copre barra del match e nascita, in qualunque ORDINE stiano:
+    una revisione porta la prima dopo la seconda, una divergenza nasce una
+    settimana dopo il suo pivot. Fino al 2026-12-23 si dava per scontato il
+    primo caso, e per una divergenza l'intervallo si chiudeva prima della sua
+    nascita: chi aveva lo stesso segnale lo stesso giorno faceva da controllo."""
     out: dict[tuple[str, int], list[tuple[date, date]]] = defaultdict(list)
+    limite = dal - timedelta(days=2 * ESCLUSIONE_GIORNI)
     righe = db.execute(
         select(Alert).where(
             Alert.signal_name.is_not(None),
             Alert.signal_date.is_not(None),
-            Alert.signal_date >= dal - timedelta(days=2 * ESCLUSIONE_GIORNI),
+            or_(Alert.signal_date >= limite,
+                Alert.emitted_at >= datetime.combine(limite, time.min, UTC)),
         )
     ).scalars()
     margine = timedelta(days=ESCLUSIONE_GIORNI)
     for a in righe:
-        inizio = ancora(a) or a.signal_date
-        out[(a.signal_name, a.stock_id)].append((inizio - margine, a.signal_date + margine))
+        da, fino = sorted((ancora(a), a.signal_date))
+        out[(a.signal_name, a.stock_id)].append((da - margine, fino + margine))
     return out
 
 
@@ -291,7 +298,7 @@ def matura(
     alert = []
     for a in _da_esaminare(db, oggi, eta_massima_giorni):
         t, anc = _tono(a), ancora(a)
-        if t is not None and anc is not None:
+        if t is not None:
             alert.append((a, t, anc))
     if not alert:
         logger.info("[esiti-orizzonti] nessun alert da esaminare")
@@ -349,13 +356,13 @@ def riallinea(db: Session, *, commit: bool = True) -> tuple[int, int]:
     alert = {a.id: a for a in db.execute(
         select(Alert).where(Alert.id.in_(select(EsitoOrizzonte.alert_id)))
     ).scalars()}
-    calcolo = _Calcolo(db, min(r.ancora for r in righe))
+    calcolo = _Calcolo(db, min([r.ancora for r in righe] + [ancora(a) for a in alert.values()]))
     cambiate = 0
     for aid, gruppo in per_alert.items():
         a = alert.get(aid)
         if a is None:
             continue
-        nuovi = calcolo.esiti(a, gruppo[0].tono, gruppo[0].ancora, [r.orizzonte for r in gruppo])
+        nuovi = calcolo.esiti(a, gruppo[0].tono, ancora(a), [r.orizzonte for r in gruppo])
         for r in gruppo:
             v = nuovi.get(r.orizzonte)
             if v is None:

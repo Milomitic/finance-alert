@@ -3,10 +3,11 @@
 Gli esiti si ricavano solo dalle barre, quindi il riempimento e' completo: non
 c'e' niente che sia esistito soltanto al momento dell'emissione.
 
-La prova di parita': all'orizzonte PROPRIO del detector, sugli alert la cui
-ancora coincide con `signal_date` (mai spostati da una revisione) e maturati
-col metodo corrente (prima del 2026-08-27 il riferimento era la media), le due
-tabelle si confrontano in tre gruppi.
+La prova di parita': all'orizzonte PROPRIO del detector, sugli alert maturati
+col metodo corrente, le due tabelle partono dalla stessa barra (dal 2026-12-23
+misurano entrambe dal giorno in cui l'alert e' comparso) e si confrontano in tre
+gruppi. Una riga che parte da un'altra barra aspetta il riallineamento e resta
+fuori dal conto.
 
 - **Stessi ingressi** (rendimento e mediana dell'universo uguali): il colpo
   DEVE coincidere. Se no, una delle due aritmetiche si e' rotta e lo script

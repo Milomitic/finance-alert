@@ -8,12 +8,14 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from sqlalchemy import select
 
 from app.models import Alert, EsitoOrizzonte, OhlcvDaily, Stock
 from app.services import esiti_orizzonti_service as eo
 from app.services import signal_outcome_service as sos
 from app.stats.sizing import tasso_per_giorno
+from tests.nascite import sera
 
 D0 = date(2026, 1, 5)
 BARRE = 60
@@ -144,6 +146,43 @@ def test_un_titolo_con_un_alert_dello_stesso_detector_non_fa_da_controllo(db):
     assert riga.colpo_mediana is not None
 
 
+def test_una_divergenza_vicina_non_fa_da_controllo_anche_se_il_pivot_e_lontano(db):
+    """⚠️ Una divergenza nasce una settimana DOPO la sua barra, e l'intervallo
+    d'esclusione finiva a barra + 5 giorni: due giorni PRIMA della nascita. Un
+    titolo con lo stesso segnale lo stesso giorno faceva da controllo."""
+    titoli = _universo(db, 32, stessa_vol=True)
+    _alert(db, titoli[0], nato=30, segnale=23, detector="macd_divergence")
+    for s in titoli[1:28]:
+        _alert(db, s, nato=30, segnale=23, detector="macd_divergence")
+    db.commit()
+    eo.matura(db, eta_massima_giorni=None)
+    riga = db.execute(select(EsitoOrizzonte).where(
+        EsitoOrizzonte.stock_id == titoli[0].id, EsitoOrizzonte.orizzonte == 5,
+    )).scalars().one()
+    assert riga.controllo is None and riga.colpo_mediana is not None
+
+
+def test_un_alert_piu_vecchio_del_campo_si_riallinea_alla_sua_nascita(db):
+    """115 alert in produzione precedono `first_emitted_at`: ripiegavano sulla
+    barra del match. La colonna `emitted_at` la nascita ce l'ha per tutti."""
+    titoli = _universo(db, 40)
+    a = Alert(stock_id=titoli[0].id, trigger_price=1.0, signal_name="macd_divergence",
+              signal_date=D0 + timedelta(days=23), triggered_at=sera(D0 + timedelta(days=30)),
+              snapshot=json.dumps({"tone": "bull"}))
+    db.add(a)
+    db.commit()
+    assert eo.ancora(a) == D0 + timedelta(days=30)
+    eo.matura(db, eta_massima_giorni=None)
+    righe = list(db.execute(select(EsitoOrizzonte)).scalars())
+    giusti = {r.orizzonte: r.rendimento for r in righe}
+    for r in righe:                                      # come le scriveva il metodo "1"
+        r.ancora, r.rendimento, r.metodo = D0 + timedelta(days=23), 0.99, "1"
+    db.commit()
+    assert eo.riallinea(db) == (3, 3)
+    assert {r.orizzonte: (r.ancora, r.rendimento, r.metodo) for r in righe} == {
+        h: (D0 + timedelta(days=30), v, eo.METODO) for h, v in giusti.items()}
+
+
 def test_un_alert_di_un_altro_detector_non_esclude(db):
     titoli = _universo(db, 32, stessa_vol=True)
     _alert(db, titoli[0], nato=30, segnale=30)
@@ -215,6 +254,22 @@ def test_la_parita_col_magazzino_esistente_regge(db, monkeypatch):
     db.commit()
     p = script.parita(db)
     assert (p["discordi"], p["deriva_mediana"]) == (0, 1)
+
+
+@pytest.mark.parametrize(("nato", "segnale"), [(30, 23), (30, 35)])
+def test_la_parita_vale_anche_quando_barra_e_nascita_non_coincidono(db, monkeypatch, nato, segnale):
+    """Una divergenza (barra prima) e un alert rivisto (barra dopo): le due
+    tabelle partono entrambe dalla nascita, quindi si confrontano tutti."""
+    from app.scripts import backfill_esiti_orizzonti as script
+
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli = _universo(db, 40)
+    _alert(db, titoli[0], nato=nato, segnale=segnale)
+    db.commit()
+    sos.mature_outcomes(db)
+    eo.matura(db, eta_massima_giorni=None)
+    p = script.parita(db)
+    assert (p["confrontati"], p["discordi"], p["deriva_mediana"], p["deriva_rendimento"]) == (1, 0, 0, 0)
 
 
 def test_lo_script_riempie_e_rende_zero_quando_la_parita_regge(db, monkeypatch, capsys):

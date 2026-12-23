@@ -31,8 +31,10 @@ import os
 
 #: Conversione per evento, verso compatibile, barra successiva all'apertura.
 SETUP_CONVERSION_VERSION = "2026-09-16"
-#: Etichetta dall'evento, mediana dell'universo senza ETF, prefiltro maturabili.
-OUTCOME_METHOD_VERSION = "2026-09-16"
+#: Etichetta dal giorno in cui il segnale e' COMPARSO (prima: dalla barra del
+#: match, che per le divergenze sta circa sette giorni prima), mediana
+#: dell'universo senza ETF, prefiltro maturabili.
+OUTCOME_METHOD_VERSION = "2026-12-23"
 #: Primo stampo: le regole di emissione in vigore al 2026-09-16.
 EMISSION_RULES_VERSION = "2026-09-16"
 

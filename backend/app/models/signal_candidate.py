@@ -14,7 +14,7 @@ oggi; questa tabella e' la conferma dal vivo, fuori campione per costruzione.
 
 L'esito si misura con la STESSA aritmetica del magazzino degli alert
 (`signal_outcome_service._label`): eccesso sulla mediana dell'universo
-all'orizzonte del detector, dalla barra del segnale. Due metodi diversi
+all'orizzonte del detector, dal giorno in cui e' comparso. Due metodi diversi
 renderebbero incomparabili le due popolazioni, che e' l'unica cosa che questa
 tabella serve a confrontare.
 """
@@ -48,7 +48,8 @@ class SignalCandidate(Base):
     )
     detector: Mapped[str] = mapped_column(String(64), nullable=False)
     tone: Mapped[str] = mapped_column(String(8), nullable=False)  # bull | bear
-    #: La barra del match, come `alerts.signal_date`: da qui parte l'esito.
+    #: La barra del match, come `alerts.signal_date`. L'esito NON parte da qui
+    #: ma da `created_at`, il giorno in cui la scansione l'ha visto.
     signal_date: Mapped[date] = mapped_column(Date, nullable=False)
     #: L'ultima barra che lo scan aveva quando l'ha visto.
     bar_date: Mapped[date] = mapped_column(Date, nullable=False)

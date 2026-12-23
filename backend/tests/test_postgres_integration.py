@@ -688,3 +688,34 @@ def test_il_valore_delle_operazioni_dei_fondi_non_trabocca_su_POSTGRES(pg) -> No
     pg.flush()
     r = svc.operazioni_ultimo_trimestre(pg)
     assert r.operazioni[0].valore_operazione == 40_000_000_000
+
+
+@pytest.mark.parametrize("fuso", ["UTC", "Europe/Rome", "America/New_York"])
+def test_il_giorno_di_nascita_e_UTC_in_qualunque_sessione_su_POSTGRES(pg, fuso) -> None:
+    """Gli esiti partono dal giorno di `emitted_at`, detto in SQL dal prefiltro
+    e in Python dalla maturazione. La scansione serale gira alle 23:30 UTC, che
+    a Roma e' gia' il giorno dopo: un cast senza fuso cambierebbe barra di
+    partenza secondo la sessione. SQLite non ha un fuso di sessione."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import Date, text
+
+    from app.models.alert import giorno_utc
+    from app.services.signal_outcome_service import _giorno_utc_sql
+
+    pg.execute(text(f"SET LOCAL TIME ZONE '{fuso}'"))
+    s = Stock(ticker="PGNATO", exchange="NASDAQ", name="Nato", country="US")
+    pg.add(s)
+    pg.flush()
+    for ora in (0, 23):
+        pg.add(Alert(stock_id=s.id, signal_name="x", signal_date=date(2026, 5, 20), trigger_price=1,
+                     triggered_at=datetime(2026, 5, 27, ora, 30, tzinfo=UTC), snapshot="{}"))
+    pg.flush()
+    pg.expire_all()
+    righe = pg.execute(select(Alert.emitted_at, _giorno_utc_sql(pg, Alert.emitted_at))).all()
+    assert len(righe) == 2
+    assert {(giorno_utc(e), g) for e, g in righe} == {(date(2026, 5, 27), date(2026, 5, 27))}
+
+    # Il controllo negativo: il cast nudo sbaglia appena la sessione non e' UTC.
+    nudi = set(pg.execute(select(cast(Alert.emitted_at, Date))).scalars())
+    assert (nudi == {date(2026, 5, 27)}) == (fuso == "UTC")

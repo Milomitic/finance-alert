@@ -18,6 +18,7 @@ from app.models.stock_setup import CONVERSION_LEGACY, STATUS_ACTIVE, STATUS_CONV
 from app.services import detector_performance_service, setup_service
 from app.services import signal_outcome_service as sos
 from app.signals.signal_scan_service import evaluate_signals
+from tests.nascite import sera
 
 
 def test_il_modulo_e_una_foglia_e_le_versioni_entrano_nelle_colonne() -> None:
@@ -71,6 +72,7 @@ def test_la_riga_d_esito_porta_il_metodo(db, monkeypatch) -> None:
         db.add(OhlcvDaily(stock_id=s.id, date=d, open=10, high=10, low=10,
                           close=10 + i, volume=1))
     db.add(Alert(stock_id=s.id, signal_name="x", signal_date=date(2026, 1, 5),
+                 triggered_at=sera(date(2026, 1, 5)),
                  trigger_price=10, snapshot=json.dumps({"tone": "bull"})))
     db.commit()
     assert sos.mature_outcomes(db) == 1

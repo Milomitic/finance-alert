@@ -10,9 +10,10 @@ source of truth, and turns every later validation (walk-forward CV, regime
 conditioning, ranking, recalibration, score IC) from a multi-minute OHLCV replay
 into a cheap SQL query.
 
-No-look-ahead is structural: a row is created only when the forward bar already
-exists, and the captured context (regime_at_signal) is computed from data
-available AT the trigger bar.
+Measured from the day the alert APPEARED (`alerts.emitted_at`), not from
+`alerts.signal_date`: the match bar can be a pivot that was only confirmed bars
+later, and starting there counts a move nobody could have caught. The captured
+context (regime_at_signal) is computed from data available at that same bar.
 """
 from __future__ import annotations
 
@@ -53,6 +54,8 @@ class SignalOutcome(Base):
     )
     stock_id: Mapped[int] = mapped_column(Integer, nullable=False)
     detector: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: La barra da cui si MISURA: la prima dal giorno in cui l'alert e' comparso.
+    #: Il nome e' storico, e fino al 2026-12-23 copiava `alerts.signal_date`.
     signal_date: Mapped[date] = mapped_column(Date, nullable=False)
     tone: Mapped[str] = mapped_column(String(8), nullable=False)  # bull | bear
     horizon_days: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -103,6 +103,14 @@ punteggio. Poi:
 Cambiare le variabili, l'etichetta o il campione dopo aver visto gli esiti
 dal vivo azzera l'orologio: il confronto torna in campione.
 
+> **2026-12-23 — l'etichetta e' cambiata, quindi l'orologio riparte da qui.** Gli
+> esiti dal vivo partivano da `signal_date`, che per le divergenze e' un pivot
+> conoscibile solo barre dopo: era look-ahead. Ora partono dal giorno in cui
+> l'alert e' comparso (`OUTCOME_METHOD_VERSION` 2026-12-23). E' la correzione di
+> un errore, non una scelta fatta per far tornare i conti, ma la regola qui sopra
+> non fa eccezioni e gli esiti erano gia' stati visti. I sei mesi si contano dal
+> 2026-12-23, salvo diversa decisione dell'utente.
+
 ## Cosa non fare
 
 - Usare `first_ombra` in un ordinamento, un filtro o un dimensionamento prima

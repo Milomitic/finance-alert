@@ -38,6 +38,7 @@ from app.services import (
 )
 from app.services.stock_fundamentals_service import Fundamentals, MicroData
 from app.services.stock_service import StockFilter, search_stocks
+from tests.nascite import sera
 
 NOW = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
 
@@ -165,6 +166,7 @@ def test_recompute_endpoint_rejects_etf(db: Session):
 def _bull_alert(db: Session, stock_id: int, sig_day: date, price: float) -> Alert:
     a = Alert(
         stock_id=stock_id, trigger_price=price, signal_date=sig_day,
+        triggered_at=sera(sig_day),
         signal_name="trend_pullback",
         snapshot=json.dumps({"tone": "bull", "strength": 70, "probability": 55}),
     )

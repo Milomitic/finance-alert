@@ -32,6 +32,7 @@ from app.models import Alert, OhlcvDaily, Stock, User
 from app.services import signal_drift_service as drift
 from app.services import signal_outcome_service as sos
 from app.signals.calibration_map import CalibrationMap
+from tests.nascite import sera
 
 # --------------------------------------------------------------------------- #
 # Wilson interval — pure unit tests                                           #
@@ -126,6 +127,7 @@ def _mk_alert(db: Session, stock_id: int, name: str, tone: str, signal_date: dat
         stock_id=stock_id,
         signal_name=name,
         signal_date=signal_date,
+        triggered_at=sera(signal_date),
         trigger_price=100.0,
         snapshot=json.dumps({"tone": tone}),
     ))
@@ -370,6 +372,7 @@ def test_out_of_window_excluded_but_archived_still_counts(db: Session, monkeypat
                         n_bars=hz + 2, trigger_offset=0, horizon_days=hz,
                         hit=True, tone="bull")
     a = Alert(stock_id=s2.id, signal_name="sr_flip", signal_date=sig_arch,
+              triggered_at=sera(sig_arch),
               trigger_price=100.0, snapshot=json.dumps({"tone": "bull"}))
     a.archived_at = datetime.now(UTC)
     db.add(a)

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db_json import json_text
+from app.core.provenance import OUTCOME_METHOD_VERSION
 from app.models import (
     Alert,
     OhlcvDaily,
@@ -636,7 +637,7 @@ def archive_concluded_alerts(db: Session, *, now: datetime | None = None) -> int
     Concluded = the outcome row exists (the signal matured — its Esito is
     final) AND the signal_date has left the confluence active window
     (`settings.signal_max_age_days`, the same 7-day cutoff compute_confluence
-    uses). Such rows are pure history: they can't refresh (freeze post-esito),
+    uses). Such rows are pure history: they no longer refresh,
     can't join a confluence cluster, and only clutter the active feed. One
     UPDATE..WHERE with a correlated EXISTS — the unique ix_signal_outcomes_alert
     index makes the probe a point lookup and ix_alerts_archived_triggered keeps
@@ -750,17 +751,16 @@ def find_duplicate_alert_groups(db: Session) -> list[DuplicateGroup]:
         .where(StockSetup.converted_alert_id.in_(excess))
     ).scalars().all())
 
-    # ⚠️ An original whose outcome describes a bar the alert no longer shows.
-    # Before the freeze guard, a cooldown refresh could move signal_date
-    # forward AFTER maturation; 18 such rows exist, all from June/July. In
-    # those groups the original carries the stale measurement and an excess row
-    # carries the one matching the bar on screen, so "keep the first" would
-    # keep the wrong number. Refuse and report instead of picking.
+    # ⚠️ An original whose outcome was labelled by an older method and never
+    # realigned. Since 2026-12-23 an outcome is measured from the day its alert
+    # APPEARED, which no later refresh can move, so the original's measurement
+    # is the right one to keep — once `riallinea_esiti` has re-measured it.
+    # Until then it may still start from another bar: refuse and report instead
+    # of keeping the wrong number.
     misaligned = set(db.execute(
         select(SignalOutcome.alert_id)
-        .join(Alert, Alert.id == SignalOutcome.alert_id)
         .where(SignalOutcome.alert_id.in_(originals),
-               SignalOutcome.signal_date != Alert.signal_date)
+               func.coalesce(SignalOutcome.method_version, "") != OUTCOME_METHOD_VERSION)
     ).scalars().all())
 
     out: list[DuplicateGroup] = []
