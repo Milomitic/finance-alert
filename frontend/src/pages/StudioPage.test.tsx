@@ -597,3 +597,26 @@ describe("StudioPage: rapporto, i casi ai bordi (FA-203)", () => {
     });
   });
 });
+
+describe("FA-203: salvare un confronto fra simboli", () => {
+  it("il nome dice con chi, sta nei 120 caratteri del server e i simboli sono nei parametri", async () => {
+    scritture.length = 0;
+    delete risposte.__scrittura_fallisce;
+    risposte["/api/studio/dopo_livello"] = {
+      simbolo: "FTSEMIB.MI", condizione: misura(0.03), base: misura(0.01), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "non_concludente",
+      parametri: { condizione: "massimo_52s", orizzonte: 252 },
+    };
+    monta("/studio?simbolo=FTSEMIB.MI&modello=dopo_livello&condizione=massimo_52s&orizzonte=252"
+      + "&netto=%5ESTOXX50E&altri=STMMI.MI,ENEL.MI,ISP.MI");
+    fireEvent.click(await screen.findByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(scritture).toHaveLength(1));
+    const corpo = scritture[0].corpo as { nome: string; simbolo: string; parametri: Record<string, string> };
+    expect(corpo.simbolo).toBe("FTSEMIB.MI");
+    expect(corpo.parametri.altri).toBe("STMMI.MI,ENEL.MI,ISP.MI");
+    expect(corpo.nome).toContain("nuovo massimo");
+    expect(corpo.nome.length).toBeLessThanOrEqual(120);
+    // Si accorcia la domanda, non l'elenco dei simboli: e' cio' che distingue due confronti.
+    expect(corpo.nome.endsWith("… · con STMMI.MI, ENEL.MI, ISP.MI")).toBe(true);
+  });
+});

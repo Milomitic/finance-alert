@@ -44,6 +44,8 @@ export type ParametriStudio = {
   netto: string;
   /** FA-203: su che cosa sta la condizione, il prezzo di A o il rapporto A/B. */
   su: "prezzo" | "rapporto";
+  /** FA-203: i simboli messi a confronto col principale. */
+  altri: string[];
   /** FA-198 */
   sogliaCali: number;
   /** F3 (2026-12-03): solo per le trimestrali. */
@@ -88,6 +90,24 @@ export const CON_CONTESTO: readonly Modello[] = ["dopo_movimento", "dopo_livello
 /** FA-203: le domande in cui la condizione puo' stare sul rapporto A/B. */
 export const CON_RAPPORTO: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
 
+/** FA-203: le domande che si possono mettere a confronto su piu' simboli. */
+export const CON_MULTIPLI: readonly Modello[] = ["dopo_movimento", "dopo_livello"];
+/** Oltre al simbolo principale: in tutto sono al massimo quattro. */
+export const ALTRI_MAX = 3;
+
+/** I simboli in piu', puliti: maiuscoli, senza vuoti, doppioni ne' il simbolo
+ *  principale. La bozza del modulo tiene i campi vuoti mentre si scrive. */
+export function simboliAltri(p: Pick<ParametriStudio, "simbolo" | "altri">): string[] {
+  const principale = p.simbolo.trim().toUpperCase();
+  const puliti = p.altri.map((s) => s.trim().toUpperCase()).filter((s) => s !== "" && s !== principale);
+  return [...new Set(puliti)].slice(0, ALTRI_MAX);
+}
+
+/** La domanda e' un confronto fra simboli. */
+export function usaMultipli(p: ParametriStudio): boolean {
+  return CON_MULTIPLI.includes(p.modello) && simboliAltri(p).length > 0;
+}
+
 /** «Contro» uguale al simbolo: il rapporto sarebbe costante e il server
  *  rifiuta (422). */
 export function controSeStesso(p: ParametriStudio): boolean {
@@ -123,6 +143,7 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     stop: num(sp.get("stop"), 5, 0.5, 90),
     netto: (sp.get("netto") ?? "").trim().toUpperCase(),
     su: sp.get("su") === "rapporto" ? "rapporto" : "prezzo",
+    altri: simboliAltri({ simbolo: sp.get("simbolo") ?? "", altri: (sp.get("altri") ?? "").split(",") }),
     sogliaCali: num(sp.get("soglia_cali"), 10, 2, 90),
     sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
     condizione: CONDIZIONI.find((c) => c.id === sp.get("condizione"))?.id ?? "rsi_sotto_30",
@@ -167,6 +188,7 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
   if (CON_CONTESTO.includes(p.modello) && p.contesto) n.set("contesto", p.contesto);
   if (CON_NETTO.includes(p.modello) && p.netto.trim()) n.set("netto", p.netto.trim());
   if (usaRapporto(p)) n.set("su", "rapporto");
+  if (usaMultipli(p)) n.set("altri", simboliAltri(p).join(","));
   return n;
 }
 

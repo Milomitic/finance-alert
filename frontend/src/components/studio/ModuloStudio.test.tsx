@@ -165,3 +165,66 @@ describe("ModuloStudio: rifiniture di «Contro» (FA-203)", () => {
     }
   });
 });
+
+describe("ModuloStudio: «Confronta con…» (FA-203)", () => {
+  const aggiungi = () => screen.queryByRole("button", { name: "Confronta con…" });
+  const campi = () => screen.queryAllByRole("combobox", { name: /^Confronta con: simbolo/ });
+
+  it("aggiunge fino a tre simboli, e li toglie", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento");
+    expect(campi()).toHaveLength(0);
+    fireEvent.click(aggiungi()!);
+    fireEvent.change(campi()[0], { target: { value: "tsm" } });
+    expect(ultima?.altri).toEqual(["TSM"]);
+    fireEvent.click(aggiungi()!);
+    fireEvent.click(aggiungi()!);
+    expect(campi()).toHaveLength(3);
+    expect(aggiungi()).toBeNull();
+    fireEvent.change(campi()[2], { target: { value: "msft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Togli il simbolo 2" }));
+    expect(ultima?.altri).toEqual(["TSM", "MSFT"]);
+    expect(campi()).toHaveLength(2);
+    expect(aggiungi()).not.toBeNull();
+  });
+
+  it("c'e' solo nei due modelli che confrontano", () => {
+    monta("simbolo=AAPL&modello=dopo_livello");
+    expect(aggiungi()).not.toBeNull();
+    for (const nome of ["Stagionalità", "Cono dei movimenti", "Toccare prima"]) {
+      fireEvent.click(screen.getByRole("button", { name: nome }));
+      expect(aggiungi(), nome).toBeNull();
+    }
+  });
+});
+
+describe("ModuloStudio: rifiniture di «Confronta con…» (FA-203)", () => {
+  it("il suggerimento evidenziato non sopravvive all'uscita dal campo", async () => {
+    monta("simbolo=MSFT&modello=dopo_movimento");
+    fireEvent.click(screen.getByRole("button", { name: "Confronta con…" }));
+    const campo = screen.getByRole("combobox", { name: "Confronta con: simbolo 1" });
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: "s" } });
+    await screen.findByRole("option", { name: /AAPL/ });
+    fireEvent.keyDown(campo, { key: "ArrowDown" });
+    expect(campo).toHaveAttribute("aria-activedescendant");
+    fireEvent.blur(campo);
+    fireEvent.focus(campo);
+    // La lista si riapre, ma senza niente di scelto: Invio non sostituisce.
+    expect(screen.getByRole("listbox", { name: "Suggerimenti" })).toBeInTheDocument();
+    expect(campo).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("dice quando un simbolo non entra nel confronto", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento&altri=TSM");
+    const avviso = () => screen.queryByText(/contano una volta sola/);
+    expect(avviso()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confronta con…" }));
+    expect(avviso()).toBeNull();           // un campo ancora vuoto non e' un errore
+    fireEvent.change(screen.getByRole("combobox", { name: "Confronta con: simbolo 2" }), { target: { value: "tsm" } });
+    expect(avviso()).not.toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Confronta con: simbolo 2" }), { target: { value: "aapl" } });
+    expect(avviso()).not.toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Confronta con: simbolo 2" }), { target: { value: "msft" } });
+    expect(avviso()).toBeNull();
+  });
+});

@@ -12,7 +12,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
-import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri, usaRapporto } from "@/lib/studio";
+import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, pct, RIFERIMENTI, simboliAltri, sogliaInFrase, urlDaParametri, usaMultipli, usaRapporto } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -509,6 +509,14 @@ function nomeRiferimento(s: string): string {
 /** La domanda in una riga (modulo chiuso, recenti, nome dello studio salvato):
  *  il riferimento ne fa parte, o due domande diverse avrebbero lo stesso nome. */
 function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
+  return riassuntoDelSimbolo(p) + inConfronto(p);
+}
+
+function inConfronto(p: ReturnType<typeof parametriDaUrl>): string {
+  return usaMultipli(p) ? ` · con ${simboliAltri(p).join(", ")}` : "";
+}
+
+function riassuntoDelSimbolo(p: ReturnType<typeof parametriDaUrl>): string {
   if (usaRapporto(p)) return `${domanda(p)} · rapporto con ${nomeRiferimento(p.netto)}`;
   if (p.netto && CON_NETTO.includes(p.modello)) return `${domanda(p)} · al netto di ${nomeRiferimento(p.netto)}`;
   return domanda(p);
@@ -529,6 +537,18 @@ function domanda(p: ReturnType<typeof parametriDaUrl>): string {
     return `${p.simbolo} · ${p.tipo === "macro" ? `rilasci ${p.serie}` : trim} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;
   }
   return `${p.simbolo} · ${sogliaInFrase(p.soglia)} in ${p.sedute} · ${p.orizzonte} sedute`;
+}
+
+/** Il nome di uno studio salvato ha un tetto sul server (`NOME_MAX`). */
+const NOME_MAX = 120;
+
+/** Il riassunto nei limiti del server: si accorcia la domanda, non l'elenco
+ *  dei simboli, che e' cio' che distingue due confronti. */
+function nomeSalvabile(p: ReturnType<typeof parametriDaUrl>): string {
+  const nome = riassunto(p);
+  if (nome.length <= NOME_MAX) return nome;
+  const coda = inConfronto(p);
+  return `${riassuntoDelSimbolo(p).slice(0, NOME_MAX - coda.length - 1)}…${coda}`;
 }
 
 const CHIAVE_DOMANDA_CHIUSA = "studio.domandaChiusa";
@@ -582,7 +602,7 @@ export default function StudioPage() {
   const salva = useMutation({
     mutationFn: () => {
       const url = urlDaParametri(bozza);
-      return studio.salva({ nome: riassunto(bozza), simbolo: url.get("simbolo") ?? "", modello: bozza.modello,
+      return studio.salva({ nome: nomeSalvabile(bozza), simbolo: url.get("simbolo") ?? "", modello: bozza.modello,
         parametri: Object.fromEntries(url) });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: CHIAVE_SALVATI }),
