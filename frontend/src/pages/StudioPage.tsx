@@ -211,7 +211,8 @@ function Risultato({ p, onEsempio }: {
           {p.netto && !rapporto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
           {rapporto && <span className="text-muted-foreground"> Un valore positivo significa che il simbolo ha battuto {contro}, non che è salito; ciascuno vale nella propria valuta.</span>}
         </p>
-        <RisultatoMultipli r={q.data as MultipliOut} orizzonte={p.orizzonte} rapportoCon={contro} />
+        <RisultatoMultipli r={q.data as MultipliOut} orizzonte={p.orizzonte} rapportoCon={contro}
+          linkDi={(simbolo) => `/studio?${urlDaParametri({ ...p, simbolo, altri: [] }).toString()}`} />
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import type { MultipliOut } from "@/api/schema.gen";
@@ -35,7 +36,11 @@ const R: MultipliOut = {
 
 const cella = (simbolo: string) => within(screen.getByRole("region", { name: simbolo }));
 const monta = (r: MultipliOut = R, rapportoCon?: string) =>
-  render(<RisultatoMultipli r={r} orizzonte={21} rapportoCon={rapportoCon} />);
+  render(
+    <MemoryRouter>
+      <RisultatoMultipli r={r} orizzonte={21} rapportoCon={rapportoCon} linkDi={(s) => `/studio?simbolo=${s}`} />
+    </MemoryRouter>,
+  );
 
 describe("RisultatoMultipli", () => {
   it("una cella per simbolo, col campione e la mediana detta a parte dalla media", () => {
@@ -81,6 +86,14 @@ describe("RisultatoMultipli", () => {
     expect(cella("CCC").queryByRole("img")).toBeNull();
     expect(cella("NOPE").getByText("Non calcolato: Nessuna storia per NOPE")).toBeInTheDocument();
     expect(cella("NOPE").queryByRole("img")).toBeNull();
+  });
+
+  it("ogni cella calcolata porta al suo studio da solo, raggiungibile con la tastiera", () => {
+    // Senza niente di raggiungibile il riquadro che scorre non si scorre da tastiera (axe nel gate).
+    monta();
+    expect(cella("AAA").getByRole("link", { name: "Apri lo studio di AAA" })).toHaveAttribute("href", "/studio?simbolo=AAA");
+    expect(cella("CCC").getByRole("link", { name: "Apri lo studio di CCC" })).toBeInTheDocument();
+    expect(cella("NOPE").queryByRole("link")).toBeNull();
   });
 
   it("dice quanti simboli si sono guardati, senza inventare una probabilita'", () => {

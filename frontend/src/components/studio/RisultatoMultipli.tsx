@@ -1,4 +1,5 @@
 import { Layers } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import type { MultipliOut, VoceMultiploOut } from "@/api/schema.gen";
 import type { DopoMovimento, Misura } from "@/api/studio";
@@ -64,8 +65,9 @@ function Striscia({ media, iv, scala }: { media: number; iv: [number, number] | 
   );
 }
 
-function Cella({ voce, nome, orizzonte, scala, rapporto }: {
+function Cella({ voce, nome, orizzonte, scala, rapporto, link }: {
   voce: VoceMultiploOut; nome: string; orizzonte: number; scala: [number, number] | null; rapporto: boolean;
+  link: string;
 }) {
   const r = voce.risultato as unknown as DopoMovimento | null | undefined;
   const c = r?.condizione;
@@ -121,17 +123,22 @@ function Cella({ voce, nome, orizzonte, scala, rapporto }: {
               <RigaVerdetto c={r} finestre={c.finestre} />
             </>
           )}
+          <Link to={link} className="inline-block text-xs font-medium text-primary underline underline-offset-2">
+            Apri lo studio di {voce.simbolo}
+          </Link>
         </>
       )}
     </section>
   );
 }
 
-export function RisultatoMultipli({ r, orizzonte, rapportoCon }: {
+export function RisultatoMultipli({ r, orizzonte, rapportoCon, linkDi }: {
   r: MultipliOut;
   orizzonte: number;
   /** Col rapporto, il nome del riferimento; assente sul prezzo. */
   rapportoCon?: string;
+  /** L'URL della stessa domanda su quel simbolo solo. */
+  linkDi: (simbolo: string) => string;
 }) {
   const scala = r.scala && r.scala.length === 2 ? (r.scala as [number, number]) : null;
   const n = r.simboli_guardati;
@@ -149,7 +156,7 @@ export function RisultatoMultipli({ r, orizzonte, rapportoCon }: {
       )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {r.voci.map((v) => (
-          <Cella key={v.simbolo} voce={v} orizzonte={orizzonte} scala={scala} rapporto={rapportoCon != null}
+          <Cella key={v.simbolo} voce={v} orizzonte={orizzonte} scala={scala} rapporto={rapportoCon != null} link={linkDi(v.simbolo)}
             nome={rapportoCon ? `${v.simbolo} / ${rapportoCon}` : v.simbolo} />
         ))}
       </div>
