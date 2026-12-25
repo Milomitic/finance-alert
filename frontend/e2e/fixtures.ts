@@ -85,4 +85,8 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
    * modulo da solo (813 caratteri a 375px, 1.359 piu' largo). */
   { path: "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-2&sedute=5&orizzonte=5&netto=TSM&su=rapporto",
     nome: "Studio rapporto", minChars: 1800 },
+  /* FA-203: lo Studio con tre titoli del seme a confronto. La soglia e' quella
+   * delle altre rotte dello Studio, sopra il modulo (813-1.359 caratteri). */
+  { path: "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-2&sedute=5&orizzonte=5&altri=TSM,HPE",
+    nome: "Studio confronto", minChars: 1800 },
 ];

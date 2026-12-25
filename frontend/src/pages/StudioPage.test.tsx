@@ -620,3 +620,58 @@ describe("FA-203: salvare un confronto fra simboli", () => {
     expect(corpo.nome.endsWith("… · con STMMI.MI, ENEL.MI, ISP.MI")).toBe(true);
   });
 });
+
+describe("FA-203: il confronto fra simboli nella pagina", () => {
+  const voce = (simbolo: string) => ({
+    simbolo, errore: null,
+    risultato: {
+      simbolo, condizione: misura(0.03, 30), base: misura(0.01, 90), differenza: 0.02,
+      intervallo_differenza: [-0.01, 0.05], verdetto: "compatibile_con_zero",
+      dal: "2020-03-02", al: "2026-12-23", sedute_comuni: 1700,
+    },
+  });
+  const prepara = () => {
+    risposte["/api/studio/multipli"] = {
+      modello: "dopo_movimento", voci: [voce("AAPL"), voce("MSFT")], scala: [0.02, 0.04],
+      simboli_guardati: 2, tentativi: 2, giorni: 30,
+    };
+  };
+
+  it("chiede la rotta del confronto, con la stessa domanda, e mostra una cella per simbolo", async () => {
+    prepara();
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-7&orizzonte=10&altri=MSFT");
+    expect(await screen.findByRole("region", { name: "MSFT" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "AAPL" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AAPL · Dopo un movimento · con MSFT" })).toBeInTheDocument();
+    expect(screen.getByText(/10 sedute dopo ogni giorno in cui ciascun simbolo si era mosso di −7%/)).toBeInTheDocument();
+    const url = chieste.find((u) => u.startsWith("/api/studio/multipli"))!;
+    const q = new URLSearchParams(url.split("?")[1]);
+    expect(Object.fromEntries(q)).toEqual({ simbolo: "AAPL", altri: "MSFT", modello: "dopo_movimento",
+      sedute: "5", soglia_pct: "-7", orizzonte: "10" });
+    // Niente rotte del simbolo solo, che registrerebbero varianti in piu'.
+    expect(chieste.filter((u) => /dopo_movimento\?|sensibilita|tentativi/.test(u))).toEqual([]);
+  });
+
+  it("col rapporto ogni cella e la frase parlano del rapporto", async () => {
+    prepara();
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-7&orizzonte=10&netto=TSM&su=rapporto&altri=MSFT");
+    expect(await screen.findByRole("region", { name: "MSFT / TSM" })).toBeInTheDocument();
+    expect(screen.getByText(/il rapporto fra ciascun simbolo e TSM si era mosso/)).toBeInTheDocument();
+    const q = new URLSearchParams(chieste.find((u) => u.startsWith("/api/studio/multipli"))!.split("?")[1]);
+    expect([q.get("netto"), q.get("su")]).toEqual(["TSM", "rapporto"]);
+    expect(screen.queryByText(/in cui ciascun simbolo si era mosso/)).toBeNull();
+    expect(screen.queryByText(/in eccesso su/)).toBeNull();
+  });
+
+  it("«dopo un livello» chiede la condizione, non soglia e sedute", async () => {
+    prepara();
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=dopo_livello&condizione=sopra_ema200&orizzonte=10&altri=MSFT");
+    expect(await screen.findByText(/ciascun simbolo è entrato sopra la media a 200 sedute/)).toBeInTheDocument();
+    const q = new URLSearchParams(chieste.find((u) => u.startsWith("/api/studio/multipli"))!.split("?")[1]);
+    expect(Object.fromEntries(q)).toEqual({ simbolo: "AAPL", altri: "MSFT", modello: "dopo_livello",
+      condizione: "sopra_ema200", orizzonte: "10" });
+  });
+});

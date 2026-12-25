@@ -1,5 +1,5 @@
 import { api } from "@/api/client";
-import type { DopoSegnaleOut } from "@/api/schema.gen";
+import type { DopoSegnaleOut, MultipliOut } from "@/api/schema.gen";
 import type { Calendario } from "@/hooks/useMercati";
 
 /* La pagina Studio (FA-157). Forme del server: `backend/app/services/studio_service.py`. */
@@ -209,6 +209,9 @@ export const studio = {
     api<Stagionalita>(`/api/studio/stagionalita?${q({ simbolo, netto })}`, { signal }),
   dopoLivello: (p: { simbolo: string; condizione: string; orizzonte: number; netto?: string; su?: string; contesto?: string }, signal?: AbortSignal) =>
     api<DopoLivello>(`/api/studio/dopo_livello?${q(p)}`, { signal }),
+  // FA-203: la stessa domanda su piu' simboli.
+  multipli: (p: { simbolo: string; altri: string; modello: string; sedute?: number; soglia_pct?: number; condizione?: string; orizzonte: number; netto?: string; su?: string; contesto?: string }, signal?: AbortSignal) =>
+    api<MultipliOut>(`/api/studio/multipli?${q(p)}`, { signal }),
   cono: (p: { simbolo: string; orizzonte: number }, signal?: AbortSignal) =>
     api<Cono>(`/api/studio/cono?${q(p)}`, { signal }),
   sensibilita: (p: { simbolo: string; sedute: number; soglia_pct: number; netto?: string; su?: string }, signal?: AbortSignal) =>

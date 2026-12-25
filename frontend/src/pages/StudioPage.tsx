@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { type Cali, type Cono, type DopoLivello, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
 import { ApiError } from "@/api/client";
-import type { DopoSegnaleOut } from "@/api/schema.gen";
+import type { DopoSegnaleOut, MultipliOut } from "@/api/schema.gen";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
@@ -25,6 +25,7 @@ import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/Risu
 import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { RisultatoCono } from "@/components/studio/RisultatoCono";
 import { RisultatoDopoSegnale } from "@/components/studio/RisultatoDopoSegnale";
+import { RisultatoMultipli } from "@/components/studio/RisultatoMultipli";
 import { getAlertKindMeta } from "@/lib/alertMeta";
 import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
 import { CalendarioRendimenti } from "@/components/stats/CalendarioRendimenti";
@@ -132,9 +133,9 @@ function Risultato({ p, onEsempio }: {
   // FA-203: chiesto il rapporto di un simbolo con se stesso (link a mano). Senza
   // questo la pagina risponderebbe in silenzio a un'altra domanda, sul prezzo.
   const rapportoImpossibile = p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && controSeStesso(p);
-  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut>({
+  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut | MultipliOut>({
     queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
-      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono, usaRapporto(p)],
+      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono, usaRapporto(p), usaMultipli(p) ? simboliAltri(p).join(",") : ""],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
@@ -153,6 +154,11 @@ function Risultato({ p, onEsempio }: {
       if (p.modello === "cono") return studio.cono({ simbolo: p.simbolo, orizzonte: p.orizzonte }, signal);
       const contesto = p.contesto || undefined;
       const su = usaRapporto(p) ? "rapporto" : undefined;
+      if (usaMultipli(p)) {
+        return studio.multipli({ simbolo: p.simbolo, altri: simboliAltri(p).join(","), modello: p.modello,
+          ...(p.modello === "dopo_livello" ? { condizione: p.condizione } : { sedute: p.sedute, soglia_pct: p.soglia }),
+          orizzonte: p.orizzonte, netto, su, contesto }, signal);
+      }
       if (p.modello === "dopo_livello") {
         return studio.dopoLivello({ simbolo: p.simbolo, condizione: p.condizione, orizzonte: p.orizzonte, netto, su, contesto }, signal);
       }
@@ -179,12 +185,36 @@ function Risultato({ p, onEsempio }: {
           ? `«${p.simbolo}» non è un titolo del catalogo: solo i titoli hanno segnali, i mercati no.`
           : p.netto && q.error.message.includes(p.netto)
           ? `${q.error.message}: scegli un altro riferimento.`
+          : usaMultipli(p)
+          ? q.error.message
           : `«${p.simbolo}» non è né nel catalogo né fra i mercati.`}
       </p>
     );
   }
   if (q.isError) return <QueryError message="dello studio" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />;
   if (!q.data) return <div className="h-64 animate-pulse rounded-md bg-muted/40" aria-hidden />;
+
+  // FA-203: piu' simboli, una cella ciascuno.
+  if (usaMultipli(p)) {
+    const rapporto = usaRapporto(p);
+    const contro = rapporto ? nomeRiferimento(p.netto) : undefined;
+    const stato = CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione;
+    const contesto = p.contesto ? CONTESTI.find((c) => c.id === p.contesto)?.label ?? p.contesto : null;
+    const soggetto = rapporto ? `il rapporto fra ciascun simbolo e ${contro}` : "ciascun simbolo";
+    return (
+      <div className="space-y-3">
+        <p className="text-sm">
+          {p.modello === "dopo_livello"
+            ? `${p.orizzonte} sedute dopo ogni volta che ${soggetto} è entrato ${stato} (il primo giorno, non ogni giorno dentro)`
+            : `${p.orizzonte} sedute dopo ogni giorno in cui ${soggetto} si era mosso di ${sogliaInFrase(p.soglia)}${p.soglia < 0 ? " o peggio" : " o più"} in ${p.sedute} sedute`}
+          {contesto ? `, solo con ${contesto} il giorno prima` : ""}
+          {p.netto && !rapporto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
+          {rapporto && <span className="text-muted-foreground"> Un valore positivo significa che il simbolo ha battuto {contro}, non che è salito; ciascuno vale nella propria valuta.</span>}
+        </p>
+        <RisultatoMultipli r={q.data as MultipliOut} orizzonte={p.orizzonte} rapportoCon={contro} />
+      </div>
+    );
+  }
 
   // FA-196, FA-198
   if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={q.data as PrimoPassaggio} orizzonte={p.orizzonte} />;
@@ -389,6 +419,7 @@ function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) 
   const modello = MODELLI.find((m) => m.id === p.modello)?.label;
   const rapporto = usaRapporto(p);
   const netto = !rapporto && p.netto && CON_NETTO.includes(p.modello) ? nomeRiferimento(p.netto) : null;
+  const altri = usaMultipli(p) ? simboliAltri(p).join(", ") : null;
   return (
     <div className="relative border-b bg-gradient-to-r from-primary/[0.08] via-primary/[0.03] to-transparent px-4 py-3 xl:px-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -398,7 +429,7 @@ function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) 
         {/* Il nome accessibile e' la frase intera: il calcolo del nome toglie gli
             spazi ai bordi di ogni elemento, e «AAPL·Dopo un movimento» non si legge. */}
         <h2 className="min-w-0 text-lg font-bold tracking-tight"
-          aria-label={`${p.simbolo} · ${modello}${netto ? ` · al netto di ${netto}` : ""}${rapporto ? ` · rapporto con ${nomeRiferimento(p.netto)}` : ""}`}>
+          aria-label={`${p.simbolo} · ${modello}${netto ? ` · al netto di ${netto}` : ""}${rapporto ? ` · rapporto con ${nomeRiferimento(p.netto)}` : ""}${altri ? ` · con ${altri}` : ""}`}>
           <span className="font-mono">{p.simbolo}</span>
           <span className="text-muted-foreground" aria-hidden> · </span>
           <span>{modello}</span>
@@ -407,6 +438,7 @@ function IntestazioneRisultato({ p }: { p: ReturnType<typeof parametriDaUrl> }) 
           <span className="rounded-full border bg-background/60 px-2 py-0.5 text-muted-foreground">{domanda(p).split(" · ").slice(1).join(" · ")}</span>
           {netto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">al netto di {netto}</span>}
           {rapporto && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">rapporto con {nomeRiferimento(p.netto)}</span>}
+          {altri && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-primary">con {altri}</span>}
         </span>
         <CopiaLink />
       </div>
