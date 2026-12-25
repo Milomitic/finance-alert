@@ -307,11 +307,19 @@ def esiti_piani() -> Any:
     return sfoltisci(chiama("/api/platform/plan-performance"))
 
 
+_CON_CONTRO = ("dopo_movimento", "sensibilita", "dopo_livello", "stagionalita", "evento")
+_CON_RAPPORTO = ("dopo_movimento", "sensibilita", "dopo_livello")
+#: Le parti lunghe di una voce del confronto: con quattro simboli sarebbero
+#: fino a duemila casi. Si leggono con `studio`, un simbolo per volta.
+_PESANTI = ("elenco_casi", "istogramma", "percorso")
+
+
 @mcp.tool(annotations=SOLA_LETTURA)
 def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.0,
            orizzonte: int = 21, tipo: str = "trimestrali", serie_macro: str | None = None,
            sorpresa: str = "tutte", condizione: str | None = None, contesto: str | None = None,
-           detector: str | None = None, tono: str | None = None) -> Any:
+           detector: str | None = None, tono: str | None = None,
+           contro: str | None = None, su: str = "prezzo") -> Any:
     """Statistica storica di un simbolo (pagina Studio). modello:
     - "dopo_movimento": le `orizzonte` sedute dopo ogni variazione di almeno
       `soglia_pct`% in `sedute` sedute (negativa = un calo); la risposta dice
@@ -351,20 +359,36 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     mediane su tutte le finestre); ogni voce di `elenco_casi` ha `mae`, `mfe`
     e `calo_prima_del_massimo`.
     Negli altri modelli c'e' anche il caso base, con casi, finestre indipendenti
-    e intervallo: confrontare sempre con la base."""
+    e intervallo: confrontare sempre con la base.
+    `contro` e' un simbolo di riferimento (dopo_movimento, sensibilita,
+    dopo_livello, stagionalita, evento). Con `su="prezzo"` la condizione resta
+    sul prezzo del simbolo e l'ESITO e' in eccesso sul riferimento; con
+    `su="rapporto"` (solo dopo_movimento, sensibilita, dopo_livello) condizione
+    ed esito stanno sul rapporto simbolo/riferimento, sulle sedute in comune
+    (`dal`, `al`, `sedute_comuni`): un +3% vuol dire che il simbolo ha battuto il
+    riferimento, non che e' salito."""
     s = simbolo.strip().upper()
+    netto = contro.strip().upper() if contro else None
+    if netto and modello not in _CON_CONTRO:
+        return {"errore": f"«contro» non vale per {modello}", "modelli": list(_CON_CONTRO)}
+    if su == "rapporto" and (not netto or modello not in _CON_RAPPORTO):
+        return {"errore": "su=\"rapporto\" vuole «contro» e uno fra questi modelli", "modelli": list(_CON_RAPPORTO)}
+    # Solo quando c'e': senza «contro» la richiesta resta quella di sempre.
+    rif: dict[str, str] = {"netto": netto} if netto else {}
+    if su == "rapporto":
+        rif["su"] = su
     if modello == "dopo_movimento":
         return chiama("/api/studio/dopo_movimento", {"simbolo": s, "sedute": sedute,
                                                       "soglia_pct": soglia_pct, "orizzonte": orizzonte,
-                                                      "contesto": contesto})
+                                                      "contesto": contesto, **rif})
     if modello == "sensibilita":
-        return chiama("/api/studio/sensibilita", {"simbolo": s, "sedute": sedute, "soglia_pct": soglia_pct})
+        return chiama("/api/studio/sensibilita", {"simbolo": s, "sedute": sedute, "soglia_pct": soglia_pct, **rif})
     if modello == "dopo_livello":
         if not condizione:
             return {"errore": "serve condizione", "condizioni": [
                 "rsi_sotto_30", "rsi_sopra_70", "sotto_ema200", "sopra_ema200", "massimo_52s", "minimo_52s"]}
         return chiama("/api/studio/dopo_livello", {"simbolo": s, "condizione": condizione,
-                                                    "orizzonte": orizzonte, "contesto": contesto})
+                                                    "orizzonte": orizzonte, "contesto": contesto, **rif})
     if modello == "cono":
         return chiama("/api/studio/cono", {"simbolo": s, "orizzonte": orizzonte})
     if modello == "dopo_segnale":
@@ -372,13 +396,44 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
             return {"errore": "serve detector, per esempio trend_pullback o candle_reversal"}
         return chiama("/api/studio/dopo_segnale", {"simbolo": s, "detector": detector, "tono": tono})
     if modello == "stagionalita":
-        return chiama("/api/studio/stagionalita", {"simbolo": s})
+        return chiama("/api/studio/stagionalita", {"simbolo": s, **rif})
     if modello == "evento":
         return chiama("/api/studio/evento", {"simbolo": s, "tipo": tipo, "serie_macro": serie_macro,
-                                             "sorpresa": sorpresa, "orizzonte": min(orizzonte, 10)})
+                                             "sorpresa": sorpresa, "orizzonte": min(orizzonte, 10), **rif})
     return {"errore": f"modello sconosciuto: {modello}",
             "modelli": ["dopo_movimento", "sensibilita", "stagionalita", "evento", "dopo_livello", "cono",
                         "dopo_segnale"]}
+
+
+@mcp.tool(annotations=SOLA_LETTURA)
+def studio_multipli(modello: str, simbolo: str, altri: list[str], sedute: int = 5,
+                    soglia_pct: float = -10.0, orizzonte: int = 21, condizione: str | None = None,
+                    contesto: str | None = None, contro: str | None = None, su: str = "prezzo") -> Any:
+    """La stessa domanda dello Studio su 2-4 simboli (`simbolo` piu' 1-3
+    `altri`). modello: "dopo_movimento" o "dopo_livello", con gli stessi
+    parametri di `studio`. `voci` porta per ogni simbolo il suo risultato (senza
+    elenco dei casi, istogramma e percorso) o il suo `errore`.
+    Cautele: ogni cella ha il suo verdetto e non ce n'e' uno del gruppo; il
+    migliore di N simboli e' scelto dopo aver visto i numeri
+    (`simboli_guardati`); si confronta ogni media con la sua base, col suo
+    intervallo, e si citano casi e finestre indipendenti."""
+    if modello not in ("dopo_movimento", "dopo_livello"):
+        return {"errore": f"nel confronto il modello {modello} non c'e'",
+                "modelli": ["dopo_movimento", "dopo_livello"]}
+    if not altri:
+        return {"errore": "serve almeno un altro simbolo in `altri`"}
+    if modello == "dopo_livello" and not condizione:
+        return {"errore": "serve condizione"}
+    domanda = {"condizione": condizione} if modello == "dopo_livello" else {
+        "sedute": sedute, "soglia_pct": soglia_pct}
+    out = chiama("/api/studio/multipli", {
+        "modello": modello, "simbolo": simbolo.strip().upper(),
+        "altri": ",".join(a.strip().upper() for a in altri), "orizzonte": orizzonte, **domanda,
+        "netto": contro.strip().upper() if contro else None,
+        "su": "rapporto" if su == "rapporto" else None, "contesto": contesto})
+    voci = [{**v, "risultato": v["risultato"] and {k: x for k, x in v["risultato"].items() if k not in _PESANTI}}
+            for v in out.get("voci", [])]
+    return {**out, "voci": voci}
 
 
 #: I simboli non-azionari che l'app sa servire (`LIVE_ASSET_DEFINITIONS` in

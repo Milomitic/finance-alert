@@ -219,3 +219,49 @@ def test_studio_sceglie_la_rotta_e_limita_l_orizzonte_dell_evento(monkeypatch) -
     assert "errore" in srv.studio("dopo_segnale", "ENI.MI")  # senza detector non chiama l'API
     assert len(chiamate) == fatte
     assert "dopo_segnale" in srv.studio("boh", "X")["modelli"]
+
+
+def test_studio_contro_un_riferimento_e_sul_rapporto(monkeypatch) -> None:
+    chiamate = []
+    monkeypatch.setattr(srv, "chiama", lambda p, q=None: chiamate.append((p, q)) or {})
+    for modello in ("dopo_movimento", "sensibilita", "dopo_livello"):
+        srv.studio(modello, "aapl", condizione="rsi_sotto_30", contro=" tsm ", su="rapporto")
+        assert (chiamate[-1][1]["netto"], chiamate[-1][1]["su"]) == ("TSM", "rapporto"), modello
+    for modello in ("stagionalita", "evento"):
+        srv.studio(modello, "AAPL", contro="^GSPC")
+        assert chiamate[-1][1]["netto"] == "^GSPC", modello
+    # Senza «contro» e senza rapporto la domanda resta quella di prima.
+    srv.studio("dopo_movimento", "AAPL")
+    assert "netto" not in chiamate[-1][1] and "su" not in chiamate[-1][1]
+    fatte = len(chiamate)
+    # Dove il rapporto non esiste si dice, invece di rispondere sul prezzo.
+    assert "errore" in srv.studio("stagionalita", "AAPL", contro="TSM", su="rapporto")
+    assert "errore" in srv.studio("dopo_movimento", "AAPL", su="rapporto")
+    assert "errore" in srv.studio("cono", "AAPL", contro="TSM")
+    assert len(chiamate) == fatte
+
+
+def test_studio_multipli_chiede_il_confronto_e_sfoltisce_le_voci(monkeypatch) -> None:
+    chiamate = []
+    pesante = {"condizione": {"casi": 12}, "base": {"casi": 90}, "elenco_casi": [{}] * 3,
+               "istogramma": [{}], "percorso": [{}]}
+    risposta = {"voci": [{"simbolo": "AAPL", "errore": None, "risultato": dict(pesante)},
+                         {"simbolo": "NOPE", "errore": "Nessuna storia per NOPE", "risultato": None}],
+                "simboli_guardati": 1}
+    monkeypatch.setattr(srv, "chiama", lambda p, q=None: chiamate.append((p, q)) or risposta)
+    out = srv.studio_multipli("dopo_movimento", " aapl ", ["nope"], soglia_pct=-7)
+    assert chiamate[-1] == ("/api/studio/multipli", {
+        "modello": "dopo_movimento", "simbolo": "AAPL", "altri": "NOPE", "orizzonte": 21,
+        "sedute": 5, "soglia_pct": -7, "netto": None, "su": None, "contesto": None})
+    assert [v["simbolo"] for v in out["voci"]] == ["AAPL", "NOPE"]
+    assert out["voci"][0]["risultato"] == {"condizione": {"casi": 12}, "base": {"casi": 90}}
+    assert out["voci"][1]["errore"] == "Nessuna storia per NOPE"
+    srv.studio_multipli("dopo_livello", "AAPL", ["TSM", "MSFT"], condizione="sopra_ema200", contro="^GSPC",
+                        su="rapporto", orizzonte=10)
+    assert chiamate[-1][1] == {"modello": "dopo_livello", "simbolo": "AAPL", "altri": "TSM,MSFT", "orizzonte": 10,
+                               "condizione": "sopra_ema200", "netto": "^GSPC", "su": "rapporto", "contesto": None}
+    fatte = len(chiamate)
+    assert "errore" in srv.studio_multipli("cono", "AAPL", ["TSM"])
+    assert "errore" in srv.studio_multipli("dopo_livello", "AAPL", ["TSM"])
+    assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", [])
+    assert len(chiamate) == fatte
