@@ -309,6 +309,7 @@ def esiti_piani() -> Any:
 
 _CON_CONTRO = ("dopo_movimento", "sensibilita", "dopo_livello", "stagionalita", "evento")
 _CON_RAPPORTO = ("dopo_movimento", "sensibilita", "dopo_livello")
+_SU = ("prezzo", "rapporto")
 #: Le parti lunghe di una voce del confronto: con quattro simboli sarebbero
 #: fino a duemila casi. Si leggono con `studio`, un simbolo per volta.
 _PESANTI = ("elenco_casi", "istogramma", "percorso")
@@ -371,6 +372,8 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     netto = contro.strip().upper() if contro else None
     if netto and modello not in _CON_CONTRO:
         return {"errore": f"«contro» non vale per {modello}", "modelli": list(_CON_CONTRO)}
+    if su not in _SU:
+        return {"errore": f"su sconosciuto: {su}", "valori": list(_SU)}
     if su == "rapporto" and (not netto or modello not in _CON_RAPPORTO):
         return {"errore": "su=\"rapporto\" vuole «contro» e uno fra questi modelli", "modelli": list(_CON_RAPPORTO)}
     # Solo quando c'e': senza «contro» la richiesta resta quella di sempre.
@@ -416,7 +419,9 @@ def studio_multipli(modello: str, simbolo: str, altri: list[str], sedute: int = 
     Cautele: ogni cella ha il suo verdetto e non ce n'e' uno del gruppo; il
     migliore di N simboli e' scelto dopo aver visto i numeri
     (`simboli_guardati`); si confronta ogni media con la sua base, col suo
-    intervallo, e si citano casi e finestre indipendenti."""
+    intervallo, e si citano casi e finestre indipendenti. `tentativi` conta le
+    varianti guardate dalla pagina: le richieste di questo server non ne
+    registrano."""
     if modello not in ("dopo_movimento", "dopo_livello"):
         return {"errore": f"nel confronto il modello {modello} non c'e'",
                 "modelli": ["dopo_movimento", "dopo_livello"]}
@@ -424,6 +429,10 @@ def studio_multipli(modello: str, simbolo: str, altri: list[str], sedute: int = 
         return {"errore": "serve almeno un altro simbolo in `altri`"}
     if modello == "dopo_livello" and not condizione:
         return {"errore": "serve condizione"}
+    if su not in _SU:
+        return {"errore": f"su sconosciuto: {su}", "valori": list(_SU)}
+    if su == "rapporto" and not contro:
+        return {"errore": "su=\"rapporto\" vuole «contro»"}
     domanda = {"condizione": condizione} if modello == "dopo_livello" else {
         "sedute": sedute, "soglia_pct": soglia_pct}
     out = chiama("/api/studio/multipli", {

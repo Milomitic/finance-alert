@@ -179,3 +179,13 @@ def test_un_errore_della_domanda_vale_per_tutta_la_richiesta(client, db, q, stat
     r = client.get("/api/studio/multipli", params={"simbolo": "AAA", "altri": "BBB", **q})
     assert r.status_code == stato, r.text
     assert _impronte(db) == []
+
+
+def test_al_netto_di_se_stesso_non_e_una_cella_di_zeri(client, db):
+    """Con la condizione sul PREZZO l'esito di REF al netto di REF e' zero per
+    costruzione: non e' un risultato, e non conta come variante."""
+    r = _multipli(client, "AAA", "REF", **MOSSA, netto="ref")
+    assert r["voci"][0]["risultato"] is not None
+    assert r["voci"][1]["risultato"] is None and "diverso" in r["voci"][1]["errore"]
+    assert r["simboli_guardati"] == 1
+    assert [s for s, _m, _i in _impronte(db)] == ["AAA"]

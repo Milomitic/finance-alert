@@ -276,6 +276,12 @@ def multipli(
     voci: list[dict[str, Any]] = []
     varianti_da_registrare: list[tuple[str, dict[str, Any]]] = []
     for t in simboli:
+        # Al netto di se stesso ogni esito e' zero per costruzione, anche con
+        # la condizione sul prezzo: non e' una cella da mettere accanto alle altre.
+        if netto and t == netto.strip().upper():
+            voci.append({"simbolo": t, "errore": "e' il riferimento: scegli un simbolo diverso",
+                         "risultato": None})
+            continue
         try:
             out, variante = calcola(db, t, orizzonte=orizzonte, netto=netto, su=su,
                                     contesto=contesto, macro=macro)
@@ -455,7 +461,7 @@ def tentativi(
 
 
 #: Tetti sui parametri di uno studio salvato: sono quelli di un URL dello
-#: Studio (al massimo otto chiavi brevi), non un deposito di JSON libero.
+#: Studio (una decina di chiavi brevi), non un deposito di JSON libero.
 PARAMETRI_MAX = 20
 CHIAVE_MAX = 32
 VALORE_MAX = 64

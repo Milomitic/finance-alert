@@ -265,3 +265,12 @@ def test_studio_multipli_chiede_il_confronto_e_sfoltisce_le_voci(monkeypatch) ->
     assert "errore" in srv.studio_multipli("dopo_livello", "AAPL", ["TSM"])
     assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", [])
     assert len(chiamate) == fatte
+
+
+def test_studio_un_su_scritto_male_non_diventa_il_prezzo(monkeypatch) -> None:
+    chiamate = []
+    monkeypatch.setattr(srv, "chiama", lambda p, q=None: chiamate.append((p, q)) or {})
+    assert "errore" in srv.studio("dopo_movimento", "AAPL", contro="TSM", su="ratio")
+    assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", ["TSM"], contro="TSM", su="Rapporto")
+    assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", ["MSFT"], su="rapporto")
+    assert chiamate == []
