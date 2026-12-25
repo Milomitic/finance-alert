@@ -9,6 +9,7 @@ pannello delle prestazioni, quindi ha uno schema (`app/schemas/studio.py`).
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -20,7 +21,8 @@ from app.api.deps import get_current_user, get_db, require_json
 from app.core.config import settings
 from app.models import Stock, StudioSalvato, User
 from app.models.studio import NOME_MAX, SIMBOLO_MAX
-from app.schemas.studio import DopoSegnaleOut
+from app.schemas.studio import DopoSegnaleOut, MultipliOut
+from app.services import studio_multipli_service as sm
 from app.services import studio_segnali_service as sseg
 from app.services import studio_service as ss
 from app.services import studio_tentativi_service as sts
@@ -135,6 +137,38 @@ def _contesto(db: Session, nome: str | None) -> ss.ContestoMacro | None:
     return c
 
 
+def _dopo_livello(db: Session, simbolo: str, *, condizione: str, orizzonte: int, netto: str | None,
+                  su: str, contesto: str | None,
+                  macro: ss.ContestoMacro | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """La risposta di «dopo un livello» per un simbolo e i parametri della sua
+    variante (FA-200). Proprietario unico: lo usano la rotta del modello e i
+    multipli, che cosi' non possono divergere. `macro` e' il contesto gia'
+    letto, per non rileggerlo a ogni simbolo."""
+    s, esiti = _serie_di_studio(db, simbolo, netto, su)
+    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_livello(
+        s, condizione=condizione, orizzonte=orizzonte, esiti=esiti,
+        contesto=macro or _contesto(db, contesto))}
+    return out, {"condizione": condizione, "orizzonte": orizzonte, "netto": _maiuscolo(netto),
+                 "contesto": contesto, **_parametro_su(su)}
+
+
+def _dopo_movimento(db: Session, simbolo: str, *, sedute: int, soglia_pct: float, orizzonte: int,
+                    netto: str | None, su: str, contesto: str | None,
+                    macro: ss.ContestoMacro | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Come `_dopo_livello`, per «dopo un movimento»."""
+    s, esiti = _serie_di_studio(db, simbolo, netto, su)
+    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_movimento(
+        s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti,
+        contesto=macro or _contesto(db, contesto))}
+    return out, {"sedute": sedute, "soglia_pct": soglia_pct, "orizzonte": orizzonte,
+                 "netto": _maiuscolo(netto), "contesto": contesto, **_parametro_su(su)}
+
+
+def _soglia_valida(soglia_pct: float) -> None:
+    if soglia_pct == 0:
+        raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
+
+
 @router.get("/domande_di_oggi")
 def domande_di_oggi(_user: User = Depends(get_current_user)) -> dict[str, Any]:
     """Le domande di partenza la cui condizione e' vera oggi: posizioni aperte,
@@ -159,11 +193,9 @@ def dopo_livello(
 ) -> dict[str, Any]:
     """F4: le `orizzonte` sedute dopo che il prezzo ENTRA in uno stato tecnico
     (primo giorno in cui la condizione diventa vera, non ogni giorno dentro)."""
-    s, esiti = _serie_di_studio(db, simbolo, netto, su)
-    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_livello(
-        s, condizione=condizione, orizzonte=orizzonte, esiti=esiti, contesto=_contesto(db, contesto))}
-    _tentativo(request, db, "dopo_livello", simbolo, condizione=condizione, orizzonte=orizzonte,
-               netto=_maiuscolo(netto), contesto=contesto, **_parametro_su(su))
+    out, variante = _dopo_livello(db, simbolo, condizione=condizione, orizzonte=orizzonte,
+                                  netto=netto, su=su, contesto=contesto)
+    _tentativo(request, db, "dopo_livello", simbolo, **variante)
     return out
 
 
@@ -195,15 +227,69 @@ def dopo_movimento(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    if soglia_pct == 0:
-        raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
-    s, esiti = _serie_di_studio(db, simbolo, netto, su)
-    out = {**_intestazione(simbolo, netto, su, s), **ss.dopo_movimento(
-        s, sedute=sedute, soglia_pct=soglia_pct, orizzonte=orizzonte, esiti=esiti,
-        contesto=_contesto(db, contesto))}
-    _tentativo(request, db, "dopo_movimento", simbolo, sedute=sedute, soglia_pct=soglia_pct,
-               orizzonte=orizzonte, netto=_maiuscolo(netto), contesto=contesto, **_parametro_su(su))
+    _soglia_valida(soglia_pct)
+    out, variante = _dopo_movimento(db, simbolo, sedute=sedute, soglia_pct=soglia_pct,
+                                    orizzonte=orizzonte, netto=netto, su=su, contesto=contesto)
+    _tentativo(request, db, "dopo_movimento", simbolo, **variante)
     return out
+
+
+@router.get("/multipli", response_model=MultipliOut)
+def multipli(
+    request: Request,
+    simbolo: str,
+    altri: str = Query(..., max_length=120),
+    modello: str = Query(..., pattern="^(dopo_movimento|dopo_livello)$"),
+    condizione: str | None = Query(None, pattern="^(" + "|".join(ss.CONDIZIONI_LIVELLO) + ")$"),
+    sedute: int = Query(5, ge=1, le=63),
+    soglia_pct: float = Query(-10.0, ge=-90, le=500),
+    orizzonte: int = Query(21, ge=1, le=252),
+    netto: str | None = None,
+    su: str = Query("prezzo", pattern=_SU_PATTERN),
+    contesto: str | None = Query(None, pattern=_CONTESTO_PATTERN),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """FA-203: la stessa domanda su 2-4 simboli (`simbolo` piu' `altri`,
+    separati da virgole). Ogni voce e' la risposta del modello singolo e conta
+    come una variante; un simbolo senza storia porta `errore` e non ne conta
+    nessuna."""
+    simboli = sm.elenco_simboli(simbolo, altri)
+    if not sm.SIMBOLI_MIN <= len(simboli) <= sm.SIMBOLI_MAX:
+        raise HTTPException(status_code=422,
+                            detail=f"servono da {sm.SIMBOLI_MIN} a {sm.SIMBOLI_MAX} simboli diversi")
+    # Gli errori della DOMANDA valgono per tutta la richiesta e si controllano
+    # qui; dentro il ciclo restano solo quelli di un singolo simbolo.
+    if su == "rapporto" and not netto:
+        raise HTTPException(status_code=422, detail="su=rapporto richiede netto")
+    if netto and len(_riferimento(db, netto).chiusure) < 30:
+        raise HTTPException(status_code=404, detail=f"Troppe poche date in comune con {netto}")
+    macro = _contesto(db, contesto)
+    if modello == "dopo_movimento":
+        _soglia_valida(soglia_pct)
+        calcola = partial(_dopo_movimento, sedute=sedute, soglia_pct=soglia_pct)
+    else:
+        if condizione is None:
+            raise HTTPException(status_code=422, detail="dopo_livello richiede condizione")
+        calcola = partial(_dopo_livello, condizione=condizione)
+
+    voci: list[dict[str, Any]] = []
+    varianti_da_registrare: list[tuple[str, dict[str, Any]]] = []
+    for t in simboli:
+        try:
+            out, variante = calcola(db, t, orizzonte=orizzonte, netto=netto, su=su,
+                                    contesto=contesto, macro=macro)
+        except HTTPException as e:
+            voci.append({"simbolo": t, "errore": str(e.detail), "risultato": None})
+            continue
+        voci.append({"simbolo": t, "errore": None, "risultato": out})
+        varianti_da_registrare.append((t, variante))
+    for t, variante in varianti_da_registrare:
+        _tentativo(request, db, modello, t, **variante)
+    riusciti = [t for t, _v in varianti_da_registrare]
+    return {"modello": modello, "voci": voci, "scala": sm.scala_comune(voci),
+            "simboli_guardati": len(riusciti),
+            "tentativi": sum(sts.varianti(db, t, modello) for t in riusciti), "giorni": sts.GIORNI}
 
 
 @router.get("/sensibilita")
@@ -218,8 +304,7 @@ def sensibilita(
 ) -> dict[str, Any]:
     """La stessa domanda di `dopo_movimento` su soglie e orizzonti vicini, con
     la correzione per famiglia su tutte le celle."""
-    if soglia_pct == 0:
-        raise HTTPException(status_code=422, detail="soglia_pct non puo' essere zero")
+    _soglia_valida(soglia_pct)
     s, esiti = _serie_di_studio(db, simbolo, netto, su)
     return {**_intestazione(simbolo, netto, su, s),
             "sedute": sedute, **ss.sensibilita(s, sedute=sedute, soglia_pct=soglia_pct, esiti=esiti)}

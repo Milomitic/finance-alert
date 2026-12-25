@@ -1557,6 +1557,15 @@ export interface MultiTfKpisOut {
   items: TimeframeKpisOut[];
 }
 
+export interface MultipliOut {
+  modello: "dopo_movimento" | "dopo_livello";
+  voci: VoceMultiploOut[];
+  scala?: number[] | null;
+  simboli_guardati: number;
+  tentativi: number;
+  giorni: number;
+}
+
 export interface NotaIn {
   testo: string;
 }
@@ -2791,6 +2800,12 @@ export interface VerificationOut {
   codice_mai_eseguito?: ArretratoOut | null;
   violazioni_a11y?: ArretratoOut | null;
   mutanti_sopravvissuti?: ArretratoOut | null;
+}
+
+export interface VoceMultiploOut {
+  simbolo: string;
+  errore?: string | null;
+  risultato?: Record<string, unknown> | null;
 }
 
 export interface VolumeSpikeOut {
