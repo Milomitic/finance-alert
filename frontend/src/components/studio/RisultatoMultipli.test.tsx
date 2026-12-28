@@ -116,6 +116,19 @@ describe("RisultatoMultipli", () => {
     expect(cella("AAA").getByText(/4 casi esclusi per mancanza del dato macro/)).toBeInTheDocument();
   });
 
+  it("zero casi col contesto: i casi li ha tolti il filtro, non la storia", () => {
+    const vuoto = {
+      ...risultato(0, 0, null),
+      contesto: { nome: "vix_alto", casi_esclusi_senza_dato: 4 },
+      base_contesto: { casi: 210, finestre: 40, media: 0.01, mediana: 0.012, quota_positivi: 0.6, intervallo: null },
+    };
+    monta({ ...R, voci: [{ simbolo: "CCC", risultato: vuoto, errore: null }] });
+    expect(cella("CCC").getByText("Nessun caso con questo contesto.")).toBeInTheDocument();
+    expect(cella("CCC").queryByText("Nessun caso nella sua storia.")).toBeNull();
+    expect(cella("CCC").getByText(/4 casi esclusi per mancanza del dato macro/)).toBeInTheDocument();
+    expect(cella("CCC").getByText(/mediana \+1,2% su 210 casi/)).toBeInTheDocument();
+  });
+
   it("con un solo simbolo riuscito il conteggio delle varianti resta", () => {
     monta({ ...R, voci: [R.voci[0], R.voci[3]], simboli_guardati: 1, tentativi: 5 });
     expect(screen.getByText(/5 varianti di questa domanda in 30 giorni/)).toBeInTheDocument();

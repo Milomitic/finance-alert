@@ -71,6 +71,14 @@ function Cella({ voce, nome, orizzonte, scala, rapporto, link }: {
 }) {
   const r = voce.risultato as unknown as DopoMovimento | null | undefined;
   const c = r?.condizione;
+  // Serve anche a zero casi: e' li' che spiega perche' la cella e' vuota.
+  const soloContesto = r?.base_contesto ? (
+    <p className="text-xs text-muted-foreground">
+      Il solo contesto, in ogni giorno: mediana {pct(r.base_contesto.mediana)} su {r.base_contesto.casi} casi.
+      {r.contesto && r.contesto.casi_esclusi_senza_dato > 0
+        ? ` ${r.contesto.casi_esclusi_senza_dato} casi esclusi per mancanza del dato macro.` : ""}
+    </p>
+  ) : null;
   return (
     <section aria-label={nome} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
       <h3 className="break-words font-mono text-base font-semibold">{nome}</h3>
@@ -85,7 +93,12 @@ function Cella({ voce, nome, orizzonte, scala, rapporto, link }: {
             </p>
           )}
           {c.casi === 0 || c.media == null ? (
-            <p className="text-muted-foreground">Nessun caso nella sua storia.</p>
+            <>
+              <p className="text-muted-foreground">
+                {r.contesto ? "Nessun caso con questo contesto." : "Nessun caso nella sua storia."}
+              </p>
+              {soloContesto}
+            </>
           ) : (
             <>
               <p className="text-xs text-muted-foreground">{c.casi} casi, {c.finestre} finestre indipendenti</p>
@@ -113,13 +126,7 @@ function Cella({ voce, nome, orizzonte, scala, rapporto, link }: {
                 )}
               </dl>
               {scala && <Striscia media={c.media} iv={c.intervallo} scala={scala} />}
-              {r.base_contesto && (
-                <p className="text-xs text-muted-foreground">
-                  Il solo contesto, in ogni giorno: mediana {pct(r.base_contesto.mediana)} su {r.base_contesto.casi} casi.
-                  {r.contesto && r.contesto.casi_esclusi_senza_dato > 0
-                    ? ` ${r.contesto.casi_esclusi_senza_dato} casi esclusi per mancanza del dato macro.` : ""}
-                </p>
-              )}
+              {soloContesto}
               <RigaVerdetto c={r} finestre={c.finestre} />
             </>
           )}

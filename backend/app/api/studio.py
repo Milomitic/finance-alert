@@ -279,7 +279,7 @@ def multipli(
         # Al netto di se stesso ogni esito e' zero per costruzione, anche con
         # la condizione sul prezzo: non e' una cella da mettere accanto alle altre.
         if netto and t == netto.strip().upper():
-            voci.append({"simbolo": t, "errore": "e' il riferimento: scegli un simbolo diverso",
+            voci.append({"simbolo": t, "errore": "è il riferimento: scegli un simbolo diverso",
                          "risultato": None})
             continue
         try:
