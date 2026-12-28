@@ -12,7 +12,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
-import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, pct, RIFERIMENTI, sogliaInFrase, urlDaParametri, usaRapporto } from "@/lib/studio";
+import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, type ParametriStudio, pct, RIFERIMENTI, sogliaInFrase, sorpresaPer, urlDaParametri, usaRapporto } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -129,6 +129,7 @@ function Risultato({ p, onEsempio }: {
   onEsempio: (p: Record<string, string>) => void;
 }) {
   const orizzonteEvento = Math.min(p.orizzonte, DOPO_MAX);
+  const sorpresa = sorpresaPer(p.tipo, p.sorpresa);
   // FA-203: chiesto il rapporto di un simbolo con se stesso (link a mano). Senza
   // questo la pagina risponderebbe in silenzio a un'altra domanda, sul prezzo.
   const rapportoImpossibile = p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && controSeStesso(p);
@@ -140,7 +141,7 @@ function Risultato({ p, onEsempio }: {
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
       if (p.modello === "evento") {
         return studio.evento({ simbolo: p.simbolo, tipo: p.tipo, serie_macro: p.serie || undefined,
-          orizzonte: orizzonteEvento, netto, sorpresa: p.tipo === "trimestrali" && p.sorpresa !== "tutte" ? p.sorpresa : undefined }, signal);
+          orizzonte: orizzonteEvento, netto, sorpresa: sorpresa !== "tutte" ? sorpresa : undefined }, signal);
       }
       if (p.modello === "primo_passaggio") {
         return studio.primoPassaggio({ simbolo: p.simbolo, lato: p.lato, target_pct: p.target,
@@ -328,17 +329,21 @@ function Risultato({ p, onEsempio }: {
     return (
       <p className="text-sm text-muted-foreground">
         {r.tipo === "macro"
-          ? `Nessun rilascio di ${p.serie} nella storia di ${p.simbolo}.`
-          : p.sorpresa !== "tutte"
-            ? `Nessuna trimestrale ${p.sorpresa === "battute" ? "battuta" : "mancata"} per ${p.simbolo}.`
+          ? sorpresa !== "tutte"
+            ? `Nessun rilascio di ${p.serie} uscito ${sorpresa} il consenso si può misurare su ${p.simbolo}.`
+            : `Nessun rilascio di ${p.serie} nella storia di ${p.simbolo}.`
+          : sorpresa !== "tutte"
+            ? `Nessuna trimestrale ${sorpresa === "battute" ? "battuta" : "mancata"} per ${p.simbolo}.`
             : `Nessuna trimestrale nota per ${p.simbolo}: lo studio sulle trimestrali vale per i titoli del catalogo con i fondamentali in cache.`}
+        {r.consenso && <FraseConsenso c={r.consenso} />}
       </p>
     );
   }
   return (
     <Scheletro
       frase={<>
-        {r.eventi} {p.tipo === "macro" ? `rilasci di ${p.serie}` : `trimestrali passate${SORPRESA_IN_FRASE[p.sorpresa]}`}; percorso di {p.simbolo}
+        {r.eventi} {p.tipo === "macro" ? `rilasci di ${p.serie}` : "trimestrali passate"}{SORPRESA_IN_FRASE[sorpresa]}
+        {r.casi_misurati != null ? `, ${r.casi_misurati} ${p.tipo === "macro" ? "misurati" : "misurate"}` : ""}; percorso di {p.simbolo}
         {" "}dalla chiusura della seduta precedente{p.netto ? `, in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
         {r.sorprese && (
           <span className="text-muted-foreground">
@@ -346,6 +351,7 @@ function Risultato({ p, onEsempio }: {
             {r.sorprese.senza_stima > 0 ? `, ${r.sorprese.senza_stima} senza stima` : ""}.
           </span>
         )}
+        {r.consenso && <span className="text-muted-foreground"><FraseConsenso c={r.consenso} /></span>}
       </>}
       verdetto={<>
         <RigaVerdetto c={r} finestre={r.a_orizzonte.finestre} />
@@ -459,9 +465,20 @@ function Recenti({ lista, corrente }: { lista: StudioRecente[]; corrente: string
   );
 }
 
-const SORPRESA_IN_FRASE: Record<"tutte" | "battute" | "mancate", string> = {
+const SORPRESA_IN_FRASE: Record<ParametriStudio["sorpresa"], string> = {
   tutte: "", battute: " battute (EPS reale pari o sopra la stima)", mancate: " mancate (EPS reale sotto la stima)",
+  sopra: " usciti sopra il consenso", sotto: " usciti sotto il consenso",
 };
+
+/** FA-204: da quando c'e' il consenso, e come si dividono i rilasci. Prima di
+ *  quella data non c'e' e non si stima. */
+function FraseConsenso({ c }: { c: NonNullable<Evento["consenso"]> }) {
+  if (!c.dal) return <>{" "}Nessun rilascio di questa serie ha un consenso abbinato: non si può dire quali siano usciti sopra o sotto.</>;
+  return (
+    <>{" "}Con consenso dal {giorno(c.dal)}: {c.sopra} sopra, {c.in_linea} in linea, {c.sotto} sotto, {c.senza_consenso} senza
+      (quelli precedenti, quelli non ancora usciti e quelli senza stima).</>
+  );
+}
 
 /** F1: la condizione dello studio e' vera oggi? Se si', i casi descrivono la
  *  situazione di adesso; se no, una che adesso non c'e'. */
@@ -525,8 +542,10 @@ function domanda(p: ReturnType<typeof parametriDaUrl>): string {
   }
   if (p.modello === "dopo_livello") return `${p.simbolo} · entrato ${CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione} · ${p.orizzonte} sedute`;
   if (p.modello === "evento") {
-    const trim = p.sorpresa === "tutte" ? "trimestrali" : `trimestrali ${p.sorpresa}`;
-    return `${p.simbolo} · ${p.tipo === "macro" ? `rilasci ${p.serie}` : trim} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;
+    const s = sorpresaPer(p.tipo, p.sorpresa);
+    const macro = s === "tutte" ? `rilasci ${p.serie}` : `rilasci ${p.serie} ${s} il consenso`;
+    const trim = s === "tutte" ? "trimestrali" : `trimestrali ${s}`;
+    return `${p.simbolo} · ${p.tipo === "macro" ? macro : trim} · ${Math.min(p.orizzonte, DOPO_MAX)} sedute`;
   }
   return `${p.simbolo} · ${sogliaInFrase(p.soglia)} in ${p.sedute} · ${p.orizzonte} sedute`;
 }

@@ -137,8 +137,12 @@ export type Evento = Confronto & {
   elenco_casi?: Caso[];
   a_orizzonte: Misura;
   base: Misura;
-  /** F3: solo per le trimestrali. */
+  /** Il filtro applicato (F3 trimestrali, FA-204 macro); null se nessuno. */
   sorpresa?: string | null;
+  /** FA-204: solo per le macro, i rilasci per esito contro il consenso. */
+  consenso?: { sopra: number; in_linea: number; sotto: number; senza_consenso: number; dal: string | null } | null;
+  /** Gli eventi con i prezzi per misurarli (`eventi` conta tutte le date note). */
+  casi_misurati?: number;
   sorprese?: { battute: number; mancate: number; senza_stima: number } | null;
   orizzonte: number;
   escursioni?: Escursioni | null;
