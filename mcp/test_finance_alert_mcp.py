@@ -195,6 +195,8 @@ def test_studio_sceglie_la_rotta_e_limita_l_orizzonte_dell_evento(monkeypatch) -
                                                    "serie_macro": None, "sorpresa": "tutte", "orizzonte": 10})
     srv.studio("evento", "AAPL", sorpresa="mancate")
     assert chiamate[-1][1]["sorpresa"] == "mancate"
+    srv.studio("evento", "AAPL", tipo="macro", serie_macro="CPIAUCSL", sorpresa="sopra")
+    assert chiamate[-1][1]["sorpresa"] == "sopra" and chiamate[-1][1]["tipo"] == "macro"
     srv.studio("sensibilita", "SOXL", soglia_pct=-20)
     assert chiamate[-1] == ("/api/studio/sensibilita", {"simbolo": "SOXL", "sedute": 5, "soglia_pct": -20})
     srv.studio("stagionalita", "^GSPC")

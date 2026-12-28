@@ -249,7 +249,7 @@ def evento(
     simbolo: str,
     tipo: str = Query("trimestrali", pattern="^(trimestrali|macro)$"),
     serie_macro: str | None = None,
-    sorpresa: str = Query("tutte", pattern="^(tutte|battute|mancate)$"),
+    sorpresa: str = Query("tutte", pattern="^(tutte|battute|mancate|sopra|sotto)$"),
     orizzonte: int = Query(5, ge=1, le=ss.DOPO),
     netto: str | None = None,
     db: Session = Depends(get_db),
@@ -257,22 +257,31 @@ def evento(
 ) -> dict[str, Any]:
     """`tipo=trimestrali`: le trimestrali passate del titolo. `tipo=macro` con
     `serie_macro` (id FRED, es. CPIAUCSL): i rilasci di quella serie.
-    `sorpresa` vale solo per le trimestrali: battute o mancate rispetto alla
-    stima dell'EPS."""
-    sorprese = None
+    `sorpresa`: per le trimestrali «battute» o «mancate» rispetto alla stima
+    dell'EPS; per le macro «sopra» o «sotto» il consenso. Un valore delle
+    trimestrali su una macro e' ignorato."""
+    sorprese = consenso = None
     if tipo == "macro":
         if not serie_macro:
             raise HTTPException(status_code=422, detail="serve serie_macro")
-        date_ = ss.date_macro(db, serie_macro)
+        filtro = sorpresa if sorpresa in ("sopra", "sotto") else "tutte"
+        date_, consenso = ss.date_macro_e_sorprese(db, serie_macro, filtro)
+        applicata = None if filtro == "tutte" else filtro
     else:
+        if sorpresa in ("sopra", "sotto"):
+            raise HTTPException(status_code=422, detail="per le trimestrali la sorpresa è battute o mancate")
         date_, sorprese = ss.date_trimestrali_e_sorprese(simbolo, sorpresa)
+        applicata = sorpresa
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
     out = {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro,
-           "sorpresa": sorpresa if tipo == "trimestrali" else None, "sorprese": sorprese, "netto": netto.upper() if netto else None,
+           "sorpresa": applicata, "sorprese": sorprese, "consenso": consenso,
+           "netto": netto.upper() if netto else None,
            "eventi": len(date_), **ss.evento(s, date_, orizzonte=orizzonte, esiti=esiti)}
+    # `eventi` conta le date note, anche future o senza prezzi.
+    out["casi_misurati"] = out["a_orizzonte"]["casi"]
     _tentativo(request, db, "evento", simbolo, tipo=tipo,
                serie_macro=_maiuscolo(serie_macro) if tipo == "macro" else None,
-               sorpresa=sorpresa if tipo == "trimestrali" else None, orizzonte=orizzonte, netto=_maiuscolo(netto))
+               sorpresa=applicata, orizzonte=orizzonte, netto=_maiuscolo(netto))
     return out
 
 

@@ -943,6 +943,28 @@ def date_trimestrali_e_sorprese(simbolo: str, sorpresa: str = "tutte") -> tuple[
     return out, conti
 
 
+def date_macro_e_sorprese(db: Session, serie: str, sorpresa: str = "tutte") -> tuple[list[date], dict]:
+    """FA-204: i rilasci di una serie FRED, con `sorpresa` «sopra» o «sotto» il
+    consenso solo quelli. I conteggi sono su TUTTI i rilasci e li dividono;
+    `dal` e' il primo col consenso (prima non c'e' e non si stima).
+    ⚠️ `senza_consenso` comprende i rilasci futuri, che il dato non l'hanno ancora."""
+    from app.models import MacroSeries  # noqa: PLC0415
+    from app.services import macro_consenso_service as mc  # noqa: PLC0415
+
+    date_ = date_macro(db, serie)
+    etichetta = db.execute(
+        select(MacroSeries.label).where(MacroSeries.fred_series_id == serie).limit(1)).scalar()
+    esiti = mc.esiti_per_data(db, etichetta, date_) if etichetta else {}
+    conti: dict = {v: 0 for v in ("sopra", "in_linea", "sotto")}
+    for esito in esiti.values():
+        conti[esito] += 1
+    conti["senza_consenso"] = len(date_) - len(esiti)
+    conti["dal"] = min(esiti).isoformat() if esiti else None
+    if sorpresa != "tutte":
+        date_ = [g for g in date_ if esiti.get(g) == sorpresa]
+    return date_, conti
+
+
 def date_macro(db: Session, serie: str) -> list[date]:
     from app.models import MacroReleaseDate, MacroSeries  # noqa: PLC0415
 
