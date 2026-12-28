@@ -75,6 +75,17 @@ export function persistiHome(qc: QueryClient, versione = versioneApp()): () => v
   });
 }
 
+/** Toglie dal dispositivo le risposte salvate: fra loro c'e' il conto. Si chiama
+ *  quando la sessione finisce, comunque finisca. */
+export function dimenticaHome(): void {
+  try {
+    const chiavi = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const k of chiavi) if (k?.startsWith(PREFISSO)) localStorage.removeItem(k);
+  } catch {
+    /* storage bloccato: non c'e' niente di salvato */
+  }
+}
+
 /** Fa partire le richieste della home prima del montaggio, solo sulla home. */
 export function precaricaHome(qc: QueryClient, percorso: string = window.location.pathname): void {
   if (percorso !== "/") return;

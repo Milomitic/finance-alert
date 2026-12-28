@@ -6,6 +6,7 @@ import { Navigate, useLocation } from "react-router-dom";
 
 import { QueryError } from "@/components/ui/query-error";
 import { scartaDatiPrivati, useMe } from "@/hooks/useAuth";
+import { riarmaRicarica } from "@/lib/ricaricaDopoRilascio";
 
 /** Ogni quanto si riprova quando il server non risponde all'apertura: un
  *  rilascio lo ferma per circa un minuto, e la pagina deve tornare da sola. */
@@ -30,8 +31,18 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
     // `cancelRefetch: false`: una risposta lenta va aspettata, non annullata
     // dal giro dopo, o un server lento non riuscirebbe mai a rispondere.
     const t = window.setInterval(() => void refetch({ cancelRefetch: false }), RIPROVA_MS);
-    return () => window.clearInterval(t);
-  }, [nonRisponde, refetch]);
+    // Il server e' tornato, forse con una versione nuova. ⚠️ Si ascolta la
+    // RISPOSTA, da qualunque strada arrivi, e non la pulizia di questo effetto:
+    // la pagina e' `lazy()` sotto un Suspense che sta sopra la guardia, e la
+    // pulizia girerebbe solo dopo che il chunk vecchio e' gia' fallito.
+    const smetti = qc.getQueryCache().subscribe((e) => {
+      if (e.type === "updated" && e.action.type === "success" && e.query.queryKey[0] === "me") riarmaRicarica();
+    });
+    return () => {
+      window.clearInterval(t);
+      smetti();
+    };
+  }, [nonRisponde, refetch, qc]);
 
   if (sessioneFinita) {
     // La pagina di partenza viaggia nello stato: dopo l'accesso si torna li'

@@ -744,6 +744,33 @@ the file must never be committed. Verify with
 
 ---
 
+## Il riarmo della ricarica arrivava dopo il guasto che doveva evitare (2026-12-28)
+
+Un clic a server giu' spende l'unica ricarica al minuto (`ricaricaDopoRilascio.ts`);
+quando il server torna con la versione nuova, il chunk vecchio da' 404 e la pagina
+resta su «Errore di rendering». La correzione toglieva la guardia nella PULIZIA
+dell'effetto di `ProtectedRoute` che riprova. Test verde, e nell'app vera non serviva:
+le pagine sono `lazy()` e l'unico `<Suspense>` che le copre sta in `App.tsx`, SOPRA la
+guardia. Il render che monta la pagina si sospende, React non lo conferma, e la pulizia aspetta
+l'esito del chunk: gira dopo il `vite:preloadError`, non prima.
+
+- **Un effetto non e' «appena lo stato cambia»: e' «appena il render e' confermato».**
+  Con una pagina `lazy()` sotto quel render fra i due passa una richiesta di rete. Cio'
+  che deve precedere il montaggio si aggancia alla risposta: qui la cache di React
+  Query, che copre anche il ritorno sulla scheda e la rete tornata.
+- **Il test guardava la chiave alla fine, e alla fine era giusta anche col difetto.**
+  Ora monta il Suspense dove sta nell'app, con una pagina `lazy()` che fallisce, e
+  conta le RICARICHE.
+- **Ridare un permesso vuol dire ridargli anche il limite.** Riarmata a ogni ritorno del
+  server, la ricarica non aveva piu' un tetto: con un chunk mancante e la verifica della
+  sessione in errore al primo tentativo, cinque caricamenti in ventidue secondi. Ora
+  anche il riarmo vale una volta al minuto.
+- L'ha trovato una rilettura con Chromium e due bundle veri (V1, 503, V2). Un giro
+  cosi' costa un minuto, e nessun test in jsdom con un `<p>` al posto della pagina
+  poteva dirlo.
+
+---
+
 ## Stock detail card layout (the one that always tries to break)
 
 The 3-card row (Fundamentals · Valuation · News) uses:

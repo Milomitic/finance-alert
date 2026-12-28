@@ -7,7 +7,7 @@ vi.mock("@/api/etoro", () => ({ fetchEtoroVivo: vi.fn(async () => ({ conto: true
 vi.mock("@/api/client", () => ({ api: vi.fn(async () => ({ paniere: true })) }));
 vi.mock("@/api/stocks", () => ({ stocks: { detail: vi.fn(async () => ({ dettaglio: true })) } }));
 
-const { persistiHome, precaricaHome, precaricaTitolo, ripristinaHome } = await import("./avvioHome");
+const { dimenticaHome, persistiHome, precaricaHome, precaricaTitolo, ripristinaHome } = await import("./avvioHome");
 
 /* FA-179, fase C: l'ultima risposta buona torna subito, ma solo se e'
  * fresca e della stessa versione dell'app; e le richieste partono prima. */
@@ -44,6 +44,19 @@ describe("la cache della home sul dispositivo", () => {
 
   it("una voce rovinata non rompe niente", () => {
     localStorage.setItem("home:etoro/vivo", "{non json");
+    expect(ripristinaHome(new QueryClient(), ORA, "v1")).toBe(0);
+  });
+});
+
+describe("a sessione finita", () => {
+  it("toglie dal dispositivo tutte le risposte salvate, e solo quelle", () => {
+    localStorage.clear();
+    for (const k of ["home:etoro/vivo", "home:dashboard/summary", "home:live-assets"]) {
+      localStorage.setItem(k, JSON.stringify({ v: "v1", t: ORA, d: { dato: 1 } }));
+    }
+    localStorage.setItem("tema", "scuro");
+    dimenticaHome();
+    expect([localStorage.length, localStorage.getItem("tema")]).toEqual([1, "scuro"]);
     expect(ripristinaHome(new QueryClient(), ORA, "v1")).toBe(0);
   });
 });

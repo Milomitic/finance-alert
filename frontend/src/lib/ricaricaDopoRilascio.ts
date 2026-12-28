@@ -21,6 +21,8 @@
  * affatto, per la stessa ragione: non si saprebbe di averlo gia' fatto. */
 
 export const CHIAVE = "ricarica-dopo-rilascio";
+/** Quando la ricarica e' stata ridata l'ultima volta (`riarmaRicarica`). */
+export const CHIAVE_RIARMO = "ricarica-riarmata";
 
 /** Largo di proposito: una pagina che impiega piu' della finestra a caricarsi
  *  e a fallire ricaricherebbe in ciclo, una volta per giro. */
@@ -45,6 +47,27 @@ export function ricaricaSeServe({ storage, ricarica, ora }: Ambiente): boolean {
   }
   ricarica();
   return true;
+}
+
+/** Ridà la ricarica: il server era giu' ed e' tornato. Quella spesa mentre non
+ *  rispondeva non poteva trovare la versione nuova, e adesso i chunk vecchi
+ *  danno 404: senza, la pagina resterebbe su «Errore di rendering».
+ *
+ *  ⚠️ Anche questa si concede UNA volta per finestra. Con un chunk che manca
+ *  davvero e la verifica della sessione che cade al primo tentativo di ogni
+ *  caricamento, senza tetto la pagina ricaricava ogni cinque secondi. */
+export function riarmaRicarica(win: Window = window, ora: () => number = Date.now): void {
+  try {
+    const storage = sessione(win);
+    if (!storage?.getItem(CHIAVE)) return;
+    const adesso = ora();
+    const prima = Number(storage.getItem(CHIAVE_RIARMO));
+    if (prima > 0 && adesso - prima < FINESTRA_MS) return;
+    storage.setItem(CHIAVE_RIARMO, String(adesso));
+    storage.removeItem(CHIAVE);
+  } catch {
+    /* storage bloccato: senza guardia non si ricaricava comunque */
+  }
 }
 
 function sessione(win: Window): Storage | null {
