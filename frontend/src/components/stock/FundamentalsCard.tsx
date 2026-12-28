@@ -662,6 +662,7 @@ export function FundamentalsCard({ ticker }: Props) {
               differenza fra «questo titolo non li ha» e «la fonte e' giu
               adesso» e tutta la risposta. */}
           <SourceDegradedNote op="fundamentals" className="mb-2 shrink-0" />
+          <SourceDegradedNote op="income_stmt" className="mb-2 shrink-0" />
           <div className="py-12 flex items-center justify-center text-sm text-muted-foreground text-center px-3">
             {f?.error ? `Errore: ${f.error}` : "Dati non disponibili per questo ticker."}
           </div>
@@ -722,6 +723,7 @@ export function FundamentalsCard({ ticker }: Props) {
             ma una tabella VECCHIA — servita dalla cache L2 — che non si
             distingue da una fresca. La nota e' l'unica cosa che le separa. */}
         <SourceDegradedNote op="fundamentals" className="mb-2 shrink-0" />
+        <SourceDegradedNote op="income_stmt" className="mb-2 shrink-0" />
         {/* Header */}
         <SectionTitle
           icon={BarChart3}

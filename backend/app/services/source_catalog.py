@@ -60,6 +60,11 @@ KNOWN_SOURCES: list[SourceSpec] = [
                per_minute=None, per_day=None,
                notes="Ticker.info — slow. Probe ogni 30 min.",
                expected_cadence_s=_H6),
+    SourceSpec("yfinance", "income_stmt", "Yahoo Finance — Conto economico", "primary",
+               per_minute=None, per_day=None,
+               notes=("Ticker.income_stmt — ricavi, utile netto ed EPS di bilancio. "
+                      "Rossa se una delle tre righe sparisce. Probe ogni 30 min."),
+               expected_cadence_s=_H6),
     SourceSpec("yfinance", "market_cap", "Yahoo Finance — Market Cap", "primary",
                per_minute=None, per_day=None,
                notes="fast_info.market_cap. Probe ogni 5 min.",

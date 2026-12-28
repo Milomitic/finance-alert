@@ -68,6 +68,7 @@ from app.indicators.periods import (
 from app.indicators.rsi import rsi as rsi_indicator
 from app.models import OhlcvDaily, Stock
 from app.services.currency_units import is_minor_unit
+from app.services.yf_fast_info import fast_info
 
 # ⚠️ I periodi canonici NON stanno piu' qui: vivono in
 # `app/indicators/periods.py`, che e' un modulo FOGLIA. Il motivo e' scritto
@@ -205,7 +206,7 @@ def _fetch_yfinance(ticker: str, tf: str) -> list[Bar]:
     # daily chart, live quote) are unit-consistent.
     scale = 1.0
     try:
-        currency = t.fast_info.get("currency")
+        currency = fast_info(t).get("currency")
         if is_minor_unit(currency):
             scale = 0.01
     except Exception as e:  # noqa: BLE001

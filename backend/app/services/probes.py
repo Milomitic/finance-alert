@@ -25,6 +25,7 @@ from collections.abc import Callable
 from loguru import logger
 
 from app.services import data_source_metrics
+from app.services.yf_fast_info import fast_info
 
 _PROBE_TICKER = "AAPL"
 
@@ -102,7 +103,7 @@ def probe_yfinance_live_quote() -> None:
     """Cheapest yfinance probe: fast_info.last_price."""
     try:
         import yfinance as yf
-        price = yf.Ticker(_PROBE_TICKER).fast_info.last_price
+        price = fast_info(yf.Ticker(_PROBE_TICKER)).last_price
         ok = isinstance(price, (int, float)) and price > 0
         _record(
             "yfinance", "live_quote", ok,
@@ -115,7 +116,7 @@ def probe_yfinance_live_quote() -> None:
 def probe_yfinance_market_cap() -> None:
     try:
         import yfinance as yf
-        mc = yf.Ticker(_PROBE_TICKER).fast_info.market_cap
+        mc = fast_info(yf.Ticker(_PROBE_TICKER)).market_cap
         ok = isinstance(mc, (int, float)) and mc > 0
         _record(
             "yfinance", "market_cap", ok,
@@ -183,6 +184,26 @@ def probe_yfinance_fundamentals() -> None:
         )
     except Exception as exc:  # noqa: BLE001
         _record("yfinance", "fundamentals", False, repr(exc))
+
+
+def probe_yfinance_income_stmt() -> None:
+    """Il conto economico porta ancora le righe che leggiamo (FA-214).
+
+    A dicembre 2026 Yahoo ha svuotato ricavi ed EPS per tutti i titoli mentre
+    `Ticker.info` rispondeva: ogni sonda era verde, e la scheda vuota."""
+    try:
+        import yfinance as yf
+        t = yf.Ticker(_PROBE_TICKER)
+        # La libreria tiene in memoria fino a mezzanotte UTC le risposte ai
+        # bilanci, anche quelle vuote: senza questo si sonda la copia.
+        t._data.cache_get.cache_clear()
+        df = t.income_stmt
+        mancanti = [r for r in ("Total Revenue", "Net Income", "Diluted EPS")
+                    if df is None or r not in df.index or df.loc[r].isna().all()]
+        _record("yfinance", "income_stmt", not mancanti,
+                f"righe assenti: {', '.join(mancanti)}" if mancanti else "")
+    except Exception as exc:  # noqa: BLE001
+        _record("yfinance", "income_stmt", False, repr(exc))
 
 
 def probe_yfinance_recommendation() -> None:
@@ -605,6 +626,7 @@ FAST_PROBES: list[Callable[[], None]] = [
 SLOW_PROBES: list[Callable[[], None]] = [
     probe_yfinance_ohlcv,
     probe_yfinance_fundamentals,
+    probe_yfinance_income_stmt,
     probe_yfinance_recommendation,
     probe_yfinance_earnings,
     probe_marketaux_news,

@@ -145,8 +145,7 @@ def test_fetch_fresh_marks_empty_info_as_error(monkeypatch: pytest.MonkeyPatch) 
         @property
         def quarterly_income_stmt(self) -> pd.DataFrame:
             return pd.DataFrame()
-        @property
-        def earnings_dates(self) -> pd.DataFrame:
+        def get_earnings_dates(self, limit: int) -> pd.DataFrame:
             return pd.DataFrame()
         def get_info(self) -> dict:
             return {}      # <-- info call returns nothing

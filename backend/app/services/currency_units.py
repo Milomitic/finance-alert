@@ -10,16 +10,18 @@ This logic used to be quintuplicated — ohlcv_service, live_quote_service,
 market_cap_service, timeframe_service and stock_fundamentals_service each
 carried a copy documenting itself as a "mirror" of the others. This module
 is now the single source of truth; all five import from here so the paths
-can never drift apart again. Documented in
+can never drift apart again (market_cap_service no longer does: yfinance >=1.9
+converts the market cap itself). Documented in
 docs/superpowers/specs/2026-05-08-price-units-data-integrity-design.md.
 
 Other minor-unit currencies (ZAc cents, ILA agorot, etc.) could be added
 to MINOR_UNIT_CURRENCIES as needed; only GBp/GBX ever showed up in our
 LSE-heavy catalog.
 """
-from typing import Any
 
 from loguru import logger
+
+from app.services.yf_fast_info import fast_info
 
 # yfinance's spellings for London pence. 'GBP' (uppercase) is POUNDS — a few
 # LSE mainboard names (CPG.L, IHG.L, MTLN.L per audit) quote directly in
@@ -77,9 +79,7 @@ def get_native_currency(ticker: str) -> str | None:
     """
     try:
         import yfinance as yf
-        t = yf.Ticker(ticker)
-        fi: Any = t.fast_info
-        return fi.get("currency")
+        return fast_info(yf.Ticker(ticker)).get("currency")
     except Exception as e:  # noqa: BLE001
         logger.debug(f"[currency_units] get_native_currency({ticker}): {e}")
         return None

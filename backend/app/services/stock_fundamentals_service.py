@@ -10,7 +10,7 @@ import math
 import random
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from threading import Lock
 from typing import Any
@@ -447,14 +447,30 @@ def _row_at(df: Any, row_name: str, col: Any) -> Any:
         return None
 
 
+def _riga_ricavi(inc_stmt: Any) -> str:
+    """La riga dei ricavi piu' completa; a parita', il totale (FA-214).
+
+    Da dicembre 2026 Yahoo non manda il totale di diverse banche europee e
+    giapponesi, o ne manda un anno solo: li' «Operating Revenue» vale quanto il
+    totale di prima. Dove ci sono tutti e due possono differire (JPMorgan 2024:
+    169 contro 178 miliardi), quindi si sceglie una serie INTERA, mai anno per
+    anno: due definizioni mescolate farebbero una crescita che non c'e'.
+    """
+    def valori(riga: str) -> int:
+        return int(inc_stmt.loc[riga].notna().sum()) if riga in inc_stmt.index else 0
+
+    return max(("Total Revenue", "Operating Revenue"), key=valori)
+
+
 def _extract_annual(inc_stmt: Any) -> list[AnnualPoint]:
     if inc_stmt is None or inc_stmt.empty:
         return []
+    ricavi = _riga_ricavi(inc_stmt)
     rows: list[AnnualPoint] = []
     for col in inc_stmt.columns:
         rows.append(AnnualPoint(
             fiscal_year_end=str(col.date()) if hasattr(col, "date") else str(col),
-            revenue=_safe_float(_row_at(inc_stmt, "Total Revenue", col)),
+            revenue=_safe_float(_row_at(inc_stmt, ricavi, col)),
             net_income=_safe_float(_row_at(inc_stmt, "Net Income", col)),
             eps=_safe_float(_row_at(inc_stmt, "Diluted EPS", col)),
         ))
@@ -465,11 +481,12 @@ def _extract_annual(inc_stmt: Any) -> list[AnnualPoint]:
 def _extract_quarterly(qinc_stmt: Any) -> list[QuarterlyPoint]:
     if qinc_stmt is None or qinc_stmt.empty:
         return []
+    ricavi = _riga_ricavi(qinc_stmt)
     rows: list[QuarterlyPoint] = []
     for col in qinc_stmt.columns:
         rows.append(QuarterlyPoint(
             fiscal_quarter_end=str(col.date()) if hasattr(col, "date") else str(col),
-            revenue=_safe_float(_row_at(qinc_stmt, "Total Revenue", col)),
+            revenue=_safe_float(_row_at(qinc_stmt, ricavi, col)),
             eps=_safe_float(_row_at(qinc_stmt, "Diluted EPS", col)),
         ))
     rows.reverse()
@@ -828,6 +845,32 @@ def patch_earning_from_finnhub(ticker: str, rec) -> bool:
         f"(date={rec_date_str} eps_actual={rec.eps_actual})"
     )
     return True
+
+
+def innesta_bilanci(
+    ticker: str, annual: list[AnnualPoint], quarterly: list[QuarterlyPoint]
+) -> None:
+    """Sostituisce i soli conti economici della scheda in cache (FA-214).
+
+    La data della scheda resta la sua, nei due livelli: il resto non e' stato
+    riletto, e deve scadere quando doveva.
+    """
+    with _CACHE_LOCK:
+        prima = _CACHE.get(ticker)
+        # Un errore passeggero vive solo in memoria: innestato, finirebbe nel
+        # database sopra la copia buona.
+        if prima is None or prima.error:
+            return
+        f = replace(prima, annual=annual, quarterly=quarterly, micro=replace(prima.micro))
+        _ricalcola_crescite(f)
+        _CACHE[ticker] = f
+    try:
+        from app.core.db import SessionLocal
+        from app.services import fetch_cache_store
+        with SessionLocal() as db:
+            fetch_cache_store.write_fundamentals(db, f, fetched_at=f.fetched_at)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"[fund] innesto bilanci, L2 write failed for {ticker}: {exc}")
 
 
 _ISO_4217 = re.compile(r"[A-Za-z]{3}")
@@ -1269,6 +1312,28 @@ def _fill_growth_fallbacks(f: "Fundamentals") -> None:
         )
 
 
+def _ricalcola_crescite(f: "Fundamentals") -> None:
+    """Le crescite della scheda, dalle serie che ha in questo momento."""
+    try:
+        _fill_growth_fallbacks(f)
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"[fund] growth fallback {f.ticker}: {e}")
+    # Prefer the current-FY PROJECTION over trailing YoY. Runs AFTER the
+    # reconcile pass so the projection wins: the projected figure is
+    # estimates-inclusive (reported quarters + consensus for the not-yet-
+    # reported quarters vs prior-FY actual) and is the metric the Growth
+    # scoring pillar should grade on. The reconciled trailing-YoY value
+    # remains the fallback whenever the projection is unavailable.
+    # Overwriting micro.{earnings,revenue}_growth here means BOTH the
+    # per-stock Growth components AND the sector medians (aggregated from
+    # these same fields by sector_stats_service) use the projected figure
+    # automatically — apples-to-apples, with no score_service change.
+    if f.micro.eps_growth_curr_fy is not None:
+        f.micro.earnings_growth = f.micro.eps_growth_curr_fy
+    if f.micro.revenue_growth_curr_fy is not None:
+        f.micro.revenue_growth = f.micro.revenue_growth_curr_fy
+
+
 def _extract_profile(info: dict | None) -> CompanyProfile:
     """Pull identity fields from `Ticker.info`. yfinance is inconsistent —
     fields can be present, missing, or empty-string. We coerce empty-string
@@ -1630,7 +1695,10 @@ def _do_yf_call(ticker: str) -> dict:
             raise normalized from exc
         logger.debug(f"[fund] quarterly_income_stmt {ticker}: {exc}")
     try:
-        out["earnings_dates"] = t.earnings_dates
+        # 25 righe chieste: la proprieta' `earnings_dates` ne vuole 12, e fino a
+        # yfinance 1.8 ne arrivavano comunque 25. Con 12 lo storico degli EPS e
+        # la crescita a cinque anni si dimezzano.
+        out["earnings_dates"] = t.get_earnings_dates(limit=25)
     except Exception as exc:  # noqa: BLE001
         normalized = _normalize_yf_error(exc)
         if isinstance(normalized, (RateLimitError, UpstreamTimeout)):
@@ -1893,24 +1961,7 @@ def _fetch_fresh(ticker: str) -> Fundamentals:
         # (common for non-US / thin-coverage tickers). Runs AFTER
         # _extract_micro (so we know what yfinance gave) and after
         # earnings/quarterly are populated. Pure in-memory, no I/O.
-        try:
-            _fill_growth_fallbacks(f)
-        except Exception as e:
-            logger.debug(f"[fund] growth fallback {ticker}: {e}")
-        # Prefer the current-FY PROJECTION over trailing YoY. Runs AFTER the
-        # reconcile pass so the projection wins: the projected figure is
-        # estimates-inclusive (reported quarters + consensus for the not-yet-
-        # reported quarters vs prior-FY actual) and is the metric the Growth
-        # scoring pillar should grade on. The reconciled trailing-YoY value
-        # remains the fallback whenever the projection is unavailable.
-        # Overwriting micro.{earnings,revenue}_growth here means BOTH the
-        # per-stock Growth components AND the sector medians (aggregated from
-        # these same fields by sector_stats_service) use the projected figure
-        # automatically — apples-to-apples, with no score_service change.
-        if f.micro.eps_growth_curr_fy is not None:
-            f.micro.earnings_growth = f.micro.eps_growth_curr_fy
-        if f.micro.revenue_growth_curr_fy is not None:
-            f.micro.revenue_growth = f.micro.revenue_growth_curr_fy
+        _ricalcola_crescite(f)
         try:
             # Pull more candidates upstream than the UI shows because the
             # significance filter can drop a chunk of rows (gifts, admin

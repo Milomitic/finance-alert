@@ -121,8 +121,7 @@ def test_fetch_fresh_uses_nasdaq_when_yfinance_and_finnhub_empty(
         def income_stmt(self): return pd.DataFrame()
         @property
         def quarterly_income_stmt(self): return pd.DataFrame()
-        @property
-        def earnings_dates(self): return pd.DataFrame()
+        def get_earnings_dates(self, limit): return pd.DataFrame()
         def get_info(self): return {}
         @property
         def insider_transactions(self): return pd.DataFrame()

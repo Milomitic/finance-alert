@@ -64,11 +64,11 @@ def test_refresh_continues_after_per_ticker_exception(
     assert result.stocks_failed == 1
 
 
-def test_fetch_market_cap_handles_gbp_pence(monkeypatch: pytest.MonkeyPatch) -> None:
-    """LSE stocks return marketCap in pence with currency 'GBp' — must /100."""
+def test_fetch_market_cap_non_divide_i_pence(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La converte yfinance dalla 1.9: dividere ancora varrebbe 100 volte meno."""
     class FakeFastInfo:
         def get(self, key: str, default=None):
-            return {"marketCap": 23_311_271_917_422, "currency": "GBp"}.get(key, default)
+            return {"marketCap": 233_112_719_174, "currency": "GBp"}.get(key, default)
 
     class FakeTicker:
         def __init__(self, _t):
@@ -76,7 +76,6 @@ def test_fetch_market_cap_handles_gbp_pence(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr("yfinance.Ticker", FakeTicker)
     cap = market_cap_service._fetch_market_cap("HSBA.L")
-    # 23,311,271,917,422 pence / 100 = 233,112,719,174 pounds
     assert cap == 233_112_719_174
 
 
