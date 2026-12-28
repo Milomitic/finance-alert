@@ -173,6 +173,10 @@ BERSAGLI: dict[str, list[str]] = {
         # bordo esatto del lancio di moneta, i filtri della curva di equity e
         # la pastiglia «campione scarso».
         "tests/test_detector_performance_mutanti.py",
+        # La curva vista dall'API (FA-212): e' l'unico file che prova quando il
+        # capitale e' finito. Senza, due mutanti di `_dopo_la_finestra` uccisi da
+        # quei test risultavano sopravvissuti (notturna rossa del 2026-12-28).
+        "tests/test_api_equity_curve.py",
     ],
     # ⚠️ Le sessioni. Un mutante che sopravvive qui e' un test che non
     # distingue un token valido da uno scaduto o manomesso.
