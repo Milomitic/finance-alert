@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
 
 import { api } from "@/api/client";
@@ -8,7 +9,7 @@ import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { getAlertKindMeta, SIGNAL_NAMES } from "@/lib/alertMeta";
-import { CON_CONTESTO, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, usaRapporto } from "@/lib/studio";
+import { ALTRI_MAX, CON_CONTESTO, CON_MULTIPLI, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, simboliAltri, usaRapporto } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -93,7 +94,7 @@ export function CampoSimbolo({ valore, onCambia, etichetta = "Simbolo: un titolo
         role="combobox" aria-expanded={mostra} aria-controls={`${id}-lista`} aria-autocomplete="list"
         aria-activedescendant={mostra && attivo >= 0 ? `${id}-${attivo}` : undefined}
         onChange={(e) => { onCambia(e.target.value); setAperto(true); setAttivo(-1); }}
-        onFocus={(e) => { misura(e.currentTarget); setAperto(true); }} onBlur={() => setAperto(false)} onKeyDown={tasto}
+        onFocus={(e) => { misura(e.currentTarget); setAperto(true); }} onBlur={() => { setAperto(false); setAttivo(-1); }} onKeyDown={tasto}
         className={cn(CAMPO, "w-28 font-semibold uppercase")} autoComplete="off" />
       {mostra && (
         <ul id={`${id}-lista`} role="listbox" aria-label="Suggerimenti" style={{ left: spostamento }}
@@ -157,6 +158,8 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
   const rapporto = usaRapporto(bozza);
   const nomeA = bozza.simbolo.trim().toUpperCase() || "A";
   const nomeB = bozza.netto.trim();
+  // Un doppione, o il simbolo principale ripetuto, non entra nel confronto.
+  const scartati = bozza.altri.filter((a) => a.trim() !== "").length > simboliAltri(bozza).length;
   const sceso = bozza.soglia < 0;
   const entita = Math.abs(bozza.soglia);
   const simbolo = <CampoSimbolo valore={bozza.simbolo} onCambia={(v) => imposta({ simbolo: v })} />;
@@ -345,6 +348,35 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
                   { id: "rapporto", label: `il rapporto ${nomeA}/${nomeB}`, titolo: "Mossa ed esito sono entrambi sul rapporto fra i due." },
                 ]} />
             </div>
+          )}
+        </div>
+      )}
+
+      {CON_MULTIPLI.includes(bozza.modello) && (
+        // FA-203: la stessa domanda su altri simboli, uno accanto all'altro.
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          {bozza.altri.map((altro, i) => (
+            // La chiave e' la posizione: il valore cambia a ogni tasto.
+            <span key={i} className="inline-flex items-center gap-0.5">
+              <CampoSimbolo valore={altro} segnaposto="simbolo"
+                etichetta={`Confronta con: simbolo ${i + 1}`}
+                onCambia={(v) => imposta({ altri: bozza.altri.map((a, k) => (k === i ? v.toUpperCase() : a)) })} />
+              <button type="button" aria-label={`Togli il simbolo ${i + 1}`}
+                onClick={() => imposta({ altri: bozza.altri.filter((_, k) => k !== i) })}
+                className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </span>
+          ))}
+          {bozza.altri.length < ALTRI_MAX && (
+            <Button type="button" variant="outline" size="sm" onClick={() => imposta({ altri: [...bozza.altri, ""] })}>
+              Confronta con…
+            </Button>
+          )}
+          {scartati && (
+            <p className="w-full text-xs text-muted-foreground">
+              I simboli ripetuti contano una volta sola, compreso il principale.
+            </p>
           )}
         </div>
       )}

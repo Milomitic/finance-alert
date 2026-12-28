@@ -109,3 +109,36 @@ describe("FA-203: la condizione sul rapporto nell'URL", () => {
     }
   });
 });
+
+describe("FA-203: i simboli messi a confronto nell'URL", () => {
+  const base = "simbolo=AAPL&modello=dopo_movimento&sedute=5&soglia=-10&orizzonte=21";
+
+  it("va e torna, col simbolo principale sempre pieno", async () => {
+    const { parametriDaUrl, urlDaParametri, usaMultipli } = await import("@/lib/studio");
+    const p = parametriDaUrl(new URLSearchParams(`${base}&altri=tsm,%20msft`));
+    expect(p.altri).toEqual(["TSM", "MSFT"]);
+    expect(usaMultipli(p)).toBe(true);
+    const n = urlDaParametri(p);
+    expect(n.get("simbolo")).toBe("AAPL");
+    expect(n.get("altri")).toBe("TSM,MSFT");
+    expect(parametriDaUrl(n)).toEqual(p);
+  });
+
+  it("toglie vuoti, doppioni e il simbolo principale, e si ferma a tre", async () => {
+    const { parametriDaUrl, simboliAltri } = await import("@/lib/studio");
+    const p = parametriDaUrl(new URLSearchParams(`${base}&altri=,aapl,TSM,tsm,MSFT,NVDA,AMD`));
+    expect(p.altri).toEqual(["TSM", "MSFT", "NVDA"]);
+    // La bozza del modulo ha campi vuoti mentre si scrive: non viaggiano.
+    expect(simboliAltri({ ...p, altri: ["", " tsm ", "AAPL"] })).toEqual(["TSM"]);
+  });
+
+  it("si scrive solo nei due modelli che confrontano, e solo se c'e' qualcuno", async () => {
+    const { parametriDaUrl, urlDaParametri } = await import("@/lib/studio");
+    for (const q of [base, `${base}&altri=AAPL`, "simbolo=AAPL&modello=stagionalita&altri=TSM",
+      "simbolo=AAPL&modello=cono&altri=TSM"]) {
+      expect(urlDaParametri(parametriDaUrl(new URLSearchParams(q))).has("altri"), q).toBe(false);
+    }
+    const livello = parametriDaUrl(new URLSearchParams("simbolo=AAPL&modello=dopo_livello&altri=TSM"));
+    expect(urlDaParametri(livello).get("altri")).toBe("TSM");
+  });
+});
