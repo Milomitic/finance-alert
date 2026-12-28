@@ -42,6 +42,7 @@ from app.models import Stock
 from app.services import (
     finnhub_earnings_service,
     stock_fundamentals_service,
+    trimestrali_storiche_service,
 )
 from app.services.finnhub_earnings_service import FinnhubEarning
 
@@ -183,3 +184,6 @@ def run_refresh_imminent_earnings() -> None:
         f"[refresh_imminent_earnings] done: yf_ok={n_ok} yf_fail={n_fail} "
         f"finnhub_patched={n_patched} (of {len(candidates)} candidates)"
     )
+    # FA-204: la storia lunga, solo per chi ce l'ha gia'.
+    with SessionLocal() as db:
+        trimestrali_storiche_service.aggiorna_presenti(db, candidates)
