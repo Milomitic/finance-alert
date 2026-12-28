@@ -26,7 +26,7 @@ from __future__ import annotations
 from bisect import bisect_left, insort
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from statistics import mean, median
 
 from sqlalchemy import select
@@ -911,21 +911,40 @@ def serie_di(db: Session, simbolo: str) -> Serie | None:
     return serie
 
 
-def date_trimestrali(simbolo: str, sorpresa: str = "tutte") -> list[date]:
+def date_trimestrali(db: Session, simbolo: str, sorpresa: str = "tutte") -> list[date]:
     """Le date delle trimestrali passate. `sorpresa`: «battute» (EPS reale >=
     stima), «mancate» (< stima); gli eventi senza stima non sono ne' l'una ne'
     l'altra e restano solo in «tutte»."""
-    return date_trimestrali_e_sorprese(simbolo, sorpresa)[0]
+    return date_trimestrali_e_sorprese(db, simbolo, sorpresa)[0]
 
 
-def date_trimestrali_e_sorprese(simbolo: str, sorpresa: str = "tutte") -> tuple[list[date], dict]:
-    """Come `date_trimestrali`, piu' i conteggi su TUTTE le trimestrali con un
-    EPS reale: {"battute", "mancate", "senza_stima"}."""
+def _trimestrali(db: Session, simbolo: str) -> dict[date, tuple[float | None, float]]:
+    """FA-204: {giorno: (stima, riportato)} dalla tabella storica e dalla cache.
+
+    La tabella completa la cache, non la sostituisce: sulla stessa trimestrale
+    prevale lei, ma un suo vuoto non cancella la stima che la cache conosce.
+    La cache si integra da altre fonti, che possono datare il giorno prima o
+    dopo: entro un giorno e' la stessa trimestrale (ne passano ~90 fra due)."""
+    from app.models import TrimestraleStorica  # noqa: PLC0415
     from app.services import stock_fundamentals_service as sfs  # noqa: PLC0415
 
-    f = sfs._CACHE.get(simbolo.strip().upper())
-    out: list[date] = []
-    conti = {"battute": 0, "mancate": 0, "senza_stima": 0}
+    out: dict[date, tuple[float | None, float]] = {}
+
+    def stessa(g: date) -> date | None:
+        return next((s for s in (g, g - timedelta(days=1), g + timedelta(days=1)) if s in out), None)
+
+    # In ordine di scrittura: se la fonte sposta un giorno restano due righe
+    # (la storia non si cancella) e prevale l'ultima, coi vuoti dalla prima.
+    for r in db.execute(select(TrimestraleStorica).where(TrimestraleStorica.simbolo == simbolo)
+                        .order_by(TrimestraleStorica.id)).scalars():
+        if r.riportato is None:
+            continue
+        stima = r.stima
+        if (prima := stessa(r.data)) is not None:
+            vecchia = out.pop(prima)[0]
+            stima = vecchia if stima is None else stima
+        out[r.data] = (stima, r.riportato)
+    f = sfs._CACHE.get(simbolo)
     for e in (f.earnings if f is not None else []):
         if e.eps_reported is None:
             continue
@@ -933,10 +952,24 @@ def date_trimestrali_e_sorprese(simbolo: str, sorpresa: str = "tutte") -> tuple[
             g = date.fromisoformat(str(e.date)[:10])
         except ValueError:
             continue
-        if e.eps_estimate is None:
+        nota = stessa(g)
+        if nota is None:
+            out[g] = (e.eps_estimate, e.eps_reported)
+        elif out[nota][0] is None:
+            out[nota] = (e.eps_estimate, out[nota][1])
+    return out
+
+
+def date_trimestrali_e_sorprese(db: Session, simbolo: str, sorpresa: str = "tutte") -> tuple[list[date], dict]:
+    """Come `date_trimestrali`, piu' i conteggi su TUTTE le trimestrali con un
+    EPS reale: {"battute", "mancate", "senza_stima"}."""
+    out: list[date] = []
+    conti = {"battute": 0, "mancate": 0, "senza_stima": 0}
+    for g, (stima, riportato) in sorted(_trimestrali(db, simbolo.strip().upper()).items()):
+        if stima is None:
             esito = "senza_stima"
         else:
-            esito = "battute" if e.eps_reported >= e.eps_estimate else "mancate"
+            esito = "battute" if riportato >= stima else "mancate"
         conti[esito] += 1
         if sorpresa == "tutte" or sorpresa == esito:
             out.append(g)

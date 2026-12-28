@@ -133,8 +133,10 @@ Fetta 3, frontend: il campo «sorpresa» del modello evento compare anche per
   `refresh_imminent_earnings.py` aggiorna **solo i titoli che hanno già righe** in tabella,
   per non lasciare un titolo con poche righe là dove la cache ne ha venti.
 - **Lettura**: `date_trimestrali_e_sorprese` **unisce per data** la tabella e la cache
-  (la tabella prevale sulla stessa data): un titolo non può perdere trimestrali per aver
-  ricevuto una riga. La regola di «battuta / mancata» resta `riportato >= stima`.
+  (la tabella prevale sulla stessa data, campo per campo: un suo vuoto non cancella la stima
+  della cache): un titolo non può perdere trimestrali per aver ricevuto una riga. La cache si
+  integra anche da Finnhub e Twelve Data, che possono datare un giorno prima o dopo: entro
+  ±1 giorno è la stessa trimestrale (deciso nella fetta 6, per non contarla due volte). La regola di «battuta / mancata» resta `riportato >= stima`.
 - Limite da dichiarare in pagina: la stima storica è quella conservata dalla fonte, non per
   forza il consenso del giorno prima.
 
@@ -227,4 +229,4 @@ dichiarandolo, finché non sono fatte).
 - [x] Fetta 3 — Sorpresa macro, pagina: il campo «sorpresa» anche per le macro, «con consenso dal», casi misurati accanto ai rilasci, frazione sotto 20; file: `frontend/src/lib/studio.ts`, `frontend/src/api/studio.ts`, `frontend/src/components/studio/ModuloStudio.tsx`, `frontend/src/pages/StudioPage.tsx`, `frontend/src/api/tipi.verifica.ts` (rigenerato); test: `frontend/src/lib/studio.test.ts`, `frontend/src/components/studio/ModuloStudio.test.tsx`, `frontend/src/pages/StudioPage.test.tsx`; ~200 righe
 - [x] Fetta 4 — Migrazione additiva `trimestrali_storiche` (modello, import in `app/models/__init__.py`, Alembic con `downgrade`, prova su Postgres); file: `backend/app/models/trimestrali_storiche.py`, `backend/app/models/__init__.py`, `backend/alembic/versions/`; test: `backend/tests/test_migrazione_trimestrali_storiche.py` (sale e scende senza toccare le altre tabelle); ~80 righe
 - [x] Fetta 5 — Riempimento: `backfill_trimestrali_storiche` (a secco di default, `--apply`, idempotente) e aggiornamento dei soli titoli già riempiti dal job; file: `backend/app/scripts/backfill_trimestrali_storiche.py`, `backend/app/scheduler/jobs/refresh_imminent_earnings.py`; test: `backend/tests/test_backfill_trimestrali_storiche.py` (fonte finta, idempotenza, a secco, il job non crea titoli nuovi); ~200 righe
-- [ ] Fetta 6 — Lettura: `date_trimestrali_e_sorprese` unisce tabella e cache per data, frase sul limite della stima; file: `backend/app/services/studio_service.py`, `frontend/src/pages/StudioPage.tsx`; test: `backend/tests/test_studio_trimestrali_storiche.py` (una riga e venti in cache danno almeno venti, tabella che prevale a parità di data, regola «battuta» invariata); ~150 righe
+- [x] Fetta 6 — Lettura: `date_trimestrali_e_sorprese` unisce tabella e cache per data, frase sul limite della stima; file: `backend/app/services/studio_service.py`, `frontend/src/pages/StudioPage.tsx`; test: `backend/tests/test_studio_trimestrali_storiche.py` (una riga e venti in cache danno almeno venti, tabella che prevale a parità di data, regola «battuta» invariata); ~150 righe

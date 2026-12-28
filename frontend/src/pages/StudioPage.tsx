@@ -365,7 +365,7 @@ function Risultato({ p, onEsempio }: {
             : `Nessun rilascio di ${p.serie} nella storia di ${p.simbolo}.`
           : sorpresa !== "tutte"
             ? `Nessuna trimestrale ${sorpresa === "battute" ? "battuta" : "mancata"} per ${p.simbolo}.`
-            : `Nessuna trimestrale nota per ${p.simbolo}: lo studio sulle trimestrali vale per i titoli del catalogo con i fondamentali in cache.`}
+            : `Nessuna trimestrale nota per ${p.simbolo}: lo studio sulle trimestrali vale per i titoli del catalogo.`}
         {r.consenso && <FraseConsenso c={r.consenso} />}
       </p>
     );
@@ -380,6 +380,7 @@ function Risultato({ p, onEsempio }: {
           <span className="text-muted-foreground">
             {" "}In tutto {r.sorprese.battute} battute, {r.sorprese.mancate} mancate
             {r.sorprese.senza_stima > 0 ? `, ${r.sorprese.senza_stima} senza stima` : ""}.
+            {" "}La stima è quella conservata dalla fonte, non per forza il consenso del giorno prima.
           </span>
         )}
         {r.consenso && <span className="text-muted-foreground"><FraseConsenso c={r.consenso} /></span>}

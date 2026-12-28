@@ -2,10 +2,10 @@ import { Layers } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { MultipliOut, VoceMultiploOut } from "@/api/schema.gen";
-import type { DopoMovimento, Misura } from "@/api/studio";
+import type { DopoMovimento } from "@/api/studio";
 import { Avviso, RigaVerdetto } from "@/components/studio/parti";
 import { intervallo, pct } from "@/lib/studio";
-import { quotaPositivi } from "@/lib/studioParti";
+import { CASI_PER_PERCENTUALE, quotaPositivi } from "@/lib/studioParti";
 
 /* ─── FA-203: la stessa domanda su piu' simboli, uno accanto all'altro ────
  *
@@ -14,16 +14,6 @@ import { quotaPositivi } from "@/lib/studioParti";
  * MEDIA su una scala sola, in colore neutro: confrontare simboli non e' una
  * direzione. La mediana si scrive a parte, perche' puo' cadere fuori
  * dall'intervallo della media. */
-
-/** Sotto questo campione un tasso si scrive come frazione grezza. */
-const CASI_PER_PERCENTUALE = 20;
-
-/** La quota dei casi positivi: sotto il campione minimo, la frazione grezza. */
-function quota(m: Misura): string {
-  return m.casi < CASI_PER_PERCENTUALE && m.quota_positivi != null
-    ? `${Math.round(m.quota_positivi * m.casi)} su ${m.casi}`
-    : quotaPositivi(m);
-}
 
 /** «2/3/2020» da «2020-03-02», senza passare da un fuso orario. */
 function giorno(iso: string): string {
@@ -111,9 +101,9 @@ function Cella({ voce, nome, orizzonte, scala, rapporto, link }: {
                 <dd className="text-right">{pct(c.mediana)}</dd>
                 <dt className="text-muted-foreground">In positivo</dt>
                 <dd className="text-right">
-                  {quota(c)}
+                  {quotaPositivi(c)}
                   <span className="block text-xs text-muted-foreground">
-                    base {quota(r.base)}{r.base.casi >= CASI_PER_PERCENTUALE ? ` su ${r.base.casi} casi` : ""}
+                    base {quotaPositivi(r.base)}{r.base.casi >= CASI_PER_PERCENTUALE ? ` su ${r.base.casi} casi` : ""}
                   </span>
                 </dd>
                 <dt className="text-muted-foreground">Media della base</dt>

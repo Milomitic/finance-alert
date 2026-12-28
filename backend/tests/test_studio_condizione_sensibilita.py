@@ -121,17 +121,17 @@ def _e(giorno, stima, reale):
                              eps_reported=reale, surprise_pct=None)
 
 
-def test_trimestrali_battute_e_mancate(monkeypatch):
+def test_trimestrali_battute_e_mancate(db, monkeypatch):
     monkeypatch.setitem(sfs._CACHE, "FFF", sfs.Fundamentals(ticker="FFF", earnings=[
         _e(10, 1.0, 1.2), _e(20, 1.0, 1.0), _e(30, 1.0, 0.8), _e(40, None, 0.5), _e(50, 1.0, None)]))
 
     def g(n):
         return D0 + timedelta(days=n)
 
-    assert ss.date_trimestrali("fff") == [g(10), g(20), g(30), g(40)]
-    assert ss.date_trimestrali("FFF", "battute") == [g(10), g(20)]      # >= la stima
-    assert ss.date_trimestrali("FFF", "mancate") == [g(30)]
-    assert ss.date_trimestrali_e_sorprese("FFF")[1] == {"battute": 2, "mancate": 1, "senza_stima": 1}
+    assert ss.date_trimestrali(db, "fff") == [g(10), g(20), g(30), g(40)]
+    assert ss.date_trimestrali(db, "FFF", "battute") == [g(10), g(20)]      # >= la stima
+    assert ss.date_trimestrali(db, "FFF", "mancate") == [g(30)]
+    assert ss.date_trimestrali_e_sorprese(db, "FFF")[1] == {"battute": 2, "mancate": 1, "senza_stima": 1}
 
 
 def test_l_endpoint_evento_filtra_per_sorpresa(client, monkeypatch):

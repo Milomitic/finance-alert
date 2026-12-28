@@ -12,10 +12,12 @@ export function tono(v: number | null | undefined): string {
   return v == null || v === 0 ? "" : v > 0 ? TESTO_SU : TESTO_GIU;
 }
 
+/** Sotto questo campione un tasso si scrive come frazione grezza. */
+export const CASI_PER_PERCENTUALE = 20;
+
 export function quotaPositivi(m: Misura): string {
   if (m.quota_positivi == null) return "—";
-  // Sotto i 20 casi un tasso si scrive come frazione grezza.
-  return m.casi < 20 ? `${Math.round(m.quota_positivi * m.casi)} su ${m.casi}` : `${Math.round(m.quota_positivi * 100)}%`;
+  return m.casi < CASI_PER_PERCENTUALE ? `${Math.round(m.quota_positivi * m.casi)} su ${m.casi}` : `${Math.round(m.quota_positivi * 100)}%`;
 }
 
 /** L'icona di ogni modello, per gli esempi e l'intestazione del risultato. */

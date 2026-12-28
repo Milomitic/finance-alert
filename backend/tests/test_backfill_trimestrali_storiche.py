@@ -15,6 +15,8 @@ from app.services import trimestrali_storiche_service as ts
 from app.services import yfinance_health
 
 NAN = float("nan")
+#: L'interruttore vero, per il test che non lo vuole finto.
+_IS_OPEN = yfinance_health.is_open
 
 
 def _tabella(*righe: tuple[str, float, float]) -> pd.DataFrame:
@@ -206,3 +208,13 @@ def test_un_errore_nella_tabella_storica_non_ferma_il_job(
     monkeypatch.setattr(job, "SessionLocal", lambda: nullcontext(db))
     assert ts.aggiorna_presenti(db, ["ROTTO", "MSFT"]) == 1
     assert len(_righe(db, "MSFT")) == 2
+
+
+def test_la_prova_dopo_la_pausa_chiude_l_interruttore(fonte, monkeypatch):
+    """`is_open` concede UNA prova: se nessuno riferisce il successo, il titolo
+    dopo trova l'interruttore ancora aperto e il giro si ferma."""
+    monkeypatch.setattr(yfinance_health, "is_open", _IS_OPEN)
+    monkeypatch.setitem(yfinance_health._states, yfinance_health.LANE_DEFAULT,
+                        yfinance_health._State(opened_at=0.0))
+    assert ts.leggi("AAPL")
+    assert ts.leggi("MSFT")

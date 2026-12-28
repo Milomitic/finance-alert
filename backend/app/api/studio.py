@@ -361,7 +361,7 @@ def evento(
     else:
         if sorpresa in ("sopra", "sotto"):
             raise HTTPException(status_code=422, detail="per le trimestrali la sorpresa è battute o mancate")
-        date_, sorprese = ss.date_trimestrali_e_sorprese(simbolo, sorpresa)
+        date_, sorprese = ss.date_trimestrali_e_sorprese(db, simbolo, sorpresa)
         applicata = sorpresa
     s, esiti = _al_netto(db, _serie(db, simbolo), netto)
     out = {"simbolo": simbolo.upper(), "tipo": tipo, "serie_macro": serie_macro,

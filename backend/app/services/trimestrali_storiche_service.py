@@ -45,11 +45,14 @@ def _scarica(simbolo: str):
     # scadenza: il job rileggerebbe per ore quella di prima dell'uscita.
     YfData.cache_get.cache_clear()
     try:
-        return yf.Ticker(simbolo).get_earnings_dates(limit=_LIMITE)
+        tabella = yf.Ticker(simbolo).get_earnings_dates(limit=_LIMITE)
     except Exception as exc:  # noqa: BLE001
         if yfinance_health.is_rate_limit_error(exc):
             yfinance_health.record_failure(f"trimestrali storiche {simbolo}: {exc}")
         raise _normalize_yf_error(exc) from exc
+    # La fonte ha risposto: chi ha avuto la prova dopo la pausa deve dirlo.
+    yfinance_health.record_success()
+    return tabella
 
 
 def leggi(simbolo: str) -> list[Riga]:

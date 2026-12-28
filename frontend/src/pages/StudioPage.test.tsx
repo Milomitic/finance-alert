@@ -346,6 +346,7 @@ describe("StudioPage", () => {
     monta("/studio?simbolo=NVDA&modello=evento&tipo=trimestrali&orizzonte=5&sorpresa=battute");
     expect(await screen.findByText(/trimestrali passate battute \(.*\), 2 misurate;/)).toBeInTheDocument();
     expect(screen.getByText(/In tutto 30 battute, 8 mancate, 2 senza stima/)).toBeInTheDocument();
+    expect(screen.getByText(/La stima è quella conservata dalla fonte/)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Esito delle trimestrali" })).toHaveValue("battute");
   });
 
