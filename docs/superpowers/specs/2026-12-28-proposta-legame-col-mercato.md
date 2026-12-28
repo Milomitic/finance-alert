@@ -1,4 +1,4 @@
-# FA-212 — Studio: il legame col mercato (beta e correlazione nel tempo)
+# FA-215 — Studio: il legame col mercato (beta e correlazione nel tempo)
 
 Proposta dell'agente, 2026-12-28. Riprende F13 di `docs/analisi-studio-2026-11-22.md`,
 mai entrata nel backlog. **Si approva unendo la PR.**
