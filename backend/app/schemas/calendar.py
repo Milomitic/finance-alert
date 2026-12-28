@@ -21,7 +21,15 @@ class EarningsEventOut(BaseModel):
     revenue_estimate: float | None = None
     revenue_reported: float | None = None
     sector: str | None = None
+    # Ogni cifra porta la sua valuta (FA-213): vedi `EarningsEvent`
+    # in `calendar_service`. Assente = ignota, e la cifra si mostra nuda.
     market_cap: int | None = None
+    currency: str | None = None
+    market_cap_usd: float | None = None
+    revenue_currency: str | None = None
+    revenue_estimate_currency: str | None = None
+    eps_currency: str | None = None
+    eps_usd_rate: float | None = None
     # Extras used by the right-pane stock list. Optional so older clients /
     # cached responses without these fields still validate.
     forward_pe: float | None = None

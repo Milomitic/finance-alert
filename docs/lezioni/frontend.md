@@ -145,6 +145,45 @@ first. `risk.py` learned it the hard way — 75 stocks scored as stable mega-cap
 in native currency without being anything of the kind (7270.T at $10.9bn,
 033780.KS at $14.4bn).
 
+#### Il calendario, quattro mesi dopo (FA-213, 2026-12-28)
+
+FA-026 aveva chiuso lo screener e la ricerca. Il calendario delle trimestrali
+era rimasto col valore grezzo in quattro ordinamenti (server, dettaglio del
+giorno, agenda e striscia della home) e un «$» fisso su tutto: Samsung a
+«$1159.77T» davanti ad Apple. Misurato in produzione: 263 titoli su 957 non
+quotano in dollari, 28 giorni su 63 (quelli con almeno due trimestrali) con
+l'ordine sbagliato.
+
+**Perche' la guardia non l'ha visto.** `money.test.ts` cercava `$${...1e12...}`
+nei soli `components/`; `calendarMeta.ts` sta in `lib/` e scriveva la soglia per
+esteso, `1_000_000_000_000`. Ora guarda tutto `src` e conosce le due grafie. Una
+guardia sulla sorgente vale quanto la cartella e la grafia che copre.
+
+**Ogni cifra ha la SUA valuta, e quella dei rendiconti non basta.** Vale per il
+ricavo pubblicato e di norma per il resto. Ma dieci ADR pubblicano l'EPS in
+dollari (TSM, ASX, TM, SONY, MUFG, SMFG, SHG, PKX, KT, PBR) e per VALE e' in
+dollari tutto il consenso, stima dei ricavi compresa, mentre il ricavo pubblicato
+e' in reais. Etichettarli coi rendiconti sbaglia da 5 a 1.300 volte, e prima il
+«$» li prendeva giusti per caso. yfinance non lo dichiara, i numeri del titolo
+si' (`valute_trimestrale`): `eps_trailing` e' nella valuta del prezzo e
+`total_revenue` in quella dei rendiconti, quindi il rapporto con gli EPS e con la
+stima vale circa uno o circa il cambio. Solo se le due valute distano almeno 4
+volte: con EUR/USD la crescita degli utili sposta il rapporto piu' del cambio, e
+li' la regola si astiene. Senza un cambio (BGEO.L, lari) stima ed EPS restano
+cifre nude. Applicata alla produzione tocca 13 titoli su 1.016, tutti giusti. La
+scheda Fondamentali usa ancora la valuta dei rendiconti anche per questi.
+
+**Accendere un dato accende il codice che lo aspettava.** Il ricavo pubblicato
+non era mai arrivato, quindi nessuno aveva visto che la settimana lo colorava con
+la sorpresa dell'EPS: 52 trimestri su 111 hanno i due segni opposti. L'ha trovato
+la rilettura, non la suite. E ~140 titoli hanno «stima dei ricavi = 0» con
+miliardi di fatturato: un'assenza scritta come zero, che usciva «stim. $0».
+
+**Una copia a mano perde un campo senza dirlo.** La rotta ricopiava l'evento un
+campo alla volta: `revenue_reported`, calcolato nel servizio e dichiarato nello
+schema, non e' mai arrivato al client. Ora si costruisce per attributi e un test
+confronta i due elenchi di campi.
+
 ## Units are the third recurring defect class, after palettes and rates (2026-09-10)
 
 The honesty rules in this file are applied to STATISTICS and not to

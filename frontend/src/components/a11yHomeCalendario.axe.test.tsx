@@ -117,6 +117,12 @@ describe("calendario: etichette su elementi che possono portarle", () => {
     revenue_estimate: null,
     sector: null,
     market_cap: null,
+    currency: "USD",
+    market_cap_usd: null,
+    revenue_currency: "USD",
+    revenue_estimate_currency: "USD",
+    eps_currency: "USD",
+    eps_usd_rate: 1,
   });
 
   it("il pallino di oggi nella testata del mese", async () => {

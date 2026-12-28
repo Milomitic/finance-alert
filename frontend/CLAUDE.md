@@ -236,7 +236,9 @@ Storia: docs/lezioni/frontend.md § «One palette per meaning», § «Money on s
   rifiuta il `GBp` di yfinance): una valuta irrisolvibile è SCONOSCIUTA e non si
   mostra alcun simbolo. Un livello d'indice non è denaro.
 - Capitalizzazioni: si ordina in USD lato server (`market_cap_usd`) e si mostra
-  nella valuta propria del titolo (`formatCompactMoney` con la sua valuta).
+  nella valuta propria del titolo (`formatCompactMoney` con la sua valuta). In una
+  trimestrale ogni cifra porta la sua: `currency`, `revenue_currency`,
+  `revenue_estimate_currency`, `eps_currency`.
 - Tre controlli di unità che non richiedono di leggere codice: una percentuale di
   un intero non cambia di più di 100 punti (`|delta_pp| <= 100`); due riquadri con
   etichette diverse non stampano lo stesso numero; un suffisso compatto deve

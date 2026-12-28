@@ -570,6 +570,12 @@ export interface EarningsEventOut {
   revenue_reported?: number | null;
   sector?: string | null;
   market_cap?: number | null;
+  currency?: string | null;
+  market_cap_usd?: number | null;
+  revenue_currency?: string | null;
+  revenue_estimate_currency?: string | null;
+  eps_currency?: string | null;
+  eps_usd_rate?: number | null;
   forward_pe?: number | null;
   earnings_growth?: number | null;
   composite_score?: number | null;

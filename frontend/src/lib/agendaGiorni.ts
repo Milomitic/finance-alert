@@ -70,7 +70,7 @@ export function giorniAgenda(
       .sort((x, y) => {
         const rx = x.rilevanza ? ORDINE[x.rilevanza] : 2;
         const ry = y.rilevanza ? ORDINE[y.rilevanza] : 2;
-        return rx - ry || (y.evento.market_cap ?? -1) - (x.evento.market_cap ?? -1);
+        return rx - ry || (y.evento.market_cap_usd ?? -1) - (x.evento.market_cap_usd ?? -1);
       });
     out.push({
       giorno,

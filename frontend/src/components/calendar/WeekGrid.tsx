@@ -7,12 +7,12 @@ import {
   buildWeekDays,
   earningsBeatTone,
   formatEps,
-  formatRevenueEstimate,
   isSameISODay,
   regionFlag,
   regionFlagAsset,
   todayISO,
 } from "@/lib/calendarMeta";
+import { formatCompactMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { ImportanceDots } from "./ImportanceDots";
@@ -159,6 +159,19 @@ function WeekEarningsRow({ event }: { event: EarningsEvent }) {
     : beat
       ? TESTO_SU
       : TESTO_GIU;
+  const eps = formatEps(event.eps_reported, event.eps_currency);
+  const epsStima = formatEps(event.eps_estimate, event.eps_currency);
+  const ricavi = formatCompactMoney(event.revenue_reported, event.revenue_currency);
+  const ricaviStima = formatCompactMoney(event.revenue_estimate, event.revenue_estimate_currency);
+  /* I ricavi contro la LORO stima, non col colore dell'EPS: un trimestre su due
+     li ha di segno opposto. Neutri se manca la stima o e' in un'altra valuta. */
+  const tonoRicavi =
+    event.revenue_reported == null || event.revenue_estimate == null ||
+    event.revenue_currency !== event.revenue_estimate_currency
+      ? "text-foreground"
+      : event.revenue_reported >= event.revenue_estimate
+        ? TESTO_SU
+        : TESTO_GIU;
   return (
     <Link
       to={`/stocks/${encodeURIComponent(event.ticker)}`}
@@ -208,33 +221,39 @@ function WeekEarningsRow({ event }: { event: EarningsEvent }) {
         </span>
 
         {/* EPS sopra, ricavi sotto. Ogni riga: valore reale (colorato) contro
-            stima. Prima della pubblicazione si mostra la sola stima. */}
+            stima. Prima della pubblicazione si mostra la sola stima. Il `title`
+            porta la riga intera, che nelle colonne strette viene tagliata. */}
         <span className="ml-1 flex min-w-0 flex-col gap-0.5 text-[0.7059rem] tabular-nums leading-tight">
-          <span className="truncate">
+          <span className="truncate" title={reported ? `EPS ${eps} vs ${epsStima}` : `EPS stimato ${epsStima}`}>
             <span className="text-muted-foreground">EPS </span>
             {reported ? (
               <>
-                <span className={cn("font-semibold", resultColor)}>{formatEps(event.eps_reported)}</span>
-                <span className="text-muted-foreground"> vs {formatEps(event.eps_estimate)}</span>
+                <span className={cn("font-semibold", resultColor)}>{eps}</span>
+                <span className="text-muted-foreground"> vs {epsStima}</span>
               </>
             ) : (
-              <span className="font-semibold text-foreground/80">stim. {formatEps(event.eps_estimate)}</span>
+              <span className="font-semibold text-foreground/80">stim. {epsStima}</span>
             )}
           </span>
-          <span className="truncate">
+          <span
+            className="truncate"
+            title={
+              event.revenue_reported != null
+                ? `Ricavi ${ricavi} vs ${ricaviStima}`
+                : event.revenue_estimate != null
+                  ? `Ricavi stimati ${ricaviStima}`
+                  : undefined
+            }
+          >
             <span className="text-muted-foreground">Ric. </span>
             {event.revenue_reported != null ? (
               <>
-                <span className={cn("font-semibold", resultColor)}>
-                  {formatRevenueEstimate(event.revenue_reported)}
-                </span>
-                <span className="text-muted-foreground">
-                  {" vs "}{formatRevenueEstimate(event.revenue_estimate)}
-                </span>
+                <span className={cn("font-semibold", tonoRicavi)}>{ricavi}</span>
+                <span className="text-muted-foreground"> vs {ricaviStima}</span>
               </>
             ) : event.revenue_estimate != null ? (
               <span className="font-semibold text-foreground/80">
-                stim. {formatRevenueEstimate(event.revenue_estimate)}
+                stim. {ricaviStima}
               </span>
             ) : (
               <span className="text-muted-foreground">n/d</span>

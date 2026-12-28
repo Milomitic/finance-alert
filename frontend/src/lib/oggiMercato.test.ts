@@ -12,11 +12,12 @@ function macro(date: string, label: string, release_time: string | null, extra =
 }
 
 function trimestrale(
-  date: string, ticker: string, when: "pre" | "after" | null, market_cap: number | null = 1e9,
+  date: string, ticker: string, when: "pre" | "after" | null,
+  market_cap_usd: number | null = 1e9, market_cap = market_cap_usd,
 ): CalendarEvent {
   return {
     kind: "earnings", date, ticker, name: ticker, eps_estimate: null,
-    revenue_estimate: null, sector: null, market_cap, earnings_when: when,
+    revenue_estimate: null, sector: null, market_cap, market_cap_usd, earnings_when: when,
   } as CalendarEvent;
 }
 
@@ -89,6 +90,17 @@ describe("agendaDelGiorno", () => {
       OGGI,
     );
     expect(a.primaDellApertura.map((e) => e.ticker)).toEqual(["PICCOLA", "IGNOTA"]);
+  });
+
+  it("⚠️ le piu' grosse per prime si contano in dollari, non in won", () => {
+    for (const quando of ["pre", "after", null] as const) {
+      const a = agendaDelGiorno(
+        [trimestrale(OGGI, "005930.KS", quando, 8.9e11, 1.16e15), trimestrale(OGGI, "AAPL", quando, 5e12)],
+        OGGI,
+      );
+      const righe = [...a.primaDellApertura, ...a.dopoLaChiusura, ...a.senzaOrario];
+      expect(righe.map((e) => e.ticker)).toEqual(["AAPL", "005930.KS"]);
+    }
   });
 
   it("regge un calendario assente senza esplodere", () => {

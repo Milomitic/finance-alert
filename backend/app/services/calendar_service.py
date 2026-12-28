@@ -30,12 +30,13 @@ from app.models import MacroObservation, MacroSeries, Stock, StockScore
 from app.services import calendar_macros, macro_events_service, stock_fundamentals_service
 from app.services.calendar_macros import Importance, MacroEvent
 from app.services.earnings_session_timing import classify_session_timing
+from app.services.fx_service import to_usd_cached
 
 # Sort order — macros first per UX spec (V2): macros are scarcer + higher
 # signal at a glance than the long tail of earnings releases on any given
 # day, so they should anchor the cell preview. Within macros, importance
-# desc; within earnings, market_cap desc so the largest names show first
-# when chips are space-capped in the cell.
+# desc; within earnings, market cap IN DOLLARS desc so the largest names show
+# first when chips are space-capped in the cell.
 
 
 # ---------------------------------------------------------------------------
@@ -53,7 +54,19 @@ class EarningsEvent:
     eps_estimate: float | None
     revenue_estimate: float | None
     sector: str | None
+    #: Nella valuta di quotazione (`currency`): e' la cifra da mostrare. Per
+    #: confrontare o ordinare c'e' `market_cap_usd` (FA-213).
     market_cap: int | None
+    currency: str | None = None
+    #: None = valuta mancante o senza cambio. Mai parita'.
+    market_cap_usd: float | None = None
+    #: Ricavi ed EPS hanno valute loro, e la stima dei ricavi puo' averne una
+    #: diversa dal pubblicato (`valute_trimestrale`).
+    revenue_currency: str | None = None
+    revenue_estimate_currency: str | None = None
+    eps_currency: str | None = None
+    #: Dollari per un'unita' di `eps_currency`: per ordinare gli EPS.
+    eps_usd_rate: float | None = None
     # Extras used by the right-pane stock list. These come from the
     # fundamentals cache (`MicroData`) + the `StockScore` table joined on
     # the catalog walk. None when not yet computed/scored — UI shows "—".
@@ -229,6 +242,10 @@ def _earnings_for_stock(
     # These fields don't change per event date, so compute once at the top.
     forward_pe = cached.micro.forward_pe if cached.micro else None
     earnings_growth = cached.micro.earnings_growth if cached.micro else None
+    # Senza rete, come tutto il percorso del calendario.
+    market_cap_usd = to_usd_cached(stock.market_cap, stock.currency)
+    valute = stock_fundamentals_service.valute_trimestrale(cached, stock.currency)
+    eps_usd_rate = to_usd_cached(1.0, valute.eps)
 
     def _make(
         d: date,
@@ -245,10 +262,18 @@ def _earnings_for_stock(
             ticker=stock.ticker,
             name=stock.name,
             eps_estimate=eps_est,
-            revenue_estimate=rev_est,
+            # Yahoo scrive 0 dove la stima manca (~140 titoli il 2026-12-28, quasi
+            # tutti di Londra e Hong Kong, con miliardi di ricavi).
+            revenue_estimate=rev_est or None,
             revenue_reported=revenue_reported,
             sector=stock.sector,
             market_cap=stock.market_cap,
+            currency=stock.currency,
+            market_cap_usd=market_cap_usd,
+            revenue_currency=valute.ricavi,
+            revenue_estimate_currency=valute.ricavi_stimati,
+            eps_currency=valute.eps,
+            eps_usd_rate=eps_usd_rate,
             forward_pe=forward_pe,
             earnings_growth=earnings_growth,
             composite_score=score.composite if score else None,
@@ -639,13 +664,14 @@ def get_events(
     #     scarcer and more "anchoring" per UX spec — they should top the
     #     cell preview so the user sees "FOMC, then earnings" hierarchy.
     #   tertiary: within macros, importance desc → high(0), medium(1), low(2);
-    #             within earnings, market_cap desc so the largest names show
-    #             first when chips are space-capped in the cell preview.
+    #             within earnings, market cap in USD desc so the largest names
+    #             show first when chips are space-capped in the cell preview.
     importance_rank = {"high": 0, "medium": 1, "low": 2}
-    def _sort_key(e: CalendarEvent) -> tuple[date, int, int, str]:
+    def _sort_key(e: CalendarEvent) -> tuple[date, int, float, str]:
         if isinstance(e, EarningsEvent):
-            # market_cap desc encoded as negative → smaller sort key for larger cap.
-            mc = -(e.market_cap or 0)
+            # Negativo: la capitalizzazione maggiore per prima. In dollari,
+            # perche' quella nativa mette i won davanti a tutto.
+            mc = -(e.market_cap_usd or 0)
             return (e.date, 1, mc, e.ticker)
         return (e.date, 0, importance_rank.get(e.importance, 99), e.label)
 

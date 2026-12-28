@@ -1300,7 +1300,19 @@ export interface EarningsEvent {
   /** Ricavo REALE, presente solo dopo la pubblicazione. */
   revenue_reported?: number | null;
   sector: string | null;
+  /** Nella valuta di quotazione (`currency`): si mostra, non si ordina. */
   market_cap: number | null;
+  currency: string | null;
+  /** La capitalizzazione in dollari, per ordinare e confrontare. Null = valuta
+   *  ignota, e il titolo va in fondo. */
+  market_cap_usd: number | null;
+  /** Ricavo pubblicato, stima dei ricavi ed EPS: ognuno puo' avere una valuta
+   *  diversa dagli altri e da quella di quotazione. Null = ignota, cifra nuda. */
+  revenue_currency: string | null;
+  revenue_estimate_currency: string | null;
+  eps_currency: string | null;
+  /** Dollari per un'unita' di `eps_currency`: serve a ordinare gli EPS. */
+  eps_usd_rate: number | null;
   // Extras used by the right-pane stock list (split-view detail panel).
   // Optional — older API responses (pre-calendar-UX-rework) won't have them.
   forward_pe?: number | null;

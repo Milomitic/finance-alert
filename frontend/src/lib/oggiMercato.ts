@@ -84,10 +84,11 @@ export function agendaDelGiorno(
 
   const trimestrali = diOggi.filter((e): e is EarningsEvent => e.kind === "earnings");
   /* Le piu' grosse per prime: in una riga ci stanno pochi nomi, e «chi conta»
-   * qui e' la capitalizzazione, non l'ordine alfabetico. Chi non ha una
-   * capitalizzazione nota va in fondo invece che in testa con uno zero. */
+   * qui e' la capitalizzazione, non l'ordine alfabetico. In dollari: quella
+   * nativa mette i won davanti a tutto (FA-213). Chi non ne ha una nota va in
+   * fondo invece che in testa con uno zero. */
   const perPeso = (a: EarningsEvent, b: EarningsEvent) =>
-    (b.market_cap ?? -1) - (a.market_cap ?? -1);
+    (b.market_cap_usd ?? -1) - (a.market_cap_usd ?? -1);
 
   return {
     macro,

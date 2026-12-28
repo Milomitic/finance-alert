@@ -62,15 +62,15 @@ function VoceTrimestrale({ e, segno }: { e: EarningsEvent; segno?: ReactNode }) 
       {e.earnings_when === "after" && <Moon className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="dopo la chiusura" />}
       {uscita ? (
         <span className="ml-auto flex min-w-0 items-baseline gap-1">
-          <span className={cn("font-semibold", colore)}>{formatEps(e.eps_reported)}</span>
-          <span className="truncate text-muted-foreground">vs {formatEps(e.eps_estimate)}</span>
+          <span className={cn("font-semibold", colore)}>{formatEps(e.eps_reported, e.eps_currency)}</span>
+          <span className="truncate text-muted-foreground">vs {formatEps(e.eps_estimate, e.eps_currency)}</span>
           <span className={cn("shrink-0 font-bold", colore)} title={battuta ? "Ha battuto le stime" : "Sotto le stime"}>
             {battuta ? "▲" : "▼"} {percentuale(e.surprise_pct ?? 0, 1)}
           </span>
         </span>
       ) : (
         <span className="ml-auto truncate text-muted-foreground">
-          stim. <span className="font-semibold text-foreground/80">{formatEps(e.eps_estimate)}</span>
+          stim. <span className="font-semibold text-foreground/80">{formatEps(e.eps_estimate, e.eps_currency)}</span>
         </span>
       )}
     </li>

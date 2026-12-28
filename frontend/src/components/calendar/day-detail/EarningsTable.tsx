@@ -10,7 +10,8 @@ import type { EarningsEvent, RiskTier } from "@/api/types";
 import { StockLogo } from "@/components/dashboard/StockLogo";
 import { HintAnchor, HintUnderline } from "@/components/ui/info-hint";
 import { TableSearchInput } from "@/components/ui/table-search-input";
-import { formatEps, formatMarketCap } from "@/lib/calendarMeta";
+import { formatEps } from "@/lib/calendarMeta";
+import { formatCompactMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import type { SortKey, SortState } from "./sort";
@@ -123,6 +124,7 @@ export function EarningsTable({
           sortKey="marketcap"
           state={sort}
           onClick={onSort}
+          title="Capitalizzazione, nella valuta di quotazione. L'ordine è in dollari."
         />
         {/* Phase 3G — earnings table mirrors the macro insight strip's
             Ultimo / Atteso / Sorpresa columns. "Ultimo" = reported EPS
@@ -134,14 +136,14 @@ export function EarningsTable({
           sortKey="ultimo"
           state={sort}
           onClick={onSort}
-          title="EPS reported (per i trimestri già pubblicati)"
+          title="EPS reported (per i trimestri già pubblicati). L'ordine è in dollari."
         />
         <ColHeader
           label="Atteso"
           sortKey="atteso"
           state={sort}
           onClick={onSort}
-          title="EPS atteso dal consensus analisti"
+          title="EPS atteso dal consensus analisti. L'ordine è in dollari."
         />
         <ColHeader
           label="Sorpresa"
@@ -250,7 +252,7 @@ function EarningsTableRow({ event }: { event: EarningsEvent }) {
         "hover:bg-accent/40 transition-colors",
         COL_TEMPLATE,
       )}
-      title={`${event.ticker} · ${event.name}${event.eps_estimate != null ? ` · EPS atteso ${formatEps(event.eps_estimate)}` : ""}`}
+      title={`${event.ticker} · ${event.name}${event.eps_estimate != null ? ` · EPS atteso ${formatEps(event.eps_estimate, event.eps_currency)}` : ""}`}
     >
       {/* Stock cell — logo + ticker + session-timing indicator + name */}
       <div className="flex items-center gap-2 min-w-0">
@@ -302,16 +304,25 @@ function EarningsTableRow({ event }: { event: EarningsEvent }) {
           can read the surprise sign from the value itself. Atteso always
           shows the analyst consensus EPS. Sorpresa is also sign-tinted
           and shows the magnitude — same axis as Ultimo. */}
-      <NumCell value={formatMarketCap(event.market_cap)} />
       <NumCell
-        value={formatEps(event.eps_reported)}
+        value={formatCompactMoney(event.market_cap, event.currency)}
+        // Come nello screener: la cifra resta nella sua valuta e il suggerimento
+        // porta quella con cui la si confronta con le altre righe.
+        title={
+          event.market_cap_usd != null && event.currency !== "USD"
+            ? `≈ ${formatCompactMoney(event.market_cap_usd, "USD")} — il valore su cui si ordina`
+            : undefined
+        }
+      />
+      <NumCell
+        value={formatEps(event.eps_reported, event.eps_currency)}
         tone={
           event.eps_reported != null && event.eps_estimate != null
             ? signedTone(event.eps_reported - event.eps_estimate)
             : undefined
         }
       />
-      <NumCell value={formatEps(event.eps_estimate)} />
+      <NumCell value={formatEps(event.eps_estimate, event.eps_currency)} />
       <NumCell
         value={formatPercent(event.surprise_pct == null ? null : event.surprise_pct / 100)}
         tone={signedTone(event.surprise_pct)}
@@ -325,12 +336,15 @@ function EarningsTableRow({ event }: { event: EarningsEvent }) {
 function NumCell({
   value,
   tone,
+  title,
 }: {
   value: string;
   tone?: "pos" | "neg";
+  title?: string;
 }) {
   return (
     <div
+      title={title}
       className={cn(
         "text-right text-[0.8235rem] font-semibold tabular-nums",
         tone === "pos" && TESTO_SU,
