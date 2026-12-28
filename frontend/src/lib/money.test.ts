@@ -346,9 +346,9 @@ describe("formatBigMoney", () => {
 
 describe("formatMoneyGrouped (FA-127)", () => {
   it("raggruppa le migliaia con due decimali", () => {
-    expect(formatMoneyGrouped(8255.93, "USD")).toBe("$8.255,93");
-    expect(formatMoneyGrouped(17809.8, "USD")).toBe("$17.809,80");
-    expect(formatMoneyGrouped(-457.96, "USD")).toBe("−$457,96");
+    expect(formatMoneyGrouped(1234.56, "USD")).toBe("$1.234,56");
+    expect(formatMoneyGrouped(23456.7, "USD")).toBe("$23.456,70");
+    expect(formatMoneyGrouped(-345.67, "USD")).toBe("−$345,67");
   });
 
   it("niente «−$0,00» e niente valuta inventata", () => {

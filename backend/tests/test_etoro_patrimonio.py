@@ -1,6 +1,7 @@
 """Patrimonio e andamento del conto eToro (FA-127).
 
-Le forme delle risposte sono quelle lette dal pod il 2026-10-06:
+Le forme delle risposte sono quelle lette dal pod il 2026-10-06, i numeri sono
+inventati (il repository e' pubblico):
 `/balances/history` con due conti per fotografia (Trading in USD, Cash in EUR
 quasi vuoto), lo storico delle chiuse come lista, l'istantanea con
 `dailyGainAccountCurrency` per strumento.
@@ -50,7 +51,7 @@ def etoro(monkeypatch: pytest.MonkeyPatch) -> FintoEtoro:
 
 def test_il_recupero_prende_solo_il_conto_trading_e_lascia_oggi_vivo(db: Session, etoro: FintoEtoro) -> None:
     etoro.saldi = {"snapshots": [
-        snapshot("2026-10-04", 8658.74, 1064.15, cassa=-30.37),
+        snapshot("2026-10-04", 8123.45, 987.65, cassa=-12.34),
         snapshot("2026-10-05", 8700.0, 1100.0),
         snapshot("2026-10-06", 9999.0, 0.0),  # oggi: eToro lo fotografa a giorno chiuso
     ]}
@@ -61,7 +62,7 @@ def test_il_recupero_prende_solo_il_conto_trading_e_lascia_oggi_vivo(db: Session
     assert (giorni, operazioni) == (2, 1)
     g = db.get(EtoroPatrimonioGiorno, date(2026, 10, 4))
     # Il conto Cash in euro (0,86) NON entra: il dato vivo e' del solo Trading.
-    assert (g.valore, g.cassa, g.pnl_aperto, g.fonte) == (8658.74, -30.37, 1064.15, "storico")
+    assert (g.valore, g.cassa, g.pnl_aperto, g.fonte) == (8123.45, -12.34, 987.65, "storico")
     assert db.get(EtoroPatrimonioGiorno, date(2026, 10, 6)) is None
     op = db.get(EtoroOperazione, 7)
     # In UTC: le 15:00 di Roma sono le 13:00.
@@ -145,16 +146,16 @@ def test_il_generato_non_conta_un_versamento(db: Session) -> None:
 
 
 def test_un_conto_quasi_vuoto_alla_partenza_non_gonfia_la_percentuale(db: Session) -> None:
-    """Il caso vero dei tre mesi: 914 USD, poi zero, poi 3.000 versati."""
-    _giorni(db, [("2026-09-29", 914.0, 0.0), ("2026-09-30", 0.0, 0.0), ("2026-10-02", 3000.0, 0.0),
+    """Una partenza quasi a zero, il conto svuotato, poi un versamento."""
+    _giorni(db, [("2026-09-29", 800.0, 0.0), ("2026-09-30", 0.0, 0.0), ("2026-10-02", 3000.0, 0.0),
                  ("2026-10-06", 3300.0, 300.0)])
     righe = list(db.query(EtoroPatrimonioGiorno).order_by(EtoroPatrimonioGiorno.giorno))
     [s1] = [p for p in pat.periodi(db, righe, date(2026, 10, 6)) if p.chiave == "1S"]
     assert s1.generato == pytest.approx(300.0)
     assert s1.dal == date(2026, 9, 29)
-    # -914 per 6 giorni su 7, +3.000 per 4 su 7: capitale medio 1.844,86.
-    assert s1.generato_pct == pytest.approx(300 / (914 - 914 * 6 / 7 + 3000 * 4 / 7) * 100)
-    # Sul valore di partenza sarebbe stato il +32,8%.
+    # -800 per 6 giorni su 7, +3.000 per 4 su 7: capitale medio 1.828,57.
+    assert s1.generato_pct == pytest.approx(300 / (800 - 800 * 6 / 7 + 3000 * 4 / 7) * 100)
+    # Sul valore di partenza sarebbe stato il +37,5%.
     assert s1.generato_pct < 20
 
 
@@ -171,7 +172,7 @@ def _chiusa(pid: int, giorno: str) -> dict:
 
 
 def test_lo_storico_si_legge_fino_alla_pagina_vuota_non_alla_corta(db: Session, etoro: FintoEtoro) -> None:
-    """eToro rende 87 righe su 100 a pagina 1 e ne ha altre sette pagine dopo."""
+    """eToro rende pagine piu' corte di 100 righe anche quando ne ha altre dopo."""
     etoro.pagine_storico = [
         [_chiusa(i, "2026-10-01") for i in range(1, 4)],
         [_chiusa(i, "2026-07-01") for i in range(4, 6)],
@@ -264,15 +265,15 @@ def test_vivo_porta_i_numeri_del_giorno_e_chi_muove_il_conto(client: TestClient,
     etoro.posizioni = [posizione(1, 3226)]
     svc.sincronizza(db, adesso=ADESSO)
     pat.svuota_cache()
-    etoro.totali.update(accountTotalUsedMargin=7483.79, accountAvailableCash=111.28, yesterdayTotalValue=8713.89)
+    etoro.totali.update(accountTotalUsedMargin=7500.25, accountAvailableCash=100.5, yesterdayTotalValue=8765.43)
     vecchio_get = etoro.get
 
     def con_aggregati(percorso, **k):
         r = vecchio_get(percorso, **k)
         if percorso == svc._AGGREGATO:
             r["instrumentAggregates"] = [
-                {"instrumentId": 3226, "dailyGainAccountCurrency": -300.0, "accountCurrencyReturn": 965.6,
-                 "netCurrentExposureAccountCurrency": 8685.4, "totalMarginAccountCurrency": 1547.9},
+                {"instrumentId": 3226, "dailyGainAccountCurrency": -300.0, "accountCurrencyReturn": 900.6,
+                 "netCurrentExposureAccountCurrency": 8000.4, "totalMarginAccountCurrency": 1600.9},
                 {"instrumentId": 999, "dailyGainAccountCurrency": 20.0, "netCurrentExposureAccountCurrency": 1000.0},
             ]
         return r
@@ -282,9 +283,9 @@ def test_vivo_porta_i_numeri_del_giorno_e_chi_muove_il_conto(client: TestClient,
     etoro_client.get = con_aggregati  # ripristinato dal monkeypatch della fixture
     body = client.get("/api/etoro/vivo").json()
     assert body["in_ritardo"] is False and body["valore"] == 5230.5
-    assert (body["margine_usato"], body["cassa"], body["valore_ieri"]) == (7483.79, 111.28, 8713.89)
-    assert body["esposizione"] == pytest.approx(9685.4)
-    assert body["leva_effettiva"] == pytest.approx(9685.4 / 5230.5)
+    assert (body["margine_usato"], body["cassa"], body["valore_ieri"]) == (7500.25, 100.5, 8765.43)
+    assert body["esposizione"] == pytest.approx(9000.4)
+    assert body["leva_effettiva"] == pytest.approx(9000.4 / 5230.5)
     # Ordinati per peso del movimento di oggi, col ticker del catalogo se abbinato.
     assert [(s["ticker"], s["guadagno_giorno"]) for s in body["strumenti"]] == [("SOXL", -300.0), (None, 20.0)]
 

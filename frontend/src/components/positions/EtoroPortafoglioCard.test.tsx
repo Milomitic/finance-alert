@@ -11,7 +11,7 @@ import { EtoroPortafoglioCard } from "./EtoroPortafoglioCard";
 
 /* ─── La scheda del portafoglio eToro (FA-124) ────────────────────────────
  *
- * Le posizioni del caso vero: CFD long ×5, piu' posizioni sullo stesso
+ * Il caso tipico, con numeri inventati: CFD long ×5, piu' posizioni sullo stesso
  * strumento. jsdom non fa layout, quindi qui si fissano struttura, testi e
  * ARIA; l'ingombro lo misura il gate UI.
  */
@@ -59,9 +59,9 @@ beforeEach(() => {
     configurato: true, conto: CONTO, da_decidere: [], chiuse: [],
     preferiti_da_etoro: 0, watchlist_fuori_catalogo: 0, watchlist_da_confermare: [],
     aperte: [
-      pos({ position_id: 1, instrument_id: 3226, margine_usd: 270, esposizione_usd: 1450, pnl_usd: 100 }),
-      pos({ position_id: 2, instrument_id: 3226, margine_usd: 354, esposizione_usd: 2054, pnl_usd: 284, stop: null, stop_pct_margine: null }),
-      pos({ position_id: 3, instrument_id: 1130, simbolo: "MU", ticker: "MU", nome: "Micron Technology, Inc.", esposizione_usd: 2996, pnl_usd: 6, margine_usd: 598 }),
+      pos({ position_id: 1, instrument_id: 3226, margine_usd: 300, esposizione_usd: 1500, pnl_usd: 100 }),
+      pos({ position_id: 2, instrument_id: 3226, margine_usd: 400, esposizione_usd: 2000, pnl_usd: 300, stop: null, stop_pct_margine: null }),
+      pos({ position_id: 3, instrument_id: 1130, simbolo: "MU", ticker: "MU", nome: "Micron Technology, Inc.", esposizione_usd: 3000, pnl_usd: 10, margine_usd: 600 }),
     ],
   };
 });

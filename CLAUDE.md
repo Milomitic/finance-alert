@@ -195,6 +195,11 @@ Storia: docs/lezioni/comuni.md § «Test commands», § «Il cancello del codice
 - **Niente segreti**: mai committare `.env`, credenziali, token o `kubeconfig-oci`; mai
   stampare un token in chat o con `echo`; `frontend/public/__dev-session.html` contiene
   un token valido e si cancella subito dopo l'uso.
+- **Niente cifre del conto dell'utente**: il repository è pubblico. In documenti,
+  commenti e fixture i numeri sul conto si inventano, anche quando la forma della
+  risposta è letta dal vero; per dire che due numeri coincidono basta dirlo.
+  `backend/tests/test_documenti_senza_importi_del_conto.py` legge documenti e
+  commenti, non i numeri nudi delle fixture.
 - Gli script Python si lanciano da `backend/`: dalla radice si interroga un `data/app.db`
   vuoto, senza errori.
 - Un comando `uv` può aggiornare pacchetti non chiesti: backup di `uv.lock` prima, diff dopo.

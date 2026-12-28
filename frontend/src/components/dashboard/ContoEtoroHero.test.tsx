@@ -10,8 +10,8 @@ import { ContoEtoroHero } from "./ContoEtoroHero";
 
 /* ─── Il conto eToro in cima alla home (FA-127) ───────────────────────────
  *
- * I numeri sono quelli del conto vero letti il 2026-10-06. jsdom non fa
- * layout: qui si fissano testi, struttura, ARIA e l'altezza dichiarata; lo
+ * I numeri sono INVENTATI, come in ogni test sul conto: il repository e'
+ * pubblico. jsdom non fa layout: qui si fissano testi, struttura, ARIA e l'altezza dichiarata; lo
  * spostamento vero lo misura il gate CLS.
  */
 
@@ -23,12 +23,12 @@ vi.mock("@/hooks/useEtoro", () => ({
 
 const VIVO: EtoroVivo = {
   configurato: true, aggiornato_il: "2026-10-06T10:03:00Z", in_ritardo: false, valuta: "USD",
-  valore: 8255.93, valore_ieri: 8713.89, guadagno_giorno: -457.96, guadagno_giorno_pct: -5.25,
-  pnl_aperto: 660.86, margine_usato: 7483.79, cassa: 111.28, esposizione: 38000, leva_effettiva: 4.6,
-  posizioni: 19,
+  valore: 8234.56, valore_ieri: 8765.43, guadagno_giorno: -530.87, guadagno_giorno_pct: -6.06,
+  pnl_aperto: 600, margine_usato: 7500, cassa: 100, esposizione: 37000, leva_effettiva: 4.5,
+  posizioni: 12,
   strumenti: [
-    { instrument_id: 3226, ticker: "SOXL", simbolo: "SOXL", nome: null, guadagno_giorno: -300, pnl: 965, esposizione: 8685, margine: 1547 },
-    { instrument_id: 1069, ticker: "SMCI", simbolo: "SMCI", nome: null, guadagno_giorno: 120, pnl: 190, esposizione: 4192, margine: 800 },
+    { instrument_id: 3226, ticker: "SOXL", simbolo: "SOXL", nome: null, guadagno_giorno: -300, pnl: 900, esposizione: 8000, margine: 1600 },
+    { instrument_id: 1069, ticker: "SMCI", simbolo: "SMCI", nome: null, guadagno_giorno: 120, pnl: 200, esposizione: 4000, margine: 800 },
     { instrument_id: 99, ticker: null, simbolo: "XYZ", nome: null, guadagno_giorno: -10, pnl: 0, esposizione: 100, margine: 20 },
   ],
 };
@@ -54,11 +54,11 @@ beforeEach(() => {
     configurato: true,
     giorni: [
       { giorno: "2026-09-01", valore: 7900, pnl_aperto: 300, fonte: "storico" },
-      { giorno: "2026-10-05", valore: 8713.89, pnl_aperto: 900, fonte: "storico" },
+      { giorno: "2026-10-05", valore: 8765.43, pnl_aperto: 900, fonte: "storico" },
     ],
     oggi: [{ istante: "2026-10-06T08:00:00Z", valore: 8600 }],
-    periodi: [{ chiave: "1M", dal: "2026-09-05", valore_iniziale: 7900, valore_finale: 8255.93, variazione: 355.93,
-      generato: 300, realizzato: 50, flussi: 55.93, generato_pct: 3.8 }],
+    periodi: [{ chiave: "1M", dal: "2026-09-05", valore_iniziale: 7900, valore_finale: 8234.56, variazione: 334.56,
+      generato: 300, realizzato: 50, flussi: 34.56, generato_pct: 3.8 }],
   };
 });
 
@@ -71,13 +71,13 @@ describe("ContoEtoroHero", () => {
     monta();
     const s = screen.getByRole("region", { name: "Il tuo conto eToro" });
     // Il numero grande e, nella curva, il minimo della scala.
-    expect(within(s).getAllByText("$8.255,93")[0].className).toContain("text-[2.35rem]");
-    expect(within(s).getByText("−$457,96")).toBeTruthy();
-    expect(within(s).getByText("(−5,25%)")).toBeTruthy();
-    expect(within(s).getByText("leva effettiva ×4,6")).toBeTruthy();
+    expect(within(s).getAllByText("$8.234,56")[0].className).toContain("text-[2.35rem]");
+    expect(within(s).getByText("−$530,87")).toBeTruthy();
+    expect(within(s).getByText("(−6,06%)")).toBeTruthy();
+    expect(within(s).getByText("leva effettiva ×4,5")).toBeTruthy();
     // Tolti su richiesta il 2026-10-06: il numero di posizioni sotto il margine
     // e la riga della chiusura di ieri sotto il risultato del giorno.
-    expect(within(s).queryByText("19 posizioni")).toBeNull();
+    expect(within(s).queryByText("12 posizioni")).toBeNull();
     expect(within(s).queryByText(/chiusura di ieri \$/)).toBeNull();
     expect(within(s).getByText(/dal vivo/)).toBeTruthy();
   });
@@ -98,7 +98,7 @@ describe("ContoEtoroHero", () => {
     monta();
     expect(screen.getByRole("button", { name: "1M" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("+$300,00 (+3,8%)")).toBeTruthy();
-    expect(screen.getByText("+$55,93")).toBeTruthy();
+    expect(screen.getByText("+$34,56")).toBeTruthy();
     expect(screen.getByRole("img", { name: /Valore del conto, intervallo 1M/ })).toBeTruthy();
   });
 

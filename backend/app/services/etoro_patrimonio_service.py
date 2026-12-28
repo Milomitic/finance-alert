@@ -9,11 +9,10 @@ Tre fonti, ognuna per cio' che sa fare:
 - Lo storico delle operazioni chiuse: i profitti realizzati, per il rendimento.
 
 ⚠️ Il valore del conto comprende versamenti e prelievi, e da quella sola curva
-non si separano dalle perdite: misurato il 2026-10-06, il conto passa da 17.800
-a 2.250 USD in sei mesi e risale a 8.660 con l'investito che triplica. Il
-rendimento di un periodo quindi NON e' la variazione del valore: e' il P/L
-GENERATO, cioe' i profitti chiusi nel periodo piu' la variazione del P/L
-aperto. Non dipende da quanto si e' versato. La differenza fra la variazione
+non si separano dalle perdite: un conto che raddoppia puo' aver perso, se nel
+mezzo c'e' un versamento. Il rendimento di un periodo quindi NON e' la
+variazione del valore: e' il P/L GENERATO, cioe' i profitti chiusi nel periodo
+piu' la variazione del P/L aperto. Non dipende da quanto si e' versato. La differenza fra la variazione
 del valore e il generato sono i flussi (versamenti meno prelievi), ricavati per
 differenza e dichiarati come tali: ci finiscono anche arrotondamenti e
 commissioni che il P/L di eToro non porta.
@@ -382,9 +381,8 @@ def _fine_giornata(g: date) -> datetime:
 def _pct_dietz(generato: float, tratto: list[EtoroPatrimonioGiorno], chiuse: list[tuple[datetime, float]]) -> float | None:
     """Il generato in % del capitale MEDIAMENTE impegnato (Modified Dietz).
 
-    ⚠️ Non sul valore di partenza: il conto vero valeva 914 USD l'8 luglio, zero
-    dal 15 luglio al 3 agosto, poi 3.000 versati. Sul valore di partenza i tre
-    mesi rendevano +355%. Qui ogni versamento o prelievo pesa per la frazione
+    ⚠️ Non sul valore di partenza: un conto quasi vuoto all'inizio del periodo,
+    che riceve poi un versamento, darebbe una percentuale a tre cifre. Qui ogni versamento o prelievo pesa per la frazione
     del periodo in cui e' rimasto nel conto. Il flusso di un giorno esce dalla
     stessa identita' del periodo — variazione meno realizzato meno variazione
     del P/L aperto — e si conta a fine giornata, perche' l'ora non si sa."""
