@@ -574,8 +574,9 @@ def run_tracked_scan(
         except Exception as ombra_exc:  # noqa: BLE001
             db.rollback()
             logger.warning(f"[scan_runner] shadow exit maturation failed (non-fatal): {ombra_exc}")
-        # Auto-archive concluded alerts (outcome matured + signal_date past the
-        # confluence window). Runs AFTER mature_outcomes so this scan's freshly
+        # Auto-archive concluded alerts (outcome matured, signal_date past the
+        # confluence window AND horizon over from the bar the alert shows, on the
+        # dedup's own clock). Runs AFTER mature_outcomes so this scan's freshly
         # matured rows are eligible immediately. Best-effort + gated by
         # settings.auto_archive_concluded inside the service.
         try:

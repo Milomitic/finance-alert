@@ -199,11 +199,12 @@ class StockSetup(Base):
     #: RILEVAZIONE (orologio della scansione), che e' un'altra domanda.
     bar_lead_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    # L'esito dell'EVENTO, maturato dalla sua data — non quello dell'alert, che
-    # puo' misurare una barra successiva. Stessa etichetta del magazzino
-    # (`signal_outcome_service`): market-neutral sulla mediana dell'universo.
-    #: La barra da cui l'esito e' misurato. Sulle conversioni `live` coincide con
-    #: `converted_signal_date`; su quelle `legacy` senza data d'evento e' la
+    # L'esito dell'EVENTO, maturato dal giorno in cui la conversione e' stata
+    # vista (`resolved_at`) — non quello dell'alert, che puo' misurare un altro
+    # momento. Stessa etichetta del magazzino (`signal_outcome_service`):
+    # market-neutral sulla mediana dell'universo.
+    #: La barra da cui l'esito e' misurato: la prima dal giorno della conversione
+    #: in poi. Su quelle `legacy` senza data d'evento e' la
     #: barra dell'esito del magazzino, accettata solo se non successiva alla
     #: conversione.
     outcome_signal_date: Mapped[date | None] = mapped_column(Date, nullable=True)

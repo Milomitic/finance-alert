@@ -23,13 +23,10 @@ interface Props {
 // Archive axis only — read/unread was removed from the UI in a prior pass.
 //
 // ⚠️ «Tutti» non e' una comodita': senza, la colonna Esito era di fatto
-// illeggibile. Un segnale viene archiviato DA SOLO appena il suo esito matura
-// e la data supera la finestra delle confluenze (`archive_concluded_alerts`),
-// e per ogni detector con orizzonte da 21 o 63 sedute le due cose accadono
-// nella STESSA passata di scansione. Misurato in produzione: 5.312 dei 5.313
-// esiti maturati stanno su alert archiviati. Filtrare «Azzeccato» restando su
-// «Attivi» restituiva quindi una manciata di righe — un numero che misura la
-// regola di archiviazione, non il motore.
+// illeggibile. Un segnale concluso viene archiviato DA SOLO a fine scansione
+// (`archive_concluded_alerts`), quindi gli esiti stanno quasi tutti fra gli
+// archiviati. Filtrare «Azzeccato» restando su «Attivi» mostra solo i segnali
+// ancora vivi — un numero che misura la regola di archiviazione, non il motore.
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   // The select is half the grid width on a phone, where the parenthetical
   // was sliced to "Tutti (esclusi arch". "Attivi" says the same thing in

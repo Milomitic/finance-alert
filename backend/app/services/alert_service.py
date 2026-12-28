@@ -5,7 +5,7 @@ from typing import Any
 
 import sqlalchemy
 from loguru import logger
-from sqlalchemy import Float, asc, desc, exists, func, or_, select, update
+from sqlalchemy import Float, and_, asc, desc, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -634,35 +634,48 @@ def patch_alert(
 def archive_concluded_alerts(db: Session, *, now: datetime | None = None) -> int:
     """Auto-archive CONCLUDED alerts at scan end. Returns rows archived.
 
-    Concluded = the outcome row exists (the signal matured — its Esito is
-    final) AND the signal_date has left the confluence active window
-    (`settings.signal_max_age_days`, the same 7-day cutoff compute_confluence
-    uses). Such rows are pure history: they no longer refresh,
-    can't join a confluence cluster, and only clutter the active feed. One
-    UPDATE..WHERE with a correlated EXISTS — the unique ix_signal_outcomes_alert
-    index makes the probe a point lookup and ix_alerts_archived_triggered keeps
-    the active-rows scan tight. Gated by `settings.auto_archive_concluded`;
-    pending outcomes and recent signals are never touched.
+    Concluded = three things at once:
+
+    - the outcome row exists (its Esito is final);
+    - the signal_date has left the confluence active window
+      (`settings.signal_max_age_days`, the cutoff compute_confluence uses);
+    - the horizon is over FROM THE BAR THE ALERT SHOWS, counted in stored bars
+      with the clock the scan's dedup uses (`barre_per_concludere`).
+
+    ⚠️ The third is not implied by the first. An outcome is measured from the day
+    the alert appeared, while every amend moves `signal_date` forward: an alert
+    amended for weeks has its Esito and is still live. Archiving it took it off
+    the feed AND swallowed its next detection, because the scan never revives an
+    archived row (2026-12-23 to 28).
+
+    Such rows are pure history: they no longer refresh, can't join a confluence
+    cluster, and only clutter the active feed. Gated by
+    `settings.auto_archive_concluded`.
     """
     if not settings.auto_archive_concluded:
         return 0
+    from app.signals.signal_scan_service import barre_per_concludere
+
     now = now or datetime.now(UTC)
     cutoff = now.date() - timedelta(days=settings.signal_max_age_days)
-    res = db.execute(
-        update(Alert)
-        .where(
-            Alert.archived_at.is_(None),
-            Alert.signal_date.is_not(None),
-            Alert.signal_date < cutoff,
-            exists(select(SignalOutcome.id).where(SignalOutcome.alert_id == Alert.id)),
-        )
-        .values(archived_at=now)
-    )
+    # One aggregate on the (stock_id, date) primary key; the horizon depends on
+    # the detector, so the comparison is made here. Counted from the alert's own
+    # bar, minus one, exactly like `_orizzonte_concluso`: after a repair that bar
+    # may be gone from the series, and `>` alone would run one bar ahead.
+    rows = db.execute(
+        select(Alert.id, Alert.signal_name, func.count(OhlcvDaily.date))
+        .join(SignalOutcome, SignalOutcome.alert_id == Alert.id)
+        .join(OhlcvDaily, and_(OhlcvDaily.stock_id == Alert.stock_id,
+                               OhlcvDaily.date >= Alert.signal_date))
+        .where(Alert.archived_at.is_(None), Alert.signal_date < cutoff)
+        .group_by(Alert.id, Alert.signal_name)
+    ).all()
+    concluded = [aid for aid, name, bars in rows if bars - 1 >= barre_per_concludere(name)]
+    if concluded:
+        db.execute(update(Alert).where(Alert.id.in_(concluded)).values(archived_at=now))
+        logger.info(f"[alerts] auto-archived {len(concluded)} concluded alert(s) older than {cutoff}")
     db.commit()
-    n = int(res.rowcount or 0)
-    if n:
-        logger.info(f"[alerts] auto-archived {n} concluded alert(s) older than {cutoff}")
-    return n
+    return len(concluded)
 
 
 def bulk_action(db: Session, ids: list[int], action: str) -> int:

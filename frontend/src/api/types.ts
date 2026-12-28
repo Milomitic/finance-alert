@@ -259,12 +259,11 @@ export interface Alert {
    *  elapsed yet — the UI shows "in maturazione" for a signal alert that has
    *  a signal_date but no outcome — and for legacy/price alerts. */
   outcome_hit?: boolean | null;
-  /** La chiusura su cui la misura e' stata FATTA, che non sempre e'
-   *  `trigger_price`: in produzione 2.246 esiti su 4.648 hanno prezzi diversi.
-   *  Quasi sempre e' l'aggiornamento in cooldown che sposta il prezzo
-   *  dell'alert mentre la misura resta ancorata alla barra del segnale — due
-   *  fatti diversi, entrambi giusti. Nella coda sono i titoli riparati per
-   *  rottura di base prezzo (FA-069). */
+  /** La chiusura del giorno in cui il segnale e' comparso, da cui il rendimento
+   *  e' misurato. Non e' `trigger_price`, che si sposta a ogni revisione. Puo'
+   *  differire dal primo prezzo se il segnale e' comparso prima della chiusura
+   *  di quel giorno, se i mercati erano chiusi o se le barre sono state corrette
+   *  dopo (FA-069). */
   outcome_entry_close?: number | null;
   /** Forward return over `outcome_horizon_days` trading days, as a FRACTION
    *  (0.0235 = +2.35%). Rounded to 4 decimals by the backend. */

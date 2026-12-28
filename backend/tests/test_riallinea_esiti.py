@@ -12,7 +12,15 @@ from datetime import date, timedelta
 from sqlalchemy import select, update
 
 from app.core.provenance import OUTCOME_METHOD_VERSION
-from app.models import Alert, EsitoOrizzonte, OhlcvDaily, SignalCandidate, SignalOutcome, Stock
+from app.models import (
+    Alert,
+    EsitoOrizzonte,
+    OhlcvDaily,
+    SignalCandidate,
+    SignalOutcome,
+    Stock,
+    StockSetup,
+)
 from app.services import esiti_orizzonti_service as eo
 from app.services import signal_outcome_service as sos
 from tests.nascite import sera
@@ -131,6 +139,7 @@ def test_il_conteggio_degli_esaminati_e_esatto(db, monkeypatch):
     assert sos.riallinea_esiti(db) == {
         "alert_esaminati": 1, "alert_cambiati": 0,
         "scartati_esaminati": 1, "scartati_cambiati": 0,
+        "setup_esaminati": 0, "setup_cambiati": 0,
     }
 
 
@@ -271,3 +280,108 @@ def test_i_regimi_si_ricalcolano_a_lotti_e_per_tutti(db, monkeypatch):
     assert sos.riallinea_esiti(db)["alert_cambiati"] == 5
     assert lotti == [2, 2, 1]
     assert {o.regime_at_signal for o in db.execute(select(SignalOutcome)).scalars()} == {"bull"}
+
+
+# ─── Le conversioni dei setup ──────────────────────────────────────────────
+
+def _convertito(db, stock, *, evento: int | None, vista: int, alert=None) -> StockSetup:
+    r = StockSetup(stock_id=stock.id, detector="trend_pullback", tone="bull", proximity=0.8,
+                   convenience=70.0, missing="-", status="converted", shortlisted=True,
+                   first_seen_at=sera(D0 + timedelta(days=10)), last_seen_at=sera(D0 + timedelta(days=vista)),
+                   resolved_at=sera(D0 + timedelta(days=vista)),
+                   conversion_source="live" if evento is not None else "legacy",
+                   converted_signal_date=None if evento is None else D0 + timedelta(days=evento),
+                   converted_tone="bull", converted_alert_id=None if alert is None else alert.id)
+    db.add(r)
+    db.commit()
+    return r
+
+
+def _metodo_vecchio(db, r: StockSetup) -> None:
+    r.outcome_signal_date, r.outcome_method_version = D0 + timedelta(days=23), "2026-09-16"
+    r.outcome_fwd_return, r.outcome_mkt_neutral_excess, r.outcome_mkt_neutral_hit = 0.99, 0.99, 1
+    db.commit()
+
+
+def _esito(r: StockSetup) -> tuple:
+    return (r.outcome_signal_date, r.outcome_fwd_return, r.outcome_mkt_neutral_excess,
+            r.outcome_mkt_neutral_hit, r.outcome_horizon_days, r.outcome_method_version)
+
+
+def test_una_conversione_del_metodo_vecchio_riparte_da_quando_e_vista(db, monkeypatch):
+    """Anche senza alert ne' scartati da riallineare."""
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli, a = _seme(db)
+    db.delete(a)
+    db.query(SignalCandidate).delete()
+    r = _convertito(db, titoli[3], evento=23, vista=30)
+    assert sos.mature_setup_outcomes(db) == 1
+    giusto = _esito(r)
+    assert giusto[0] == D0 + timedelta(days=30) and giusto[3] is not None
+    _metodo_vecchio(db, r)
+
+    out = sos.riallinea_esiti(db)
+    assert (out["setup_esaminati"], out["setup_cambiati"]) == (1, 1)
+    db.rollback()
+    db.refresh(r)
+    assert _esito(r) == giusto
+    assert sos.riallinea_esiti(db)["setup_cambiati"] == 0
+
+
+def test_una_conversione_senza_data_segue_la_riga_del_magazzino(db, monkeypatch):
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli, a = _seme(db)
+    sos.mature_outcomes(db)
+    r = _convertito(db, titoli[0], evento=None, vista=30, alert=a)
+    assert sos.mature_setup_outcomes(db) == 1
+    _correggi(db, titoli[0].id, 35, 0.9)
+    out = sos.riallinea_esiti(db)
+    assert (out["alert_cambiati"], out["setup_cambiati"]) == (1, 1)
+    db.rollback()
+    db.refresh(r)
+    o = db.execute(select(SignalOutcome)).scalars().one()
+    assert (r.outcome_fwd_return, r.outcome_signal_date) == (o.fwd_return, o.signal_date)
+    # Una riga del magazzino sparita non cancella l'esito gia' preso.
+    db.delete(o)
+    db.commit()
+    assert sos.riallinea_esiti(db)["setup_cambiati"] == 0
+    assert r.outcome_fwd_return is not None
+
+
+def test_una_conversione_non_ancora_misurabile_resta_com_era(db, monkeypatch):
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli, _a = _seme(db)
+    r = _convertito(db, titoli[3], evento=45, vista=50)
+    assert sos.mature_setup_outcomes(db) == 1
+    _metodo_vecchio(db, r)
+    r.resolved_at = sera(D0 + timedelta(days=57))        # ultima barra: giorno 59
+    db.commit()
+    prima = _esito(r)
+    assert sos.riallinea_esiti(db)["setup_cambiati"] == 0
+    assert _esito(r) == prima
+
+
+def test_dopo_il_riallineamento_la_calibrazione_mostra_i_numeri_nuovi(db, monkeypatch):
+    """La cache guardava id massimo e conteggio, che una riscrittura sul posto non
+    cambia: il pannello restava sui numeri vecchi fino all'esito dopo."""
+    from app.services import rule_performance_service as rps
+
+    monkeypatch.setattr(sos, "_horizon_days", lambda _d: 5)
+    titoli, _a = _seme(db)
+    sos.mature_outcomes(db)
+    db.query(SignalOutcome).update({"strength": 75})
+    db.commit()
+    prima = rps.compute_calibration(db, window=5)
+    assert rps.compute_calibration(db, window=5) is prima          # la cache c'e'
+    _correggi(db, titoli[0].id, 35, 0.5)
+    assert sos.riallinea_esiti(db)["alert_cambiati"] == 1
+    dopo = rps.compute_calibration(db, window=5)
+    assert [b.mean_pct for b in dopo.by_confidence] != [b.mean_pct for b in prima.by_confidence]
+    # Cambia solo il mercato: stesso rendimento, altro eccesso. E' il caso piu'
+    # comune, e lo vede solo la seconda somma della chiave.
+    for t in titoli[1:]:
+        _correggi(db, t.id, 35, 0.1)
+    assert sos.riallinea_esiti(db)["alert_cambiati"] == 1
+    ultima = rps.compute_calibration(db, window=5)
+    assert [b.mean_pct for b in ultima.by_confidence] == [b.mean_pct for b in dopo.by_confidence]
+    assert [b.hit_rate for b in ultima.by_confidence] != [b.hit_rate for b in dopo.by_confidence]

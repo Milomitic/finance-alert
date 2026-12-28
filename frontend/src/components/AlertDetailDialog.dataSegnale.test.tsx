@@ -89,6 +89,19 @@ describe("AlertDetailDialog — la data del segnale", () => {
     expect(riga.textContent).toMatch(/rilevato 6 giorni dopo/);
   });
 
+  it("«Ingresso misurato» si confronta col prezzo in cima, non con quello rivisto", () => {
+    const esito = { outcome_hit: true, outcome_fwd_return: 0.1, outcome_horizon_days: 21 };
+    // Misurato dal primo prezzo: niente da spiegare, anche se il segnale vivo
+    // nel frattempo e' passato da 63,67 a 145,13.
+    const { unmount } = monta(alert({ ...esito, outcome_entry_close: 63.67 }));
+    expect(screen.getByText(/Ritorno su 21 sedute/)).toBeInTheDocument();
+    expect(screen.queryByText("Ingresso misurato")).not.toBeInTheDocument();
+    unmount();
+    // Una barra corretta dopo: il numero diverge da quello in cima, e lo si dice.
+    monta(alert({ ...esito, outcome_entry_close: 60 }));
+    expect(screen.getByText("Ingresso misurato")).toBeInTheDocument();
+  });
+
   it("quando le date coincidono non compare nessuna riga secondaria", () => {
     // Il caso normale, che è la maggioranza: senza questo controllo le due
     // righe potrebbero comparire sempre e non distinguerebbero più niente.

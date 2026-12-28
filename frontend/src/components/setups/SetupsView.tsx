@@ -196,8 +196,8 @@ function StatsStrip({ stats }: { stats: SetupStats }) {
             (nonMisurabili > 0 ? ` · ${nonMisurabili} non misurabili` : ""),
       note:
         "Quota dei setup convertiti il cui evento ha battuto la mediana dell'universo nel proprio verso: 50% è ciò che fa un setup senza capacità. " +
-        "L'esito si misura dalla barra dell'evento che ha convertito il setup, non dalla data che il segnale mostra oggi. " +
-        "Non misurabili: conversioni storiche di cui quella barra non fu registrata.",
+        "L'esito si misura dal giorno in cui la conversione è stata vista: non dalla barra dell'evento, che può stare giorni prima, né dalla data che il segnale mostra oggi. " +
+        "Non misurabili: conversioni storiche di cui la data dell'evento non fu registrata.",
       tone: evidenceTone(stats),
     },
     {

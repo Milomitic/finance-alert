@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 
 import pandas as pd
 
-from app.models import Alert, SignalOutcome, Stock
+from app.models import Alert, OhlcvDaily, SignalOutcome, Stock
 from app.signals.signal_scan_service import evaluate_signals
 from app.signals.trade_plan import INGRESSI_CONGELATI, costruisci_piano
 
@@ -250,6 +250,32 @@ def test_an_existing_outcome_does_not_change_which_alerts_are_born(db, monkeypat
     (riga,) = _vb_rows(db, s)
     assert riga.id == prior.id
     assert riga.signal_date == date(2026, 5, 1)      # amended, not duplicated
+
+
+def test_the_end_of_scan_archive_does_not_swallow_the_next_detection(db, monkeypatch):
+    """Il giro intero, come in produzione: un alert rivisto ha gia' l'esito, la
+    scansione finisce con l'archiviazione, e la rilevazione dopo lo aggiorna."""
+    from app.services.alert_service import archive_concluded_alerts
+
+    _relax(monkeypatch)
+    _orizzonte(monkeypatch, 4)
+    s = Stock(ticker="CD_GIRO", exchange="NASDAQ", name="Cd", country="US")
+    db.add(s); db.flush()
+    df = _confirmed_df()
+    for r in df.iloc[:-1].itertuples():           # le barre note alla scansione prima
+        db.add(OhlcvDaily(stock_id=s.id, date=date.fromisoformat(r.date), open=r.open,
+                          high=r.high, low=r.low, close=r.close, volume=r.volume))
+    # Barre dopo il 17/4: 18, 19 e 20. L'orizzonte, quattro, e' aperto.
+    prior = _seed_prior(db, s, signal_date=date(2026, 4, 17), price=50.0)
+    _seed_outcome(db, prior)
+    db.commit()
+    assert archive_concluded_alerts(db, now=datetime(2026, 4, 30, 23, tzinfo=UTC)) == 0
+
+    evaluate_signals(db, s, df)
+    db.commit()
+    (riga,) = _vb_rows(db, s)
+    assert riga.id == prior.id and riga.signal_date == date(2026, 5, 1)
+    assert riga.archived_at is None
 
 
 def test_same_bar_redetected_after_its_horizon_creates_nothing(db, monkeypatch):

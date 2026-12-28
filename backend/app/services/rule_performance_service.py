@@ -50,10 +50,16 @@ def snap_horizon(window: int) -> int:
 
 
 def _mutation_token(db: Session) -> tuple:
-    """Newest outcome id + row count: maturation appends, a rebuild rewrites,
-    and either flips at least one component."""
+    """Newest outcome id, row count and the sums of the two measured returns.
+
+    ⚠️ The sums are there for the REALIGNMENT (`riallinea_esiti`), which rewrites
+    rows in place: id and count stay the same, and Calibration kept showing the
+    old numbers until the next outcome or a restart. Read from the table, so a
+    rewrite made by another process (a script in the pod) is seen too."""
     return tuple(db.execute(
-        select(func.max(SignalOutcome.id), func.count(SignalOutcome.id))
+        select(func.max(SignalOutcome.id), func.count(SignalOutcome.id),
+               func.sum(SignalOutcome.fwd_return),
+               func.sum(SignalOutcome.mkt_neutral_excess))
     ).one())
 
 

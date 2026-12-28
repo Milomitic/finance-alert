@@ -555,27 +555,18 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
                       </div>
                     </div>
                     {(() => {
-                      /* ⚠️ Il prezzo su cui la misura e' stata FATTA, mostrato
-                         solo quando NON coincide con quello dell'alert — e in
-                         produzione non coincide nel 48% dei casi. Quasi sempre
-                         e' l'aggiornamento in cooldown che sposta il prezzo
-                         dell'alert mentre la misura resta ancorata alla barra
-                         del segnale: due fatti diversi, entrambi giusti, che
-                         vanno mostrati come DUE invece di lasciarne vedere uno.
-                         Nella coda sono i titoli riparati per rottura di base
-                         prezzo, dove il rapporto vale 10 o 0,1 (FA-069).
-
-                         ⚠️ Dal 2026-09-18 il box in cima mostra il prezzo della
-                         PRIMA emissione, non quello dell'ultima revisione,
-                         quindi lo scarto qui si e' ridotto alla sola coda: la
-                         contraddizione non viene piu' spiegata, non c'e'. */
+                      /* Il prezzo da cui il rendimento e' misurato: la chiusura del
+                         giorno in cui il segnale e' comparso, di norma lo stesso del
+                         box in cima. Si mostra solo quando i due divergono: segnale
+                         comparso prima della chiusura, mercati chiusi, o barre
+                         corrette dopo (FA-069). */
                       const entry = alert.outcome_entry_close;
-                      const tp = alert.trigger_price;
+                      const tp = entryPrice(alert);
                       if (entry == null || tp == null) return null;
                       const scarto = Math.abs(entry - tp) / (tp || 1);
                       if (scarto <= 0.005) return null;
                       return (
-                        <div title="La chiusura della barra del segnale, su cui il rendimento e' stato calcolato. Il prezzo in cima e' quello dell'ultima rilevazione, che l'aggiornamento in cooldown puo' aver spostato.">
+                        <div title="La chiusura del giorno in cui il segnale è comparso, da cui il rendimento è stato calcolato. Può differire dal prezzo in cima se il segnale è comparso prima di quella chiusura, se i mercati erano chiusi o se le barre sono state corrette dopo.">
                           <div className="text-[0.6765rem] uppercase tracking-wider text-muted-foreground font-semibold">
                             Ingresso misurato
                           </div>

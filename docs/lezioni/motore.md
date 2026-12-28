@@ -907,8 +907,7 @@ Tre cose da ricordare:
 - **La tabella degli esiti faceva anche da orologio alla deduplica**: «esiste un
   esito?» voleva dire «l'orizzonte e' finito?» solo perche' le due partenze
   coincidevano. Correggere la misura e basta avrebbe fatto nascere doppioni. La
-  regola ora e' scritta per quello che era (`_orizzonte_concluso`), e gli alert
-  che nascono sono gli stessi di prima.
+  regola ora conta le barre (`_orizzonte_concluso`).
 - **Il primo controllo negativo era sbagliato quanto il difetto**: rimettendo
   l'ancora vecchia solo in `_label`, il test sugli scartati passava, perche' le barre
   si caricavano ancora dal giorno giusto. Un difetto si reintroduce per INTERO.
@@ -923,6 +922,38 @@ da controllo. E la curva «quanto avrebbe reso» reinvestiva tutto su ogni segna
 sequenza: un ribassista su un titolo salito del 129% rendeva negativo il fattore, e da
 li' in poi ogni guadagno contava come perdita (ribasso massimo 102%, +951 miliardi per
 cento filtrando una divergenza). Ora e' a capitale fisso, per finestre indipendenti.
+
+#### Il secondo lettore dello stesso orologio (2026-12-28)
+
+La correzione del 23 diceva «gli alert che nascono sono gli stessi di prima». Era
+falso. `signal_outcomes` faceva da orologio in DUE posti: la deduplica, corretta, e
+l'archiviazione di fine scansione, dimenticata. Un alert rivisto a lungo ha l'esito
+mentre e' ancora vivo; l'archiviazione lo toglieva dalla lista, e la rilevazione dopo
+trovava un archiviato, che la scansione non riapre: niente aggiornamento e niente
+alert nuovo. Una rilettura indipendente l'ha trovato leggendo il codice e l'ha dato
+per raro. Misurato in produzione: **403 alert su 679 archiviati in cinque giorni
+avevano l'orizzonte ancora aperto**, 307 dei quali tolti in un colpo solo dalla prima
+scansione dopo il rilascio.
+
+- **Tolto un significato a una tabella, si cercano TUTTI quelli che lo leggevano.**
+  Avevo cercato chi usava la data dell'esito, non chi ne usava l'ESISTENZA
+  (`exists(...)`). Ora la soglia ha un proprietario solo, `barre_per_concludere`, e un
+  test confronta le decisioni dei due lettori alert per alert, anche quando una
+  riparazione ha tolto dalla serie la barra dell'alert: contare «dopo la barra» e
+  «dalla barra, meno uno» e' lo stesso solo finche' quella barra c'e'.
+- **Un caso riprodotto dice che il difetto esiste, non quanto pesa.** Il peso si misura
+  in produzione prima di dargli un voto.
+- La regola nuova coincide con la vecchia se arriva una barra a sera. Dopo
+  un'interruzione delle scansioni nasce un alert nuovo dove prima si aggiornava il
+  vecchio (l'orizzonte era davvero finito); su un alert archiviato a mano a orizzonte
+  aperto la rilevazione aspetta una barra in piu'.
+
+Nella stessa rilettura: gli esiti delle conversioni dei setup partivano ancora dalla
+barra dell'evento, col timbro del metodo nuovo; la Calibrazione teneva in memoria i
+numeri di prima del riallineamento, perche' la sua chiave guardava id e conteggio, che
+una riscrittura sul posto non cambia; e il simulatore poteva ancora scendere sotto zero
+sommando le finestre, o ripartire da un capitale mostrato a 0,0 per un residuo di
+virgola mobile.
 
 ### Contesto d'emissione versione 2 (FA-150)
 

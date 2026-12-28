@@ -138,9 +138,9 @@ def compute_signal_drift(
 
     # Matured outcomes whose signal_date falls in the recent window, straight
     # from the signal_outcomes warehouse (maturation already enforced the
-    # horizon-elapsed + usable-tone/price rules at write time). Use signal_date
-    # (the bar the rule matched) — the horizon clock starts there, not at
-    # wall-clock triggered_at.
+    # horizon-elapsed + usable-tone/price rules at write time). Use the
+    # warehouse's signal_date (the bar the measure starts from, the day the
+    # alert appeared) — the horizon clock starts there, not at triggered_at.
     #
     # ARCHIVED ALERTS COUNT. This joined alerts to exclude them until
     # 2026-09-05; on production that left the monitor reading 19 of 4,880
