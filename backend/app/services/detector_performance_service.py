@@ -349,6 +349,13 @@ def _resa_media(rese: Sequence[float]) -> float:
     return sum(max(r, -1.0) for r in rese) / len(rese) if rese else 0.0
 
 
+def _dopo_la_finestra(capitale: float, rese: Sequence[float]) -> float:
+    """Il capitale dopo una finestra. Finito, resta finito: la finestra dopo non
+    ha piu' niente da investire. «Finito» si legge con le cifre che la curva
+    mostra: 1 - 0,7 - 0,3 in virgola mobile lascia un residuo sopra zero."""
+    return max(0.0, capitale + _resa_media(rese)) if round(capitale, 4) > 0 else 0.0
+
+
 def compute_equity_curve(
     db: Session,
     *,
@@ -364,6 +371,10 @@ def compute_equity_curve(
     orizzonte il capitale si divide in parti uguali fra i suoi segnali, il
     risultato e' la loro media, e i risultati delle finestre si SOMMANO. Le
     finestre sono quelle che dimensionano i verdetti (`blocco_di_ogni_data`).
+
+    La curva comincia dal capitale, 1,0, e si ferma a zero: sommando le finestre
+    andrebbe sotto, cioe' continuerebbe a scommettere soldi finiti. Il ribasso
+    massimo e' in % del massimo toccato, quindi non puo' superare il 100%.
 
     ⚠️ Fino al 2026-12-23 si reinvestiva tutto su ogni segnale in sequenza, come
     se migliaia di operazioni sovrapposte venissero una dopo l'altra. In
@@ -407,11 +418,14 @@ def compute_equity_curve(
     eq = eqmn = peak = 1.0
     max_dd = 0.0
     points: list[dict] = []
+    if rows:
+        points.append({"date": rows[0].signal_date.isoformat(), "equity": eq, "equity_mkt_neutral": eqmn})
     for gruppo in finestre.values():
-        eq += _resa_media([_a_seguirlo(r) for r in gruppo])
-        eqmn += _resa_media([r.mkt_neutral_excess for r in gruppo if r.mkt_neutral_excess is not None])
+        eq = _dopo_la_finestra(eq, [_a_seguirlo(r) for r in gruppo])
+        eqmn = _dopo_la_finestra(
+            eqmn, [r.mkt_neutral_excess for r in gruppo if r.mkt_neutral_excess is not None])
         peak = max(peak, eq)
-        max_dd = max(max_dd, peak - eq)
+        max_dd = max(max_dd, 1.0 - eq / peak)
         points.append({
             "date": gruppo[-1].signal_date.isoformat(),
             "equity": round(eq, 4),
@@ -431,7 +445,7 @@ def compute_equity_curve(
     return {
         "points": points,
         "n_signals": n,
-        "n_windows": len(points),
+        "n_windows": len(finestre),
         "total_return_pct": round((eq - 1.0) * 100.0, 2),
         "mkt_neutral_return_pct": round((eqmn - 1.0) * 100.0, 2),
         "win_rate_pct": round(wins / n * 100.0, 1) if n else 0.0,
