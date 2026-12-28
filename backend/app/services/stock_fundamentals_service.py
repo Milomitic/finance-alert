@@ -19,6 +19,7 @@ import pandas as pd
 from loguru import logger
 
 from app.services.currency_units import is_minor_unit, major_unit_currency
+from app.services.fx_service import to_usd_cached
 
 
 @dataclass
@@ -862,6 +863,79 @@ def _financial_currency(info: dict | None) -> str | None:
         return None
     normalizzata = major_unit_currency(grezza)
     return normalizzata.upper() if normalizzata else None
+
+
+#: Sotto questo rapporto fra le due valute (EUR/USD, GBP/USD, HKD/CNY) la
+#: crescita di utili e ricavi, o due soli rendiconti l'anno, spostano il
+#: confronto quanto il cambio: i dati non decidono.
+_CAMBIO_DISTINGUIBILE = 4.0
+
+
+@dataclass(frozen=True)
+class ValuteTrimestrale:
+    """In che valuta sono le cifre di una trimestrale. None = ignota, e chi
+    mostra scrive la cifra nuda."""
+    ricavi: str | None
+    ricavi_stimati: str | None
+    #: Pubblicato e stimato.
+    eps: str | None
+
+
+def _vale_il_cambio(rapporto: float, cambio: float) -> bool:
+    """Il rapporto fra due importi e' piu' vicino al cambio che a uno: i due
+    sono la stessa grandezza scritta in due valute."""
+    return abs(math.log(rapporto / cambio)) < abs(math.log(rapporto))
+
+
+def valute_trimestrale(f: Fundamentals, valuta_quotazione: str | None) -> ValuteTrimestrale:
+    """Le valute di ricavi, stima dei ricavi ed EPS del calendario utili.
+
+    yfinance dichiara solo quella dei rendiconti, che vale per il ricavo
+    pubblicato e di norma per il resto. Non sempre: gli ADR giapponesi, coreani
+    e di Taiwan pubblicano l'EPS per ADR in dollari, e per VALE e' in dollari
+    tutto il consenso. Misurato il 2026-12-28 su TSM, ASX, TM, SONY, MUFG, SMFG,
+    SHG, PKX, KT, PBR e VALE: li' l'etichetta dei rendiconti sbaglia da 5 a
+    1.300 volte.
+
+    Lo dicono i numeri del titolo. `eps_trailing` e' nella valuta del prezzo: la
+    somma degli ultimi quattro EPS gli e' vicina se e' nella stessa valuta, ne
+    dista quanto il cambio se e' in quella dei rendiconti. `total_revenue` e' in
+    quella dei rendiconti, e una stima dei ricavi che ne dista quanto il cambio
+    e' nell'altra, insieme agli EPS dello stesso consenso. Senza abbastanza
+    dati, o con due valute troppo vicine, resta quella dei rendiconti.
+    """
+    bilancio = f.financial_currency
+    quotazione = major_unit_currency(valuta_quotazione)
+    if bilancio is None or quotazione == bilancio:
+        return ValuteTrimestrale(bilancio, bilancio, bilancio)
+    quotazione_usd = to_usd_cached(1.0, quotazione)
+    bilancio_usd = to_usd_cached(1.0, bilancio)
+    if not quotazione_usd or not bilancio_usd:
+        # Le valute sono due e non si puo' verificare quale (BGEO.L: sterline e
+        # lari, coi quattro EPS in sterline).
+        return ValuteTrimestrale(bilancio, None, None)
+    cambio = quotazione_usd / bilancio_usd
+    if max(cambio, 1 / cambio) < _CAMBIO_DISTINGUIBILE:
+        return ValuteTrimestrale(bilancio, bilancio, bilancio)
+
+    trimestri = sorted(f.earnings, key=lambda e: e.date, reverse=True)
+    stima = f.next_revenue_estimate or next(
+        (e.revenue_estimate for e in trimestri if e.revenue_estimate), None)
+    annui = f.micro.total_revenue
+    consenso_in_quotazione = bool(
+        stima and stima > 0 and annui and annui > 0
+        and _vale_il_cambio(annui / 4 / stima, cambio))
+
+    ultimi = [e.eps_reported for e in trimestri if e.eps_reported is not None][:4]
+    somma, dodici_mesi = sum(ultimi), f.micro.eps_trailing
+    eps_in_quotazione = consenso_in_quotazione or bool(
+        len(ultimi) == 4 and dodici_mesi and somma / dodici_mesi > 0
+        and not _vale_il_cambio(somma / dodici_mesi, cambio))
+    return ValuteTrimestrale(
+        ricavi=bilancio,
+        ricavi_stimati=quotazione if consenso_in_quotazione else bilancio,
+        eps=quotazione if eps_in_quotazione else bilancio,
+    )
 
 
 def _extract_micro(info: dict | None) -> MicroData:

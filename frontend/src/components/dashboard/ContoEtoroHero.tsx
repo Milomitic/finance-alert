@@ -41,11 +41,10 @@ import { numero } from "@/lib/numeri";
  * aspetta questi dati prima di disegnarsi (`HomePage`), e qui dentro cio' che
  * arriva dopo — la curva — ha gia' il suo riquadro. Le classi sono letterali.
  *
- * ⚠️ La curva del VALORE comprende versamenti e prelievi: misurato, il conto
- * va da 17.800 a 2.250 USD e risale a 8.660 con l'investito che triplica. Per
- * questo il numero sotto la curva e' il P/L generato, e la curva lo dice. La
- * sua % e' sul capitale MEDIO (Modified Dietz, lato server): sul valore di
- * partenza i tre mesi del conto vero rendevano +355% su 914 USD.
+ * ⚠️ La curva del VALORE comprende versamenti e prelievi: puo' salire mentre
+ * il conto perde. Per questo il numero sotto la curva e' il P/L generato, e la
+ * curva lo dice. La sua % e' sul capitale MEDIO (Modified Dietz, lato server):
+ * su un valore di partenza vicino a zero uscirebbe una percentuale a tre cifre.
  */
 
 const ALTEZZA = "h-[700px] lg:h-[300px]";

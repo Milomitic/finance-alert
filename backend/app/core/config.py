@@ -196,7 +196,8 @@ class Settings(BaseSettings):
     signal_chain_max_age_days: int = 28
     # Auto-archive concluded signals at scan end: alerts whose outcome row has
     # matured AND whose signal_date has left the confluence window
-    # (signal_max_age_days) are archived in one UPDATE, so the active feed only
+    # (signal_max_age_days) AND whose horizon is over from that signal_date
+    # (`barre_per_concludere`, the dedup's own clock), so the active feed only
     # shows setups that are still actionable. The rows stay queryable via the
     # "Solo archiviati" filter; flip to False to keep concluded alerts active.
     auto_archive_concluded: bool = True

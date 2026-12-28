@@ -277,6 +277,10 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   `stock.market_cap` è nella valuta di quotazione (lo screener ordina su
   `stock_service.market_cap_usd_expr`; `risk.py` contava come mega-cap stabili titoli
   che non lo erano).
+- Il ricavo pubblicato e' nella valuta dei rendiconti (`financial_currency`), non in
+  quella di quotazione. EPS e stime di norma anche, ma non sempre (ADR giapponesi,
+  coreani e di Taiwan, VALE): decide `stock_fundamentals_service.valute_trimestrale`
+  (FA-213). Una stima di ricavo a 0 e' una stima che manca.
 - Letture del catalogo per ticker:
   `select(Stock).where(Stock.ticker == ticker).limit(1)` + `.scalars().first()`, non
   `scalar_one_or_none()`. I duplicati sono risolti e vietati da

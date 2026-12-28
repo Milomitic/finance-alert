@@ -236,7 +236,9 @@ Storia: docs/lezioni/frontend.md § «One palette per meaning», § «Money on s
   rifiuta il `GBp` di yfinance): una valuta irrisolvibile è SCONOSCIUTA e non si
   mostra alcun simbolo. Un livello d'indice non è denaro.
 - Capitalizzazioni: si ordina in USD lato server (`market_cap_usd`) e si mostra
-  nella valuta propria del titolo (`formatCompactMoney` con la sua valuta).
+  nella valuta propria del titolo (`formatCompactMoney` con la sua valuta). In una
+  trimestrale ogni cifra porta la sua: `currency`, `revenue_currency`,
+  `revenue_estimate_currency`, `eps_currency`.
 - Tre controlli di unità che non richiedono di leggere codice: una percentuale di
   un intero non cambia di più di 100 punti (`|delta_pp| <= 100`); due riquadri con
   etichette diverse non stampano lo stesso numero; un suffisso compatto deve
@@ -321,6 +323,19 @@ Storia: docs/lezioni/frontend.md § «Stock detail card layout», § «Read/unre
   PWA ripresa dal background chiede i chunk coi nomi vecchi), non un bundle rotto.
   `lib/ricaricaDopoRilascio.ts` ricarica su `vite:preloadError`, una volta al
   minuto; `sw.js` è network-first e protegge le navigazioni, non gli `import()`.
+- Durante un rilascio l'ingress risponde 503, che è una RISPOSTA: `sw.js` sui 5xx serve
+  il guscio dell'app, salvato sotto UNA chiave (`/`) da qualunque pagina arrivi. Salvato
+  per pagina, tornerebbe quello di settimane fa. Quando il server torna,
+  `ProtectedRoute` riarma la ricarica (`riarmaRicarica`), spesa mentre era giù:
+  all'arrivo della risposta, non nella pulizia di un effetto, che con le pagine
+  `lazy()` gira solo dopo che il chunk vecchio è già fallito. Anche il riarmo si
+  concede una volta al minuto, o due guasti insieme farebbero un ciclo di ricariche.
+- Sessione (`hooks/useAuth.ts`): `null` = il server dice che non c'è (401), errore = non
+  si sa. Mai mandare al login su un 5xx. Dopo l'accesso si fa `resetQueries(["me"])`, non
+  `invalidate`: il vecchio `null` sopravviverebbe a un 5xx.
+- A sessione finita i dati privati si tolgono dalla memoria E dal dispositivo
+  (`dimenticaHome`): `avvioHome` salva in `localStorage` anche il conto. Una cache nuova
+  sul dispositivo va aggiunta lì.
 
 ## Strumenti locali
 Storia: docs/lezioni/frontend.md § «Local repro of a logged-in browser session», § «Il repo ha file CRLF».

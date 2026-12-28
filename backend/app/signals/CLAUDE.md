@@ -110,12 +110,18 @@ Storia: docs/lezioni/motore.md § «Engine Quality v1», § «The market-neutral
   `signal_outcomes.signal_date` è perciò la barra di PARTENZA, non quella dell'alert.
   Cambiare il giorno di partenza vuol dire cambiare `OUTCOME_METHOD_VERSION`: la
   versione dice quali righe sono ancora da riallineare.
-- **La deduplica non chiede agli esiti**: se l'alert precedente è concluso lo dice
-  `signal_scan_service._orizzonte_concluso` (barre trascorse dalla barra che mostra).
-  Legarla a `signal_outcomes` faceva dipendere QUALI ALERT NASCONO da come si misura.
+  Vale anche per le conversioni dei setup: si parte da `resolved_at`, il giorno in cui
+  la scansione le ha viste, non da `converted_signal_date`.
+- **«Concluso» si conta in barre dalla barra che l'alert MOSTRA, e lo dice una funzione
+  sola**: `signal_scan_service.barre_per_concludere`, usata dalla deduplica
+  (`_orizzonte_concluso`) e dall'archiviazione di fine scansione
+  (`alert_service.archive_concluded_alerts`). Mai chiederlo a «esiste un esito?»: un
+  alert rivisto ha l'esito mentre è ancora vivo, e archiviarlo fa sparire la
+  rilevazione dopo, perché la scansione non riapre un archiviato.
 - La curva «quanto avrebbe reso» (`compute_equity_curve`) è a capitale FISSO: media
   dei segnali per finestra indipendente, finestre SOMMATE. Mai reinvestire in sequenza
-  segnali sovrapposti: usciva un ribasso massimo oltre il 100%.
+  segnali sovrapposti: usciva un ribasso massimo oltre il 100%. Parte da 1, si ferma a
+  zero (il capitale finito non si reinveste) e il ribasso è in % del massimo toccato.
 - **Il benchmark market-neutral è la MEDIANA dell'universo, ovunque**: un segnale
   senza abilità deve fare 50%, e con rendimenti asimmetrici a destra la media carica
   1,6-2,9 punti a ogni rialzista. Live: `_universe_fwd_medians`; studi:
@@ -159,7 +165,7 @@ Storia: docs/lezioni/motore.md § «Engine Quality v1», § «The market-neutral
   averli visti è la regola B qui sotto.
 - Gli esiti si riallineano ai dati di oggi (FA-164): le barre vengono riscritte dopo
   la maturazione e non portano un orario di scrittura. Il job `riallinea_esiti`
-  (domenica 06:30) ricalcola alert, scartati e orizzonti con le funzioni della
+  (domenica 06:30) ricalcola alert, scartati, setup e orizzonti con le funzioni della
   maturazione e aggiorna SOLO le righe cambiate, giorno di partenza compreso: è
   anche la strada con cui un metodo nuovo arriva sulle righe vecchie.
 - Magazzino dei piani: le medie si fanno solo a finestre CHIUSE

@@ -60,6 +60,12 @@ interface DayDetailPanelProps {
   chiudiProprio?: boolean;
 }
 
+/** L'EPS convertito, solo per ordinare: in won uno da pochi dollari vale
+ *  migliaia. Senza cambio non e' confrontabile e va in fondo. */
+function epsInDollari(e: EarningsEvent, eps: number | null | undefined): number | null {
+  return eps == null || e.eps_usd_rate == null ? null : eps * e.eps_usd_rate;
+}
+
 export function DayDetailPanel({ date, events, onClose, chiudiProprio = true }: DayDetailPanelProps) {
   if (!date) return null;
   return <DayDetailContent date={date} events={events} onClose={onClose} chiudiProprio={chiudiProprio} />;
@@ -115,11 +121,11 @@ function DayDetailContent({
         case "ticker":
           return e.ticker;
         case "marketcap":
-          return e.market_cap;
+          return e.market_cap_usd;
         case "ultimo":
-          return e.eps_reported ?? null;
+          return epsInDollari(e, e.eps_reported);
         case "atteso":
-          return e.eps_estimate ?? null;
+          return epsInDollari(e, e.eps_estimate);
         case "sorpresa":
           return e.surprise_pct ?? null;
         case "score":
@@ -144,7 +150,7 @@ function DayDetailContent({
       if (aNull && bNull) {
         // Tiebreak nulls by market cap desc → ticker asc so the order is
         // deterministic.
-        const mc = (b.market_cap ?? 0) - (a.market_cap ?? 0);
+        const mc = (b.market_cap_usd ?? 0) - (a.market_cap_usd ?? 0);
         return mc !== 0 ? mc : a.ticker.localeCompare(b.ticker);
       }
       if (aNull) return 1;
@@ -159,7 +165,7 @@ function DayDetailContent({
       // Secondary sort: market cap desc, then ticker — keeps equal-key rows
       // in a sensible "biggest first" order.
       if (cmp === 0) {
-        cmp = (b.market_cap ?? 0) - (a.market_cap ?? 0);
+        cmp = (b.market_cap_usd ?? 0) - (a.market_cap_usd ?? 0);
         if (cmp === 0) cmp = a.ticker.localeCompare(b.ticker);
         // Secondary keys aren't subject to the user's chosen direction —
         // return them with `mult=1` effectively, by inverting `mult` here.

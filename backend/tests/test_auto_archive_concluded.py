@@ -1,26 +1,45 @@
 """Auto-archive of CONCLUDED alerts at scan end (SEG-2 audit item 3).
 
-Concluded = outcome row exists AND signal_date has left the confluence window
-(settings.signal_max_age_days). archive_concluded_alerts runs one
-UPDATE..WHERE EXISTS; it must never touch pending or still-recent alerts, and
-it is gated by settings.auto_archive_concluded.
+Concluded = outcome row exists, signal_date has left the confluence window
+(settings.signal_max_age_days) AND the horizon is over from the bar the alert
+shows, on the same clock the scan's dedup uses. It must never touch pending,
+still-recent or still-live alerts, and it is gated by
+settings.auto_archive_concluded.
+
+⚠️ The third condition went missing between 2026-12-23 and 2026-12-28: outcomes
+started being measured from the day an alert appeared, so an alert amended for
+weeks had its outcome while still live. In production 403 of the 679 alerts
+archived in those five days still had their horizon open.
 """
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
 
-from app.models import Alert, SignalOutcome, Stock
+import pytest
+
+from app.models import Alert, OhlcvDaily, SignalOutcome, Stock
 from app.services.alert_service import archive_concluded_alerts
+from app.signals.signal_scan_service import _orizzonte_concluso
 
 _SETTINGS = "app.services.alert_service.settings"
+ORIZZONTE = 3
 
 
-def _seed(db, ticker, *, signal_date, matured, archived=False):
-    """Signal alert; `matured` adds the SignalOutcome row (concluded Esito)."""
+@pytest.fixture(autouse=True)
+def _orizzonte_corto(monkeypatch):
+    monkeypatch.setattr("app.services.signal_drift_service._horizon_days", lambda _d: ORIZZONTE)
+
+
+def _seed(db, ticker, *, signal_date, matured, archived=False, bars_after=ORIZZONTE + 1):
+    """Signal alert; `matured` adds the SignalOutcome row (concluded Esito),
+    `bars_after` the stored bars that follow the one the alert shows."""
     s = Stock(ticker=ticker, exchange="NASDAQ", name=ticker, country="US")
     db.add(s)
     db.flush()
+    for i in range(-5, bars_after + 1):
+        db.add(OhlcvDaily(stock_id=s.id, date=signal_date + timedelta(days=i),
+                          open=10, high=10, low=10, close=10, volume=1000))
     a = Alert(
         stock_id=s.id, trigger_price=10.0, signal_date=signal_date,
         signal_name="volume_breakout",
@@ -104,3 +123,43 @@ def test_flag_off_is_a_noop(db, monkeypatch):
     assert archive_concluded_alerts(db) == 0
     db.expire_all()
     assert a.archived_at is None
+
+
+def test_an_alert_whose_horizon_is_still_open_stays_even_if_matured(db, monkeypatch):
+    """Il difetto: l'esito c'e' (parte dalla nascita), ma l'alert e' stato rivisto
+    e dalla barra che mostra l'orizzonte non e' finito."""
+    monkeypatch.setattr(f"{_SETTINGS}.signal_max_age_days", 7)
+    old = datetime.now(UTC).date() - timedelta(days=10)
+    vivo = _seed(db, "VIVO", signal_date=old, matured=True, bars_after=ORIZZONTE)
+    # Le barre di un altro titolo non contano per questo.
+    finito = _seed(db, "FINITO", signal_date=old, matured=True, bars_after=ORIZZONTE + 1)
+
+    assert archive_concluded_alerts(db) == 1
+    db.expire_all()
+    assert vivo.archived_at is None
+    assert finito.archived_at is not None
+
+
+@pytest.mark.parametrize(("manca", "attesi"), [(False, {4, 5, 6, 7}), (True, {5, 6, 7})])
+def test_the_archive_and_the_dedup_read_the_same_clock(db, monkeypatch, manca, attesi):
+    """⚠️ Se l'archivio va avanti alla deduplica, la rilevazione dopo trova un
+    alert archiviato e sparisce: niente aggiornamento e niente alert nuovo.
+    `manca`: una riparazione ha tolto dalla serie la barra dell'alert."""
+    monkeypatch.setattr(f"{_SETTINGS}.signal_max_age_days", 7)
+    old = datetime.now(UTC).date() - timedelta(days=30)
+    alert = {k: _seed(db, f"K{k}", signal_date=old, matured=True, bars_after=k) for k in range(8)}
+    if manca:
+        db.query(OhlcvDaily).filter(OhlcvDaily.date == old).delete()
+        db.commit()
+    archive_concluded_alerts(db)
+    db.expire_all()
+    archiviati = {k for k, a in alert.items() if a.archived_at is not None}
+    conclusi = {
+        k for k in alert
+        if _orizzonte_concluso("volume_breakout", old,
+                               {(old + timedelta(days=i)).isoformat(): i
+                                for i in range(-5, k + 1) if i or not manca})
+    }
+    assert archiviati == conclusi == attesi
+    # Senza una barra non c'e' un orologio: mai concluso.
+    assert _orizzonte_concluso("volume_breakout", None, {"2026-01-01": 0}) is False

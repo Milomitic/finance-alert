@@ -12,11 +12,11 @@ import {
   IMPORTANCE_LABEL,
   earningsBeatTone,
   formatEps,
-  formatMarketCap,
   regionFlag,
   regionFlagAsset,
   regionLabel,
 } from "@/lib/calendarMeta";
+import { formatCompactMoney } from "@/lib/money";
 import { getSectorRing, getSectorTone } from "@/lib/sectorMeta";
 import { cn } from "@/lib/utils";
 
@@ -74,8 +74,8 @@ function EarningsChip({
   const beat = reported && (event.surprise_pct ?? 0) >= 0;
   const tone = beatTone ?? getSectorTone(event.sector);
   const ring = getSectorRing(event.sector);
-  const epsLabel = formatEps(event.eps_estimate);
-  const mcapLabel = formatMarketCap(event.market_cap);
+  const epsLabel = formatEps(event.eps_estimate, event.eps_currency);
+  const mcapLabel = formatCompactMoney(event.market_cap, event.currency);
 
   return (
     <Tooltip>
@@ -175,7 +175,7 @@ function EarningsChip({
                     : TESTO_GIU,
                 )}
               >
-                {formatEps(event.eps_reported)}
+                {formatEps(event.eps_reported, event.eps_currency)}
               </span>
               <span className="text-muted-foreground">Sorpresa</span>
               <span

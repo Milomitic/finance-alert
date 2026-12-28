@@ -37,7 +37,8 @@ class EquityPointOut(BaseModel):
 class EquityCurveOut(BaseModel):
     points: list[EquityPointOut]
     n_signals: int
-    #: Finestre indipendenti lunghe un orizzonte: il campione vero, e i punti.
+    #: Finestre indipendenti lunghe un orizzonte: il campione vero. I punti sono
+    #: uno in piu': il primo e' la partenza a 1,0.
     n_windows: int
     total_return_pct: float
     mkt_neutral_return_pct: float
@@ -60,7 +61,7 @@ def get_equity_curve(
 ) -> EquityCurveOut:
     """What following every matured signal matching the filters would have
     returned: fixed capital, split equally within each independent window, window
-    results summed. Absolute + market-neutral. Reads the signal_outcomes
+    results summed until the capital runs out (then flat at zero). Absolute + market-neutral. Reads the signal_outcomes
     warehouse; horizon_days is clamped to a value the warehouse actually holds."""
     if horizon_days not in (5, 21):
         horizon_days = 21

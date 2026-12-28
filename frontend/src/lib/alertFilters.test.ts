@@ -89,7 +89,7 @@ describe("searchFromState", () => {
 describe("esitoNascostoDallArchivio", () => {
   it("vero quando si chiede un esito fra i soli segnali attivi", () => {
     // È la risposta a «perché gli azzeccati sono solo cinque»: un segnale
-    // viene archiviato da solo appena l'esito matura, quindi il conteggio a
+    // concluso viene archiviato da solo, quindi il conteggio a
     // schermo misurava la regola di archiviazione e non il motore.
     expect(esitoNascostoDallArchivio({ outcome: "hit", archived: false })).toBe(true);
   });

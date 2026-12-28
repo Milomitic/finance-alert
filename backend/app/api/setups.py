@@ -89,7 +89,8 @@ class SetupOut(BaseModel):
     #: Giorni fra la barra d'apertura e la barra dell'evento: l'anticipo sul
     #: MERCATO. `lead_days` e' l'attesa fino alla RILEVAZIONE.
     bar_lead_days: int | None = None
-    #: L'esito dell'evento, maturato dalla sua barra. `outcome_mkt_neutral_hit`
+    #: L'esito della conversione, dal giorno in cui e' stata vista
+    #: (`outcome_signal_date`), non da `converted_signal_date`. `outcome_mkt_neutral_hit`
     #: None con `outcome_signal_date` valorizzata = mancava il riferimento
     #: dell'universo quel giorno, non un insuccesso.
     outcome_signal_date: str | None = None

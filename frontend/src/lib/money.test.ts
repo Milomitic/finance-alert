@@ -270,7 +270,7 @@ describe("nessuna schermata rifa la formattazione compatta per conto proprio", (
    * Cercare ogni `$` nel sorgente darebbe decine di risultati e la lista delle
    * esenti diventerebbe piu lunga di quella delle colpevoli — un controllo che
    * nessuno legge piu. */
-  const FIRMA_COMPATTA = /\$\$\{[^`]*1e12/;
+  const FIRMA_COMPATTA = /\$\$\{[^`]*(1e12|1_000_000_000_000)/;
 
   /** Esenti, con il motivo. ⚠️ Non e una lista di comodo: ogni voce qui e una
    *  decisione, e una lista che cresce senza motivi e un difetto. */
@@ -279,35 +279,44 @@ describe("nessuna schermata rifa la formattazione compatta per conto proprio", (
       "Formatta un valore di pilastro ETICHETTATO `usd` dal backend, non una " +
       "capitalizzazione: la valuta e una proprieta della metrica, non della riga. " +
       "Toccarlo qui sarebbe indovinare.",
-    "/src/components/dashboard/LiveVolumeMoversCard.tsx":
-      "`fmtDollar` formatta il CONTROVALORE, che il backend converte davvero: " +
-      "`market_stats_service` calcola `dollar_volume` come " +
-      "`vol_today * to_usd(last_close, currency)`. Verificato, non assunto — il " +
-      "dollaro li e corretto.",
     "/src/components/stock/MicroDataCard.tsx":
       "`bigUsd` formatta i valori di BILANCIO (enterprise value, ricavi), che " +
       "yfinance serve nella valuta di RENDICONTAZIONE — non dichiarata nel " +
       "payload e non necessariamente quella di quotazione. La capitalizzazione, " +
       "che e l'oggetto di FA-026, delega gia a formatCompactMoney.",
+    "/src/lib/volumeFormat.ts":
+      "`fmtDollar` formatta il CONTROVALORE, che il backend converte davvero: " +
+      "`market_stats_service` calcola `dollar_volume` come " +
+      "`vol_today * to_usd(last_close, currency)`. Verificato, non assunto — il " +
+      "dollaro li e corretto.",
   };
 
+  // ⚠️ Tutto `src`, non i soli componenti (FA-213): il calendario stampava
+  // «$» sui won da `lib/calendarMeta.ts`, fuori dalla cartella guardata e con
+  // la soglia scritta per esteso invece che `1e12`.
+  const SORGENTI = import.meta.glob("/src/**/*.{ts,tsx}", {
+    query: "?raw", import: "default", eager: true,
+  }) as Record<string, string>;
+  const conLaFirma = Object.entries(SORGENTI)
+    .filter(([f, t]) => !f.includes(".test.") && FIRMA_COMPATTA.test(t))
+    .map(([f]) => f)
+    .sort();
+
   it("chi stampa una capitalizzazione delega", () => {
-    const sorgenti = import.meta.glob("/src/components/**/*.tsx", {
-      query: "?raw", import: "default", eager: true,
-    }) as Record<string, string>;
-    const sospette = Object.entries(sorgenti)
-      .filter(([f, t]) => !f.includes(".test.") && FIRMA_COMPATTA.test(t))
-      .map(([f]) => f)
-      .filter((f) => !(f in ESENTI));
-    expect(sospette).toEqual([]);
+    // Uguaglianza, non inclusione: un'esente che non porta piu' la firma e' una
+    // deroga morta, e un censimento che non vede niente non passa.
+    expect(conLaFirma).toEqual(Object.keys(ESENTI).sort());
+  });
+
+  it("la firma riconosce tutte e due le grafie della soglia", () => {
+    expect(FIRMA_COMPATTA.test("return `$${(v / 1e12).toFixed(2)}T`;")).toBe(true);
+    expect(FIRMA_COMPATTA.test("return `$${(v / 1_000_000_000_000).toFixed(2)}T`;")).toBe(true);
+    expect(FIRMA_COMPATTA.test("return `$${v.toFixed(2)}`;")).toBe(false);
   });
 
   it("il censimento vede davvero dei file", () => {
-    // Senza, la riga sopra passerebbe su zero sorgenti: vera di niente.
-    const sorgenti = import.meta.glob("/src/components/**/*.tsx", {
-      query: "?raw", import: "default", eager: true,
-    });
-    expect(Object.keys(sorgenti).length).toBeGreaterThan(50);
+    expect(Object.keys(SORGENTI).length).toBeGreaterThan(300);
+    expect(SORGENTI).toHaveProperty(["/src/lib/calendarMeta.ts"]);
   });
 });
 
@@ -346,9 +355,9 @@ describe("formatBigMoney", () => {
 
 describe("formatMoneyGrouped (FA-127)", () => {
   it("raggruppa le migliaia con due decimali", () => {
-    expect(formatMoneyGrouped(8255.93, "USD")).toBe("$8.255,93");
-    expect(formatMoneyGrouped(17809.8, "USD")).toBe("$17.809,80");
-    expect(formatMoneyGrouped(-457.96, "USD")).toBe("−$457,96");
+    expect(formatMoneyGrouped(1234.56, "USD")).toBe("$1.234,56");
+    expect(formatMoneyGrouped(23456.7, "USD")).toBe("$23.456,70");
+    expect(formatMoneyGrouped(-345.67, "USD")).toBe("−$345,67");
   });
 
   it("niente «−$0,00» e niente valuta inventata", () => {

@@ -6,7 +6,7 @@ che il frontend tipizza gia' dallo schema generato.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -50,3 +50,24 @@ class DopoSegnaleOut(BaseModel):
     casi: list[CasoSegnaleOut]
     #: Segnali di questo tipo sul titolo ancora senza nessun esito.
     in_attesa: int
+
+
+class VoceMultiploOut(BaseModel):
+    """Un simbolo del confronto. O `risultato` o `errore`, mai tutti e due."""
+    simbolo: str
+    errore: str | None = None
+    #: La risposta del modello singolo, uguale a quella della sua rotta.
+    risultato: dict[str, Any] | None = None
+
+
+class MultipliOut(BaseModel):
+    """La stessa domanda su piu' simboli (FA-203)."""
+    modello: Literal["dopo_movimento", "dopo_livello"]
+    voci: list[VoceMultiploOut]
+    #: [minimo, massimo] degli intervalli della media di tutte le voci.
+    scala: list[float] | None = None
+    #: I simboli calcolati davvero (senza quelli in errore).
+    simboli_guardati: int
+    #: Le varianti di questo modello guardate su quei simboli in `giorni`.
+    tentativi: int
+    giorni: int

@@ -259,12 +259,11 @@ export interface Alert {
    *  elapsed yet — the UI shows "in maturazione" for a signal alert that has
    *  a signal_date but no outcome — and for legacy/price alerts. */
   outcome_hit?: boolean | null;
-  /** La chiusura su cui la misura e' stata FATTA, che non sempre e'
-   *  `trigger_price`: in produzione 2.246 esiti su 4.648 hanno prezzi diversi.
-   *  Quasi sempre e' l'aggiornamento in cooldown che sposta il prezzo
-   *  dell'alert mentre la misura resta ancorata alla barra del segnale — due
-   *  fatti diversi, entrambi giusti. Nella coda sono i titoli riparati per
-   *  rottura di base prezzo (FA-069). */
+  /** La chiusura del giorno in cui il segnale e' comparso, da cui il rendimento
+   *  e' misurato. Non e' `trigger_price`, che si sposta a ogni revisione. Puo'
+   *  differire dal primo prezzo se il segnale e' comparso prima della chiusura
+   *  di quel giorno, se i mercati erano chiusi o se le barre sono state corrette
+   *  dopo (FA-069). */
   outcome_entry_close?: number | null;
   /** Forward return over `outcome_horizon_days` trading days, as a FRACTION
    *  (0.0235 = +2.35%). Rounded to 4 decimals by the backend. */
@@ -1301,7 +1300,19 @@ export interface EarningsEvent {
   /** Ricavo REALE, presente solo dopo la pubblicazione. */
   revenue_reported?: number | null;
   sector: string | null;
+  /** Nella valuta di quotazione (`currency`): si mostra, non si ordina. */
   market_cap: number | null;
+  currency: string | null;
+  /** La capitalizzazione in dollari, per ordinare e confrontare. Null = valuta
+   *  ignota, e il titolo va in fondo. */
+  market_cap_usd: number | null;
+  /** Ricavo pubblicato, stima dei ricavi ed EPS: ognuno puo' avere una valuta
+   *  diversa dagli altri e da quella di quotazione. Null = ignota, cifra nuda. */
+  revenue_currency: string | null;
+  revenue_estimate_currency: string | null;
+  eps_currency: string | null;
+  /** Dollari per un'unita' di `eps_currency`: serve a ordinare gli EPS. */
+  eps_usd_rate: number | null;
   // Extras used by the right-pane stock list (split-view detail panel).
   // Optional — older API responses (pre-calendar-UX-rework) won't have them.
   forward_pe?: number | null;

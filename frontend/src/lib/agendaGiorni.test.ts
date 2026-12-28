@@ -12,10 +12,13 @@ function macro(date: string, label: string, importance: "high" | "medium" | "low
   return { date, kind: "macro", label, importance, region: "US", release_time: ora } as CalendarEvent;
 }
 
-function trimestrale(date: string, ticker: string, cap: number | null = null, when: "pre" | "after" | null = null): CalendarEvent {
+/** `cap` e' in dollari; `nativa` e' la cifra nella valuta di quotazione. */
+function trimestrale(
+  date: string, ticker: string, cap: number | null = null, when: "pre" | "after" | null = null, nativa = cap,
+): CalendarEvent {
   return {
     date, kind: "earnings", ticker, name: ticker, eps_estimate: null, revenue_estimate: null,
-    sector: null, market_cap: cap, earnings_when: when,
+    sector: null, market_cap: nativa, market_cap_usd: cap, earnings_when: when,
   } as CalendarEvent;
 }
 
@@ -57,6 +60,14 @@ describe("i quattro giorni dell'agenda", () => {
     expect(g[0].trimestrali.map((t) => t.evento.ticker)).toEqual(["AAPL", "ENI.MI", "MSFT", "KO", "XYZ"]);
     expect(g[0].trimestrali.map((t) => t.rilevanza)).toEqual(["posizione", "preferito", null, null, null]);
     expect(vociDelGiorno(g[0])).toBe(5);
+  });
+
+  it("⚠️ la capitalizzazione si confronta in dollari, non nella valuta del titolo", () => {
+    const g = giorniAgenda([
+      trimestrale(GIO, "005930.KS", 8.9e11, null, 1.16e15), trimestrale(GIO, "IGNOTA", null, null, 9e15),
+      trimestrale(GIO, "AAPL", 5e12, null),
+    ], GIO, new Map());
+    expect(g[0].trimestrali.map((t) => t.evento.ticker)).toEqual(["AAPL", "005930.KS", "IGNOTA"]);
   });
 });
 

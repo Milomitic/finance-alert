@@ -19,7 +19,8 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
  *     market").
  *
  * Fixed capital: one stake per independent window, split equally among its
- * signals, and window results ADD UP. Compounding thousands of overlapping
+ * signals, and window results ADD UP, until the capital runs out: from there the
+ * curve stays at zero. Compounding thousands of overlapping
  * signals in sequence showed a 102% drawdown and gains in the billions of
  * percent. Still an illustration, no costs or leverage, and it says so. */
 
@@ -177,7 +178,8 @@ export function EquityCurvePanel() {
             <p className="mt-2 text-xs text-muted-foreground">
               In ogni finestra di {data.horizon_days} sedute lo stesso capitale si divide in parti
               uguali fra i suoi segnali, e i risultati delle finestre si sommano senza
-              reinvestirli. <strong>Senza</strong> costi né leva: è un'illustrazione, non un P&L
+              reinvestirli. Se il capitale finisce la curva si ferma a zero, e le finestre dopo
+              non contano. <strong>Senza</strong> costi né leva: è un'illustrazione, non un P&L
               replicabile. Il campione vero sono le finestre, non i segnali. La
               curva <span className="text-teal-600 dark:text-teal-400">Vs mercato</span> è
               il segnale al netto del beta (piatta = nessun vantaggio sul mercato).

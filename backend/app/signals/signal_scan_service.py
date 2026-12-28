@@ -114,25 +114,40 @@ def troppo_tardi(detector: str, sedute: int | None) -> bool:
     return sedute > int(_horizon_days(detector) * QUOTA_ORIZZONTE_TRASCORSA)
 
 
+def barre_per_concludere(detector: str) -> int:
+    """Quante barre DOPO quella che mostra servono perche' un alert sia
+    concluso: il suo orizzonte, piu' una.
+
+    Proprietario unico dell'orologio. Lo usano la deduplica (sotto) e
+    l'archiviazione automatica (`alert_service.archive_concluded_alerts`): se i
+    due non concordano, un alert ancora vivo si archivia, e la rilevazione dopo
+    trova un archiviato e sparisce. Successo dal 2026-12-23 al 28."""
+    from app.services.signal_drift_service import _horizon_days
+    return _horizon_days(detector) + 1
+
+
 def _orizzonte_concluso(detector: str, barra: date | None, idx_by_date: dict[str, int]) -> bool:
     """True quando dalla barra che un alert MOSTRA e' gia' trascorso il suo
     orizzonte, nelle barre che esistevano gia' prima dell'ultima.
 
     ⚠️ Fino al 2026-12-23 questa domanda si faceva a `signal_outcomes`: «esiste
-    gia' un esito?». Equivaleva a questa regola solo perche' l'esito partiva
-    dalla stessa barra. Ora si misura dal giorno in cui l'alert e' comparso, e
-    chiederlo ancora li' avrebbe cambiato QUALI ALERT NASCONO: uno rivisto a
-    lungo matura prima, e la rilevazione dopo diventerebbe un doppione. La
-    regola di emissione e' rimasta quella, ed e' scritta per quello che e'.
+    gia' un esito?». Valeva solo perche' l'esito partiva dalla stessa barra. Ora
+    si misura dal giorno in cui l'alert e' comparso: uno rivisto a lungo matura
+    prima, e la rilevazione dopo diventerebbe un doppione.
 
-    L'ultima barra non conta perche' l'esito veniva scritto a FINE scansione:
-    la prima che vedeva la barra d'arrivo aggiornava ancora l'alert."""
+    L'ultima barra non conta perche' l'esito veniva scritto a FINE scansione: la
+    prima che vedeva la barra d'arrivo aggiornava ancora l'alert. Con una barra
+    nuova a ogni sera la regola e' quella di prima. Differisce in due casi:
+
+    - dopo un'interruzione delle scansioni di piu' barre l'orizzonte risulta
+      finito subito, e nasce un alert nuovo dove prima si aggiornava il vecchio;
+    - su un alert archiviato A MANO a orizzonte aperto, la rilevazione che arriva
+      con la barra d'arrivo aspetta la barra dopo."""
     if barra is None:
         return False
-    from app.services.signal_drift_service import _horizon_days
     prima = barra.isoformat()
     trascorse = sum(1 for giorno in idx_by_date if giorno >= prima) - 1
-    return trascorse >= _horizon_days(detector) + 1
+    return trascorse >= barre_per_concludere(detector)
 
 
 def _ultimi_scartati(db: Session, stock_id: int) -> dict[tuple[str, str], date]:

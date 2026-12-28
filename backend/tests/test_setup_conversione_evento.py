@@ -28,6 +28,7 @@ from app.models.stock_setup import (
 )
 from app.services import setup_service, signal_outcome_service
 from app.signals.signal_scan_service import evaluate_signals
+from tests.nascite import sera
 
 _SEQ = {"n": 0}
 
@@ -283,7 +284,7 @@ def _barre(db, stock, inizio: date, chiusure: list[float]) -> list[date]:
     return giorni
 
 
-def test_l_esito_si_misura_dalla_barra_dell_evento_non_dell_alert(db, monkeypatch) -> None:
+def test_l_esito_non_segue_la_data_che_l_alert_mostra_oggi(db, monkeypatch) -> None:
     monkeypatch.setattr(signal_outcome_service, "_horizon_days", lambda _name: 5)
     s = _stock(db)
     chiusure = [float(x) for x in np.linspace(100, 130, 20)]
@@ -307,12 +308,45 @@ def test_l_esito_si_misura_dalla_barra_dell_evento_non_dell_alert(db, monkeypatc
     assert signal_outcome_service.mature_setup_outcomes(db) == 0
 
 
+def test_una_conversione_vista_in_ritardo_si_misura_da_quando_e_vista(db, monkeypatch) -> None:
+    """La barra dell'evento puo' stare giorni prima della scansione che la legge
+    (fino a sette, in produzione). Partire da li' incassa il movimento che la
+    conversione non poteva ancora prendere: +5% invece di -4,5%."""
+    monkeypatch.setattr(signal_outcome_service, "_horizon_days", lambda _name: 3)
+    s = _stock(db)
+    giorni = _barre(db, s, date(2026, 6, 1), [99.0, 100.0, 104.0, 110.0, 105.0, 105.0, 105.0])
+    row = _setup(db, s, bar=giorni[0], status=STATUS_CONVERTED,
+                 resolved_at=sera(giorni[3]), conversion_source=CONVERSION_LIVE,
+                 converted_signal_date=giorni[1], converted_tone="bull")
+    db.commit()
+    assert signal_outcome_service.mature_setup_outcomes(db) == 1
+    assert row.outcome_signal_date == giorni[3]
+    assert row.outcome_fwd_return == pytest.approx(105 / 110 - 1)
+    assert row.converted_signal_date == giorni[1]         # l'evento non si tocca
+
+
+def test_le_mediane_partono_dal_giorno_della_conversione(db, monkeypatch) -> None:
+    visti = []
+    monkeypatch.setattr(signal_outcome_service, "_horizon_days", lambda _name: 3)
+    monkeypatch.setattr(signal_outcome_service, "_benchmark_medians",
+                        lambda _db, dal, _h: visti.append(dal) or {})
+    s = _stock(db)
+    giorni = _barre(db, s, date(2026, 6, 1), [100.0] * 10)
+    for det, evento, vista in (("a", 1, 3), ("b", 2, 5)):
+        _setup(db, s, detector=det, bar=giorni[0], status=STATUS_CONVERTED,
+               resolved_at=sera(giorni[vista]), conversion_source=CONVERSION_LIVE,
+               converted_signal_date=giorni[evento], converted_tone="bull")
+    db.commit()
+    assert signal_outcome_service.mature_setup_outcomes(db) == 2
+    assert visti == [giorni[3]]
+
+
 def test_orizzonte_non_trascorso_resta_in_attesa(db, monkeypatch) -> None:
     monkeypatch.setattr(signal_outcome_service, "_horizon_days", lambda _name: 5)
     s = _stock(db)
     giorni = _barre(db, s, date(2026, 6, 1), [100.0] * 6)
     row = _setup(db, s, bar=giorni[0], status=STATUS_CONVERTED,
-                 conversion_source=CONVERSION_LIVE,
+                 resolved_at=sera(giorni[2]), conversion_source=CONVERSION_LIVE,
                  converted_signal_date=giorni[2], converted_tone="bull")
     db.commit()
     assert signal_outcome_service.mature_setup_outcomes(db) == 0

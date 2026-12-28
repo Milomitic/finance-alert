@@ -69,7 +69,7 @@ export function displayCurrency(currency: string | null | undefined): string | n
  *  Null when the currency is unknown — the caller then renders the number
  *  bare rather than borrowing someone else's unit. */
 /** Il separatore decimale italiano su un numero gia' scritto da `toFixed`
- *  (FA-177, A-16): in home «$2,029.84» stava accanto a «7.559», col punto
+ *  (FA-177, A-16): in home «$1,234.56» stava accanto a «7.559», col punto
  *  che voleva dire due cose opposte a pochi centimetri. */
 export function virgola(testo: string): string {
   return testo.replace(".", ",");
@@ -220,7 +220,7 @@ export function formatCompactMoney(
 }
 
 /** Come `formatMoney`, ma con le migliaia raggruppate e sempre due decimali:
- *  «$8,255.93». Per i totali di un conto (FA-127), dove il numero e' grande e
+ *  «$1,234.56». Per i totali di un conto (FA-127), dove il numero e' grande e
  *  va letto a colpo d'occhio; il resto dell'app resta senza separatori. Il
  *  segno sta davanti al simbolo, come in `formatMoneySigned`. */
 export function formatMoneyGrouped(value: number | null | undefined, currency: string | null | undefined): string {

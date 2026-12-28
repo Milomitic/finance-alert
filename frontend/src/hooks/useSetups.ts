@@ -72,7 +72,7 @@ export interface Setup {
   conversion_source?: string | null;
   /** Giorni fra la barra d'apertura e la barra dell'evento. */
   bar_lead_days?: number | null;
-  /** Esito dell'evento, dalla sua barra. `hit` null con la data valorizzata =
+  /** Esito della conversione, dal giorno in cui e' stata vista. `hit` null con la data valorizzata =
    *  nessun riferimento dell'universo quel giorno, non un insuccesso. */
   outcome_signal_date?: string | null;
   outcome_horizon_days?: number | null;

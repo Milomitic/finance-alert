@@ -121,22 +121,9 @@ def get_calendar(
         out_events: list[EarningsEventOut | MacroEventOut] = []
         for e in events:
             if isinstance(e, EarningsEvent):
-                out_events.append(EarningsEventOut(
-                    date=e.date,
-                    ticker=e.ticker,
-                    name=e.name,
-                    eps_estimate=e.eps_estimate,
-                    revenue_estimate=e.revenue_estimate,
-                    sector=e.sector,
-                    market_cap=e.market_cap,
-                    forward_pe=e.forward_pe,
-                    earnings_growth=e.earnings_growth,
-                    composite_score=e.composite_score,
-                    risk_tier=e.risk_tier,  # type: ignore[arg-type]
-                    earnings_when=e.earnings_when,  # type: ignore[arg-type]
-                    eps_reported=e.eps_reported,
-                    surprise_pct=e.surprise_pct,
-                ))
+                # Per attributi e non campo per campo: la copia a mano ne aveva
+                # perso uno (`revenue_reported`) senza che niente lo dicesse.
+                out_events.append(EarningsEventOut.model_validate(e, from_attributes=True))
             elif isinstance(e, MacroEventDC):
                 out_events.append(MacroEventOut(
                     date=e.date,

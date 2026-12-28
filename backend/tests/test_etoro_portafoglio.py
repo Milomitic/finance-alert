@@ -255,7 +255,7 @@ def test_il_suffisso_us_degli_etf_si_toglie() -> None:
     assert svc._varianti(".US") == {".US"}
 
 
-# Le nove coppie del portafoglio vero del 2026-10-05: nome eToro, nome del catalogo.
+# Nove coppie lette dalle due fonti: nome eToro, nome del catalogo.
 COPPIE_VERE = [
     ("Nebius Group NV", "Nebius Group"),
     ("Super Micro Computer, Inc", "Supermicro"),
@@ -270,7 +270,7 @@ COPPIE_VERE = [
 
 
 @pytest.mark.parametrize("etoro_nome,catalogo_nome", COPPIE_VERE)
-def test_le_coppie_del_portafoglio_vero_si_riconoscono(etoro_nome, catalogo_nome) -> None:
+def test_le_coppie_vere_si_riconoscono(etoro_nome, catalogo_nome) -> None:
     assert svc.nomi_compatibili(etoro_nome, catalogo_nome)
 
 

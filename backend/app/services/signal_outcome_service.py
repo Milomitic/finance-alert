@@ -279,8 +279,8 @@ def _label(
     """L'etichetta d'esito di UN evento (titolo, giorno, verso, orizzonte).
 
     `dal` e' il giorno in cui l'evento era CONOSCIBILE: per alert e scartati
-    quello in cui sono comparsi, per una conversione quello dell'evento. Mai
-    la barra di un pivot, che si conosce solo barre dopo.
+    quello in cui sono comparsi, per una conversione quello in cui la scansione
+    l'ha vista. Mai la barra del match, che si puo' conoscere solo barre dopo.
 
     Proprietario unico: la usano sia gli alert (`mature_outcomes`) sia gli
     eventi di conversione dei setup (`mature_setup_outcomes`). Due copie della
@@ -432,6 +432,42 @@ def mature_outcomes(db: Session, *, commit: bool = True) -> int:
     return added
 
 
+def _scrivi_esito_setup(
+    r: StockSetup, *, dal: date, orizzonte: int, rendimento: float,
+    eccesso: float | None, colpo: int | None, metodo: str | None,
+) -> bool:
+    """Scrive su un setup l'esito della sua conversione. True se e' cambiato."""
+    cambiato = (
+        r.outcome_signal_date != dal
+        or r.outcome_mkt_neutral_hit != colpo
+        or _cambiato(r.outcome_fwd_return, rendimento)
+        or _cambiato(r.outcome_mkt_neutral_excess, eccesso)
+    )
+    r.outcome_signal_date = dal
+    r.outcome_horizon_days = orizzonte
+    r.outcome_fwd_return = rendimento
+    r.outcome_mkt_neutral_excess = eccesso
+    r.outcome_mkt_neutral_hit = colpo
+    r.outcome_method_version = metodo
+    return cambiato
+
+
+def _esito_da_etichetta(r: StockSetup, lab: Label, orizzonte: int) -> bool:
+    return _scrivi_esito_setup(
+        r, dal=lab.trigger_date, orizzonte=orizzonte, rendimento=lab.fwd_return,
+        eccesso=lab.mkt_excess, colpo=lab.mkt_hit, metodo=OUTCOME_METHOD_VERSION,
+    )
+
+
+def _esito_dal_magazzino(r: StockSetup, o: SignalOutcome) -> bool:
+    """Per le conversioni senza data d'evento. Il metodo e' quello della riga
+    del magazzino da cui l'esito e' preso."""
+    return _scrivi_esito_setup(
+        r, dal=o.signal_date, orizzonte=o.horizon_days, rendimento=o.fwd_return,
+        eccesso=o.mkt_neutral_excess, colpo=o.mkt_neutral_hit, metodo=o.method_version,
+    )
+
+
 def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
     """Matura l'esito dell'EVENTO che ha convertito ogni setup.
 
@@ -443,8 +479,11 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
     Due popolazioni:
 
     - con `converted_signal_date` (conversioni registrate, e le storiche il cui
-      alert non fu mai rivisto): etichettate da QUELLA barra, con `_label`, la
-      stessa aritmetica del magazzino;
+      alert non fu mai rivisto): etichettate con `_label`, la stessa aritmetica
+      del magazzino, dal giorno in cui la conversione e' stata VISTA
+      (`resolved_at`). Non dalla barra dell'evento, che puo' stare giorni prima:
+      fino al 2026-12-28 si partiva da li', e lo stesso segnale rendeva +5% nei
+      setup e -4,6% fra gli alert;
     - storiche SENZA data d'evento: si accetta l'esito gia' nel magazzino solo
       se misura una barra non successiva al giorno della conversione, cioe' un
       momento che la conversione poteva conoscere. Altrimenti restano senza
@@ -461,6 +500,7 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
             StockSetup.status == "converted",
             StockSetup.outcome_matured_at.is_(None),
             StockSetup.converted_signal_date.is_not(None),
+            StockSetup.resolved_at.is_not(None),
             StockSetup.converted_tone.in_(("bull", "bear")),
         )
     ).scalars())
@@ -468,24 +508,19 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
         closes = _load_stock_closes(db, {r.stock_id for r in dated})
         medians_by_h = _benchmark_medians(
             db,
-            min(r.converted_signal_date for r in dated),
+            min(giorno_utc(r.resolved_at) for r in dated),
             {_horizon_days(r.detector) for r in dated},
         )
         for r in dated:
             H = _horizon_days(r.detector)
             lab = _label(
-                closes.get(r.stock_id), r.converted_signal_date, r.converted_tone,
+                closes.get(r.stock_id), giorno_utc(r.resolved_at), r.converted_tone,
                 H, medians_by_h,
             )
             if lab is None:
                 continue
-            r.outcome_signal_date = r.converted_signal_date
-            r.outcome_horizon_days = H
-            r.outcome_fwd_return = lab.fwd_return
-            r.outcome_mkt_neutral_excess = lab.mkt_excess
-            r.outcome_mkt_neutral_hit = lab.mkt_hit
+            _esito_da_etichetta(r, lab, H)
             r.outcome_matured_at = now
-            r.outcome_method_version = OUTCOME_METHOD_VERSION
             added += 1
 
     undated = db.execute(
@@ -507,14 +542,8 @@ def mature_setup_outcomes(db: Session, *, commit: bool = True) -> int:
         # confronto con cui `conversion_stats` lo dichiara non misurabile.
         if barra is None or barra > resolved.date():
             continue
-        r.outcome_signal_date = o.signal_date
-        r.outcome_horizon_days = o.horizon_days
-        r.outcome_fwd_return = o.fwd_return
-        r.outcome_mkt_neutral_excess = o.mkt_neutral_excess
-        r.outcome_mkt_neutral_hit = o.mkt_neutral_hit
+        _esito_dal_magazzino(r, o)
         r.outcome_matured_at = now
-        # Il metodo e' quello della riga del magazzino da cui l'esito e' preso.
-        r.outcome_method_version = o.method_version
         added += 1
 
     if commit and added:
@@ -631,8 +660,8 @@ def _riallinea_regimi(db: Session, spostati: dict[int, list[SignalOutcome]]) -> 
 
 
 def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
-    """Ricalcola dai dati di OGGI gli esiti gia' scritti di alert e scartati,
-    e aggiorna quelli cambiati.
+    """Ricalcola dai dati di OGGI gli esiti gia' scritti di alert, scartati e
+    conversioni dei setup, e aggiorna quelli cambiati.
 
     ⚠️ Perche'. Le barre salvate vengono riscritte DOPO la maturazione:
     riscaricamento dell'ultimo mese a ogni scansione, riparazione dei buchi,
@@ -656,7 +685,8 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
     Gli alert del replay storico non si toccano: vengono da un artefatto,
     non dalle barre del catalogo di oggi."""
     out = {"alert_esaminati": 0, "alert_cambiati": 0,
-           "scartati_esaminati": 0, "scartati_cambiati": 0}
+           "scartati_esaminati": 0, "scartati_cambiati": 0,
+           "setup_esaminati": 0, "setup_cambiati": 0}
     alert = [
         (r, giorno_utc(emesso)) for r, emesso in db.execute(
             select(SignalOutcome, Alert.emitted_at)
@@ -667,13 +697,19 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
     scartati = list(db.execute(
         select(SignalCandidate).where(SignalCandidate.matured_at.is_not(None))
     ).scalars())
-    if not alert and not scartati:
+    setup = list(db.execute(
+        select(StockSetup, SignalOutcome)
+        .outerjoin(SignalOutcome, SignalOutcome.alert_id == StockSetup.converted_alert_id)
+        .where(StockSetup.outcome_matured_at.is_not(None), StockSetup.resolved_at.is_not(None))
+    ).all())
+    if not alert and not scartati and not setup:
         return out
-    dal = min([g for _, g in alert] + [giorno_utc(c.created_at) for c in scartati])
+    dal = min([g for _, g in alert] + [giorno_utc(c.created_at) for c in scartati]
+              + [giorno_utc(r.resolved_at) for r, _ in setup])
     serie = _load_universe_closes(db, since=dal - timedelta(days=10))
     orizzonti = {r.horizon_days for r, _ in alert} | {
         c.horizon_days for c in scartati if c.horizon_days
-    }
+    } | {r.outcome_horizon_days for r, _ in setup}
     mediane = _benchmark_medians(db, dal, orizzonti)
     spostati: dict[int, list[SignalOutcome]] = defaultdict(list)
 
@@ -713,6 +749,18 @@ def riallinea_esiti(db: Session, *, commit: bool = True) -> dict[str, int]:
                 setattr(c, k, v)
             out["scartati_cambiati"] += 1
         c.method_version = OUTCOME_METHOD_VERSION
+
+    # Dopo gli alert: le conversioni senza data d'evento copiano la riga del
+    # magazzino, che qui sopra e' appena stata ricalcolata.
+    for r, o in setup:
+        out["setup_esaminati"] += 1
+        if r.converted_signal_date is None:
+            cambiato = o is not None and _esito_dal_magazzino(r, o)
+        else:
+            lab = _label(serie.get(r.stock_id), giorno_utc(r.resolved_at), r.converted_tone,
+                         r.outcome_horizon_days, mediane)
+            cambiato = lab is not None and _esito_da_etichetta(r, lab, r.outcome_horizon_days)
+        out["setup_cambiati"] += cambiato
 
     if commit:
         db.commit()

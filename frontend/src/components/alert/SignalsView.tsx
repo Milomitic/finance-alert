@@ -249,19 +249,18 @@ export function SignalsView() {
       {/* Il ticker filtrato ha il suo chip nella riga «Attivi» dei filtri:
           qui sotto ne stava una seconda copia (D-04). */}
       {/* ⚠️ Perche' filtrando «Azzeccato» si vedevano cinque righe.
-          Un segnale viene archiviato DA SOLO appena l'esito matura e la data
-          esce dalla finestra delle confluenze, e per ogni detector con
-          orizzonte da 21 o 63 sedute le due cose accadono nella stessa
-          passata di scansione: in produzione 5.312 dei 5.313 esiti maturati
-          stanno su alert archiviati. Il numero a schermo misurava la regola di
-          archiviazione, non il motore — e niente lo diceva. */}
+          Un segnale concluso viene archiviato DA SOLO a fine scansione, quindi
+          fra gli attivi con un esito restano solo quelli ancora vivi: rivisti
+          di recente, con l'orizzonte aperto dalla data che mostrano. Il numero
+          a schermo misura la regola di archiviazione, non il motore — e niente
+          lo diceva. */}
       {esitoNascostoDallArchivio(filters) && (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3">
             <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-              Un segnale viene <strong>archiviato da solo</strong> appena il suo esito matura:
-              con i soli attivi ne resta a schermo una manciata, e il conteggio descrive la
-              regola di archiviazione invece del motore.
+              Un segnale concluso viene <strong>archiviato da solo</strong>: fra gli attivi
+              restano solo quelli ancora vivi, e il conteggio descrive la regola di
+              archiviazione invece del motore.
             </p>
             <Button
               variant="outline"

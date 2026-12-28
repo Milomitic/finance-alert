@@ -6,7 +6,7 @@ independent windows, the filters and the drawdown.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -92,9 +92,9 @@ def test_windows_add_up_and_are_not_reinvested(db, client):
         _mk(db, fwd_return=0.05, signal_date=date(2026, mese, 1))
     db.commit()
     b = client.get("/api/rule-performance/equity-curve").json()
-    assert (b["n_signals"], b["n_windows"], len(b["points"])) == (3, 3, 3)
+    assert (b["n_signals"], b["n_windows"]) == (3, 3)
     assert b["total_return_pct"] == 15.0
-    assert [p["equity"] for p in b["points"]] == [1.05, 1.1, 1.15]
+    assert [p["equity"] for p in b["points"]] == [1.0, 1.05, 1.1, 1.15]
     assert b["win_rate_pct"] == 100.0
 
 
@@ -107,7 +107,11 @@ def test_overlapping_signals_share_one_stake(db, client):
     b = client.get("/api/rule-performance/equity-curve").json()
     assert (b["n_signals"], b["n_windows"]) == (10, 1)
     assert (b["total_return_pct"], b["mkt_neutral_return_pct"]) == (10.0, 4.0)
-    assert b["points"] == [{"date": "2026-06-10", "equity": 1.1, "equity_mkt_neutral": 1.04}]
+    # Una finestra sola e' comunque un movimento: dal capitale al risultato.
+    assert b["points"] == [
+        {"date": "2026-06-01", "equity": 1.0, "equity_mkt_neutral": 1.0},
+        {"date": "2026-06-10", "equity": 1.1, "equity_mkt_neutral": 1.04},
+    ]
 
 
 def test_a_bear_signal_on_a_stock_that_soared_cannot_flip_the_curve(db, client):
@@ -118,9 +122,43 @@ def test_a_bear_signal_on_a_stock_that_soared_cannot_flip_the_curve(db, client):
     _mk(db, tone="bull", fwd_return=0.10, excess=0.10, signal_date=date(2026, 5, 1))
     db.commit()
     b = client.get("/api/rule-performance/equity-curve").json()
-    assert [p["equity"] for p in b["points"]] == [0.0, 0.1]      # perde la quota, non di piu'
-    assert [p["equity_mkt_neutral"] for p in b["points"]] == [0.0, 0.1]
-    assert (b["total_return_pct"], b["max_drawdown_pct"]) == (-90.0, 100.0)
+    # Perde la quota e non di piu'; poi non c'e' piu' capitale da investire.
+    assert [p["equity"] for p in b["points"]] == [1.0, 0.0, 0.0]
+    assert [p["equity_mkt_neutral"] for p in b["points"]] == [1.0, 0.0, 0.0]
+    assert (b["total_return_pct"], b["max_drawdown_pct"]) == (-100.0, 100.0)
+
+
+def test_capital_and_drawdown_stay_inside_what_can_be_lost(db, client):
+    """Sommare le finestre portava il capitale sotto zero (−200%) e, dopo una
+    salita, il ribasso oltre il 100%: quattro finestre a +60% e tre a −40%
+    davano 120%."""
+    for mese in (1, 3):
+        _mk(db, fwd_return=-0.70, excess=-0.70, abs_hit=0, signal_date=date(2025, mese, 1))
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    assert (b["total_return_pct"], b["mkt_neutral_return_pct"], b["max_drawdown_pct"]) == (-100.0, -100.0, 100.0)
+
+    db.query(SignalOutcome).delete()
+    for i, r in enumerate([0.6] * 4 + [-0.4] * 3):
+        _mk(db, fwd_return=r, excess=r, abs_hit=int(r > 0),
+            signal_date=date(2025, 1, 1) + timedelta(days=40 * i))
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    # Dal massimo di 3,4 a 2,2: il 35,29% del massimo.
+    assert (b["total_return_pct"], b["max_drawdown_pct"]) == (120.0, 35.29)
+
+
+@pytest.mark.parametrize("seconda", [-0.30, -0.29996])
+def test_a_capital_shown_as_zero_does_not_start_again(db, client, seconda):
+    """1 - 0,7 - 0,3 in virgola mobile lascia un residuo sopra zero: la finestra
+    dopo guadagnava il 50% su un capitale mostrato a 0,0."""
+    for i, r in enumerate([-0.70, seconda, 0.50]):
+        _mk(db, fwd_return=r, excess=r, abs_hit=int(r > 0),
+            signal_date=date(2025, 1, 1) + timedelta(days=40 * i))
+    db.commit()
+    b = client.get("/api/rule-performance/equity-curve").json()
+    assert [p["equity"] for p in b["points"]] == [1.0, 0.3, 0.0, 0.0]
+    assert [p["equity_mkt_neutral"] for p in b["points"]] == [1.0, 0.3, 0.0, 0.0]
 
 
 def test_a_window_without_benchmark_does_not_move_the_market_neutral_leg(db, client):
@@ -155,12 +193,12 @@ def test_horizon_filter(db, client):
 
 
 def test_max_drawdown(db, client):
-    # +10% poi -20% in due finestre → 1,1 e 0,9: dal massimo mancano 20 punti
+    # +10% poi -20% in due finestre → 1,1 e 0,9: dal massimo manca il 18,18%
     _mk(db, fwd_return=0.10, signal_date=date(2026, 6, 1))
     _mk(db, fwd_return=-0.20, abs_hit=0, signal_date=date(2026, 8, 1))
     db.commit()
     b = client.get("/api/rule-performance/equity-curve").json()
-    assert b["max_drawdown_pct"] == pytest.approx(20.0, abs=0.1)
+    assert b["max_drawdown_pct"] == 18.18
     assert b["win_rate_pct"] == 50.0
 
 

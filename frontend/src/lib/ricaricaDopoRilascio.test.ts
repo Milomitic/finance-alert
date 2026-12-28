@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   CHIAVE,
+  CHIAVE_RIARMO,
   FINESTRA_MS,
   installaRicaricaDopoRilascio,
+  riarmaRicarica,
   ricaricaSeServe,
 } from "./ricaricaDopoRilascio";
 import main from "../main.tsx?raw";
@@ -85,6 +87,47 @@ describe("installaRicaricaDopoRilascio", () => {
     // Il secondo fallimento della stessa pagina ricaricata non ricarica ancora.
     win.dispatchEvent(new Event("vite:preloadError"));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("riarmata quando il server torna, ricarica ancora: la prima era spesa a server giu'", () => {
+    const { win, reload } = finestra();
+    installaRicaricaDopoRilascio(win);
+    win.dispatchEvent(new Event("vite:preloadError"));
+    riarmaRicarica(win);
+    win.dispatchEvent(new Event("vite:preloadError"));
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("⚠️ anche il riarmo ha un tetto: due guasti insieme non fanno un ciclo", () => {
+    const { win, reload } = finestra();
+    installaRicaricaDopoRilascio(win);
+    const t0 = Date.now();
+    // Ogni giro: il chunk manca, si ricarica, la verifica cade e poi riesce.
+    for (let giro = 0; giro < 10; giro += 1) {
+      win.dispatchEvent(new Event("vite:preloadError"));
+      riarmaRicarica(win, () => t0 + giro * 5_000);
+    }
+    expect(reload).toHaveBeenCalledTimes(2);
+    // Passata la finestra si concede di nuovo.
+    riarmaRicarica(win, () => t0 + FINESTRA_MS);
+    win.dispatchEvent(new Event("vite:preloadError"));
+    expect(reload).toHaveBeenCalledTimes(3);
+  });
+
+  it("senza una ricarica spesa non c'e' niente da ridare, e non se ne consuma il turno", () => {
+    const { win, reload } = finestra();
+    installaRicaricaDopoRilascio(win);
+    riarmaRicarica(win);
+    expect(win.sessionStorage.getItem(CHIAVE_RIARMO)).toBeNull();
+    win.dispatchEvent(new Event("vite:preloadError"));
+    riarmaRicarica(win);
+    win.dispatchEvent(new Event("vite:preloadError"));
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("riarmare con lo storage bloccato non lancia", () => {
+    const win = { get sessionStorage() { throw new Error("bloccato"); } } as unknown as Window;
+    expect(() => riarmaRicarica(win)).not.toThrow();
   });
 
   it("controllo negativo: nessun evento, nessuna ricarica", () => {

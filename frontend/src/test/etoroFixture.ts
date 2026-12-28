@@ -1,6 +1,6 @@
 import type { EtoroPosizione } from "@/api/etoro";
 
-/** Una posizione eToro del caso vero (CFD long ×5), per i test. */
+/** Una posizione eToro tipica (CFD long ×5), con numeri inventati, per i test. */
 export function pos(over: Partial<EtoroPosizione> = {}): EtoroPosizione {
   return {
     position_id: 1, instrument_id: 3226, simbolo: "SOXL", nome: "Direxion Daily Semiconductor Bull 3X ETF",

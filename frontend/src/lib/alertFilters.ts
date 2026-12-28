@@ -156,17 +156,14 @@ export function searchFromState(
 }
 
 /** Il filtro Esito e' attivo, ma la lista sta guardando solo i segnali NON
- *  archiviati — cioe' quasi nessuno di quelli che un esito ce l'hanno.
+ *  archiviati, cioe' una piccola parte di quelli che un esito ce l'hanno.
  *
  *  ⚠️ Non e' una preferenza di visualizzazione: `archive_concluded_alerts`
- *  archivia un segnale appena il suo esito matura E la data e' uscita dalla
- *  finestra delle confluenze (7 giorni). Per ogni detector con orizzonte da 21
- *  o 63 sedute le due condizioni diventano vere nella STESSA passata di
- *  scansione, perche' la maturazione gira subito prima dell'archiviazione.
- *  Misurato in produzione: 5.312 dei 5.313 esiti maturati stanno su alert
- *  archiviati. Chiedere «Azzeccato» fra i soli attivi restituisce quindi una
- *  manciata di righe, e quel numero descrive la regola di archiviazione, non
- *  il motore. */
+ *  archivia a fine scansione i segnali conclusi. Fra gli attivi con un esito
+ *  restano solo quelli ancora vivi: l'esito parte dal giorno in cui il segnale
+ *  e' comparso, e uno rivisto a lungo lo ha prima che finisca l'orizzonte dalla
+ *  data che mostra. Chiedere «Azzeccato» fra i soli attivi descrive quindi la
+ *  regola di archiviazione, non il motore. */
 export function esitoNascostoDallArchivio(f: AlertListParams): boolean {
   return !!f.outcome && !f.include_archived && !f.archived;
 }

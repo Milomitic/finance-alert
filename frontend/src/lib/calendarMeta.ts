@@ -1,6 +1,6 @@
 
 import type { MacroImportance } from "@/api/types";
-import { numero } from "@/lib/numeri";
+import { formatMoney, MENO } from "@/lib/money";
 
 /* ─── Macro importance tone classes ─────────────────────────────────────── */
 /* Tailwind purger requires plain string literals — these MUST stay as
@@ -320,24 +320,13 @@ export function buildMonthGrid(year: number, month0: number): GridDay[] {
 
 /* ─── Number formatters ─────────────────────────────────────────────────── */
 
-/** Compact market-cap formatter — "$2.4T", "$890B", "$45.6B" etc. The
- *  threshold logic mirrors what the rest of the app uses. */
-export function formatMarketCap(v: number | null | undefined): string {
+/** Un EPS nella SUA valuta (`eps_currency` dell'evento), che non e' per forza
+ *  quella di quotazione. La valuta e' un argomento obbligatorio: scordarla
+ *  scriveva dollari su un titolo su tre (FA-213). Ignota → cifra nuda. */
+export function formatEps(v: number | null | undefined, valuta: string | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  if (v >= 1_000_000_000_000) return `$${(v / 1_000_000_000_000).toFixed(2)}T`;
-  if (v >= 1_000_000_000) return `$${(v / 1_000_000_000).toFixed(1)}B`;
-  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(0)}M`;
-  return `$${v.toLocaleString()}`;
-}
-
-export function formatRevenueEstimate(v: number | null | undefined): string {
-  return formatMarketCap(v);
-}
-
-export function formatEps(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  // «−$0,21», non «$-0.21» (2026-12-01): virgola e meno vero come il resto.
-  return `${v < 0 ? "−" : ""}$${numero(Math.abs(v), 2)}`;
+  // «−$0,21», non «$-0.21» (2026-12-01): il meno sta davanti al simbolo.
+  return `${v < 0 ? MENO : ""}${formatMoney(Math.abs(v), valuta, { decimals: 2 })}`;
 }
 
 /** Long-form Italian date — "giovedì 8 maggio 2026". Used in the

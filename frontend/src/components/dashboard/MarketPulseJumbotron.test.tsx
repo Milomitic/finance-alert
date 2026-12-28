@@ -559,7 +559,7 @@ describe("l'agenda del giorno", () => {
       { kind: "macro", date: "2026-09-18", label: "Richieste sussidi", importance: "high",
         region: "US", release_time: "12:30", series_id: 1 } as CalendarEvent,
       { kind: "earnings", date: "2026-09-18", ticker: "AAPL", name: "Apple",
-        eps_estimate: null, revenue_estimate: null, sector: null, market_cap: 3e12,
+        eps_estimate: null, revenue_estimate: null, sector: null, market_cap_usd: 3e12,
         earnings_when: "pre" } as CalendarEvent,
     ];
     montaA(PREMARKET);
@@ -575,10 +575,10 @@ describe("l'agenda del giorno", () => {
   it("una trimestrale uscita: EPS contro stima, freccia e colore della sorpresa", () => {
     eventi = [
       { kind: "earnings", date: "2026-09-18", ticker: "AAPL", name: "Apple", eps_estimate: 1.5,
-        revenue_estimate: null, sector: null, market_cap: 3e12, earnings_when: "pre",
+        revenue_estimate: null, sector: null, market_cap_usd: 3e12, earnings_when: "pre",
         eps_reported: 1.65, surprise_pct: 10 } as CalendarEvent,
       { kind: "earnings", date: "2026-09-18", ticker: "MSFT", name: "Microsoft", eps_estimate: 3,
-        revenue_estimate: null, sector: null, market_cap: 3e12, earnings_when: "pre",
+        revenue_estimate: null, sector: null, market_cap_usd: 3e12, earnings_when: "pre",
         eps_reported: 2.7, surprise_pct: -10 } as CalendarEvent,
     ];
     montaA(PREMARKET);
@@ -606,7 +606,7 @@ describe("l'agenda del giorno", () => {
     // dice quante ne restano fuori invece di tagliarle in silenzio.
     eventi = Array.from({ length: 14 }, (_, i) => ({
       kind: "earnings", date: "2026-09-18", ticker: `T${i}`, name: `Titolo ${i}`, eps_estimate: 1,
-      revenue_estimate: null, sector: null, market_cap: 1e9 - i, earnings_when: i % 2 ? "after" : "pre",
+      revenue_estimate: null, sector: null, market_cap_usd: 1e9 - i, earnings_when: i % 2 ? "after" : "pre",
     }) as CalendarEvent);
     montaA(PREMARKET);
     const agenda = screen.getByRole("region", { name: "Agenda" });
@@ -635,10 +635,10 @@ describe("l'agenda del giorno", () => {
       { kind: "macro", date: "2026-09-21", label: "Scorte di magazzino", importance: "low",
         region: "US", release_time: "14:00", series_id: 3 } as CalendarEvent,
       { kind: "earnings", date: "2026-09-21", ticker: "NVDA", name: "Nvidia",
-        eps_estimate: null, revenue_estimate: null, sector: null, market_cap: 4e12,
+        eps_estimate: null, revenue_estimate: null, sector: null, market_cap_usd: 4e12,
         earnings_when: "after" } as CalendarEvent,
       { kind: "earnings", date: "2026-09-21", ticker: "MSFT", name: "Microsoft",
-        eps_estimate: null, revenue_estimate: null, sector: null, market_cap: 3e12,
+        eps_estimate: null, revenue_estimate: null, sector: null, market_cap_usd: 3e12,
         earnings_when: "after" } as CalendarEvent,
     ];
     seguiti = new Map([["NVDA", "posizione"]]);

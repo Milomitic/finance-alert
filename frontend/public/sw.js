@@ -8,7 +8,12 @@
  * stale-hashed-bundle trap — when online, a fresh deploy is always served
  * immediately. It never touches /api (dynamic + authed).
  */
-const CACHE = "fa-runtime-v1";
+const CACHE = "fa-runtime-v2";
+
+/** The one key the app shell is stored under, whatever page it came from. Stored
+ *  per page, a tab visited weeks ago would come back during a release with the
+ *  bundle of weeks ago. */
+const SHELL = "/";
 
 /** Nothing cached yet (first visit during a release): a page that retries by
  *  itself, with no script and no asset to load. */
@@ -22,18 +27,23 @@ const RETRY_PAGE =
   "</body></html>";
 
 async function fallback(req, failed) {
-  const cached = await caches.match(req);
+  const cached = await caches.match(req.mode === "navigate" ? SHELL : req);
   if (cached) return cached;
-  // SPA fallback: serve the app shell for navigations.
   if (req.mode === "navigate") {
-    const shell = await caches.match("/");
-    if (shell) return shell;
     return new Response(RETRY_PAGE, {
       status: 503,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
   return failed || Response.error();
+}
+
+/** Keep the latest shell. Only the app's own page: any other HTML served by this
+ *  origin would otherwise take the app's place. */
+async function saveShell(res) {
+  const html = await res.clone().text();
+  if (!html.includes('id="root"')) return;
+  await (await caches.open(CACHE)).put(SHELL, res);
 }
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -58,10 +68,11 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req).then(
       (res) => {
-        // Cache successful navigations + hashed static assets for offline use.
+        // Cache the app shell + hashed static assets for offline use.
         if (res.ok && cacheable) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          if (req.mode === "navigate") event.waitUntil(saveShell(copy));
+          else caches.open(CACHE).then((c) => c.put(req, copy));
         }
         // Only 5xx: a 404 on a chunk is a NEW release and must reach the page.
         if (res.status >= 500 && cacheable) return fallback(req, res);

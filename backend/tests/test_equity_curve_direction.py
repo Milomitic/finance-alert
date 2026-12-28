@@ -151,5 +151,5 @@ class TestDrawdown:
 
         curve = perf.compute_equity_curve(db)
 
-        # Due finestre: massimo 1,10, poi 0,90 → 20 punti sotto il massimo.
-        assert curve["max_drawdown_pct"] == pytest.approx(20.0)
+        # Due finestre: massimo 1,10, poi 0,90 → il 18,18% sotto il massimo.
+        assert curve["max_drawdown_pct"] == pytest.approx(18.18)

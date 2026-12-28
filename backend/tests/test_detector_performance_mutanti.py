@@ -355,13 +355,14 @@ def test_la_curva_di_equity_ha_le_cifre_dichiarate(db, titolo) -> None:
     db.commit()
 
     s = perf.compute_equity_curve(db, horizon_days=21)
-    assert [p["equity"] for p in s["points"]] == [1.1235, 1.058, 1.0469]
-    assert [p["equity_mkt_neutral"] for p in s["points"]] == [1.1235, 1.058, 1.0469]
+    assert [p["equity"] for p in s["points"]] == [1.0, 1.1235, 1.058, 1.0469]
+    assert [p["equity_mkt_neutral"] for p in s["points"]] == [1.0, 1.1235, 1.058, 1.0469]
     assert s["total_return_pct"] == 4.69
     assert s["mkt_neutral_return_pct"] == 4.69
     assert s["win_rate_pct"] == 33.3
     assert s["avg_return_pct"] == 1.56
-    assert s["max_drawdown_pct"] == 7.65
+    # 0,0765 persi dal massimo di 1,1235.
+    assert s["max_drawdown_pct"] == 6.81
 
 
 def test_un_detector_di_replay_SENZA_totale_mostra_zero_casi() -> None:

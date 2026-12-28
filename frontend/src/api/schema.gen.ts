@@ -570,6 +570,12 @@ export interface EarningsEventOut {
   revenue_reported?: number | null;
   sector?: string | null;
   market_cap?: number | null;
+  currency?: string | null;
+  market_cap_usd?: number | null;
+  revenue_currency?: string | null;
+  revenue_estimate_currency?: string | null;
+  eps_currency?: string | null;
+  eps_usd_rate?: number | null;
   forward_pe?: number | null;
   earnings_growth?: number | null;
   composite_score?: number | null;
@@ -1555,6 +1561,15 @@ export interface MoversBlockOut {
 export interface MultiTfKpisOut {
   ticker: string;
   items: TimeframeKpisOut[];
+}
+
+export interface MultipliOut {
+  modello: "dopo_movimento" | "dopo_livello";
+  voci: VoceMultiploOut[];
+  scala?: number[] | null;
+  simboli_guardati: number;
+  tentativi: number;
+  giorni: number;
 }
 
 export interface NotaIn {
@@ -2791,6 +2806,12 @@ export interface VerificationOut {
   codice_mai_eseguito?: ArretratoOut | null;
   violazioni_a11y?: ArretratoOut | null;
   mutanti_sopravvissuti?: ArretratoOut | null;
+}
+
+export interface VoceMultiploOut {
+  simbolo: string;
+  errore?: string | null;
+  risultato?: Record<string, unknown> | null;
 }
 
 export interface VolumeSpikeOut {
