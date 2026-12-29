@@ -61,6 +61,10 @@ Soglia di Forza, allineamento al trend, recenza e vita massima della catena sono
 espressioni dentro `evaluate_signals`: la fetta 1 le estrae in funzioni pure **a
 comportamento invariato** (stesse regole, quindi `EMISSION_RULES_VERSION` non cambia).
 
+Aggiornato nella fetta 1: il «congelamento» non dipende più dall'esito maturato ma
+dall'orizzonte contato in barre (`_orizzonte_concluso`, dal 2026-12-23), e l'archiviazione di
+fine scansione usa lo stesso orologio. Il test di parità esegue comunque i tre passi.
+
 Resta emulato solo lo stato che nella scansione sta sugli alert salvati: cooldown, vita
 della catena e congelamento dopo l'esito maturato. Lo tiene fermo un **test di parità**
 con `evaluate_signals` e `mature_outcomes` su SQLite, fatto come in produzione:
@@ -181,6 +185,6 @@ Nessuna.
 
 Le fette 3 e successive richiedono FA-202 fetta 3 unita (la pagina).
 
-- [ ] Fetta 1 — Replay di un titolo: estrazione a comportamento invariato delle regole di `evaluate_signals` e funzione pura che le usa; file: `backend/app/signals/signal_scan_service.py`, `backend/app/services/replay_segnali_service.py`; test: `backend/tests/test_replay_segnali.py` (parità con `evaluate_signals` e `mature_outcomes` giorno per giorno con orologio e barre del giorno, ogni regola del criterio 1 che morde, nessun segnale su un titolo fermo, allungando la serie i casi già emessi restano), più la suite dei segnali invariata; ~220 righe
+- [x] Fetta 1 — Replay di un titolo: estrazione a comportamento invariato delle regole di `evaluate_signals` e funzione pura che le usa; file: `backend/app/signals/signal_scan_service.py`, `backend/app/services/replay_segnali_service.py`; test: `backend/tests/test_replay_segnali.py` (parità con `evaluate_signals` e `mature_outcomes` giorno per giorno con orologio e barre del giorno, ogni regola del criterio 1 che morde, nessun segnale su un titolo fermo, allungando la serie i casi già emessi restano), più la suite dei segnali invariata; ~220 righe
 - [ ] Fetta 2 — Processo, cache e API: script, lancio a priorità bassa uno alla volta, `fetch_cache`, rotta `storia_segnali` con i cinque stati, schema e tipi rigenerati, tempo e picco di memoria nel log; file: `backend/app/scripts/replay_segnali_titolo.py`, `backend/app/services/replay_segnali_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`, `frontend/src/api/schema.gen.ts`; test: `backend/tests/test_studio_storia_segnali.py` (stati, un solo processo, ricalcolo al cambio di versione o impronta, un fallito non riparte da solo, base dai soli giorni rigiocati, verdetto solo all'orizzonte proprio, 404 e i due 422, il token di sola lettura non avvia, tentativo registrato a `pronto`); ~320 righe
 - [ ] Fetta 3 — La sezione nella pagina: apertura (anche da `storia=1`), attesa con aggiornamento, quattro celle, i due limiti, una riga `replay_segnali` nel seme e la rotta del gate con la sezione aperta; file: `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/StoriaSegnali.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `backend/app/scripts/seed_e2e.py`, `frontend/e2e/fixtures.ts` (`minChars` che pretende la sezione piena); test: `frontend/src/components/studio/StoriaSegnali.test.tsx` (nessuna richiesta finché è chiusa, verso da scegliere, attesa, fallito con «riprova», frazione sotto 20, verdetto solo sul proprio, ribassista «contro il segnale», le due frasi dei limiti), test del seme; ~300 righe

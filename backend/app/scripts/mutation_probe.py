@@ -321,8 +321,16 @@ ESCLUSI_DAI_BERSAGLI: dict[str, dict[str, str]] = {
         "tests/test_postgres_integration.py":
             "Importa `SignalMatch` come contenitore per il registro degli "
             "scartati su Postgres; non chiama lo scorer della Forza.",
+        "tests/test_replay_segnali.py":
+            "Importa `SignalMatch` come contenitore per il rilevatore a copione "
+            "(FA-208), con la Forza scritta a mano; lo scorer non decide niente "
+            "di cio' che il test asserisce.",
     },
     "app/services/signal_outcome_service.py": {
+        "tests/test_replay_segnali.py":
+            "Chiama `mature_outcomes` solo perche' la scansione lo fa a ogni "
+            "giro (parita' del replay, FA-208): nessuna asserzione legge un "
+            "esito, quindi non puo' uccidere un mutante. E costa ~20 s.",
         "tests/test_postgres_integration.py":
             "Importa `_giorno_utc_sql` per fissarne il ramo Postgres; la "
             "notturna della sonda non ha un Postgres, quindi li' il test e' "
