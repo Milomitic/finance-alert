@@ -618,7 +618,11 @@ export default function StudioPage() {
   // D-82: il modulo segue l'URL. «Indietro» del browser cambiava il risultato
   // e lasciava il modulo sulla domanda di prima. Aggiornato in render, non in
   // un effetto (la regola dei hook gatta set-state-in-effect).
-  const chiaveUrl = sp.toString();
+  // `storia` (FA-208) apre una sezione del risultato, non cambia la domanda:
+  // senza toglierlo, aprirla cancellerebbe la bozza non ancora calcolata.
+  const soloDomanda = new URLSearchParams(sp);
+  soloDomanda.delete("storia");
+  const chiaveUrl = soloDomanda.toString();
   const [urlPrec, setUrlPrec] = useState(chiaveUrl);
   const voce = (q: URLSearchParams): StudioRecente | null => {
     const pp = parametriDaUrl(q);

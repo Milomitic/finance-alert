@@ -520,6 +520,19 @@ describe("FA-200: varianti e studi salvati", () => {
   });
 });
 
+describe("StudioPage: un 404 si legge senza il codice HTTP", () => {
+  it.each([
+    ["contro un riferimento", "&netto=%5EGSPC", "^GSPC non e' un titolo del catalogo: scegli un altro riferimento."],
+    ["nel confronto", "&altri=TSM", "^GSPC non e' un titolo del catalogo"],
+  ])("%s", async (_nome, parametri, frase) => {
+    risposte["/api/studio/dopo_movimento"] = "mercato";
+    risposte["/api/studio/multipli"] = "mercato";
+    monta(`/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-5${parametri}`);
+    expect(await screen.findByText(frase)).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+  });
+});
+
 describe("dopo un segnale (FA-202)", () => {
   it("dall'URL chiede il detector e il verso, e conta le combinazioni senza probabilita'", async () => {
     risposte["/api/studio/dopo_segnale"] = {
@@ -708,15 +721,19 @@ describe("FA-203: il confronto fra simboli nella pagina", () => {
   });
 });
 
-describe("StudioPage: un 404 si legge senza il codice HTTP", () => {
-  it.each([
-    ["contro un riferimento", "&netto=%5EGSPC", "^GSPC non e' un titolo del catalogo: scegli un altro riferimento."],
-    ["nel confronto", "&altri=TSM", "^GSPC non e' un titolo del catalogo"],
-  ])("%s", async (_nome, parametri, frase) => {
-    risposte["/api/studio/dopo_movimento"] = "mercato";
-    risposte["/api/studio/multipli"] = "mercato";
-    monta(`/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-5${parametri}`);
-    expect(await screen.findByText(frase)).toBeInTheDocument();
-    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+describe("StudioPage: aprire «sulla storia» (FA-208)", () => {
+  it("non cancella la domanda scritta e non ancora calcolata", async () => {
+    risposte["/api/studio/dopo_segnale"] = {
+      simbolo: "ENI.MI", detector: "trend_pullback", tono: "bull", settore: null, orizzonte_proprio: 63,
+      dal: "2026-05-15", al: "2026-12-18", in_attesa: 0, ambiti: [{ ambito: "universo", celle: [] }], casi: [],
+    };
+    risposte["/api/studio/storia_segnali"] = { simbolo: "ENI.MI", stato: "in_preparazione", celle: [] };
+    monta("/studio?simbolo=ENI.MI&modello=dopo_segnale&detector=trend_pullback&tono=bull");
+    const apri = await screen.findByRole("button", { name: /Rileggi la storia lunga/ });
+    const campo = screen.getByLabelText("Simbolo: un titolo o un mercato");
+    fireEvent.change(campo, { target: { value: "MSFT" } });
+    fireEvent.click(apri);
+    expect(await screen.findByText(/servono alcuni minuti/)).toBeInTheDocument();
+    expect(campo).toHaveValue("MSFT");
   });
 });

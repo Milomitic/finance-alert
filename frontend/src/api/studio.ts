@@ -1,5 +1,5 @@
 import { api } from "@/api/client";
-import type { DopoSegnaleOut, MultipliOut } from "@/api/schema.gen";
+import type { DopoSegnaleOut, MultipliOut, StoriaSegnaliOut } from "@/api/schema.gen";
 import type { Calendario } from "@/hooks/useMercati";
 
 /* La pagina Studio (FA-157). Forme del server: `backend/app/services/studio_service.py`. */
@@ -229,6 +229,9 @@ export const studio = {
   // FA-202: la risposta e' quella dello schema generato.
   dopoSegnale: (p: { simbolo: string; detector: string; tono?: string }, signal?: AbortSignal) =>
     api<DopoSegnaleOut>(`/api/studio/dopo_segnale?${q(p)}`, { signal }),
+  // FA-208: i detector di oggi sulla storia lunga; il calcolo si segue da `stato`.
+  storiaSegnali: (p: { simbolo: string; detector: string; tono: string; riprova?: 1 }, signal?: AbortSignal) =>
+    api<StoriaSegnaliOut>(`/api/studio/storia_segnali?${q(p)}`, { signal }),
   // FA-200
   tentativi: (p: { simbolo: string; modello: string }, signal?: AbortSignal) =>
     api<Tentativi>(`/api/studio/tentativi?${q(p)}`, { signal }),

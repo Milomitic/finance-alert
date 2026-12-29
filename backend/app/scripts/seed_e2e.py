@@ -515,6 +515,28 @@ def semina_esiti_orizzonti(db, stocks: list[Stock], oggi: date) -> int:
     return scritte
 
 
+def semina_replay_segnali(db, stock: Stock, oggi: date) -> int:
+    """La cache di «sulla storia del titolo» (FA-208), cosi' il gate misura la
+    sezione PIENA invece di «sto rileggendo» (e non lancia il calcolo).
+
+    Il periodo dichiarato e' piu' lungo di quello che un replay darebbe: il
+    seme ha `BARRE` = 260 sedute, cioe' un solo giorno rigiocabile, e le celle
+    sarebbero vuote. Versione e impronta sono quelle vere, o la rotta
+    ricalcolerebbe."""
+    from app.core.provenance import EMISSION_RULES_VERSION
+    from app.services import fetch_cache_store
+    from app.services import replay_segnali_service as rs
+
+    feriali = _giorni_feriali(oggi, BARRE)
+    giorni = feriali[40::8]
+    fetch_cache_store.write_replay_segnali(db, stock.ticker, {
+        "emissioni": [[DETECTOR_PASSATO, "bull", g.isoformat()] for g in giorni],
+        "dal": feriali[40].isoformat(), "al": feriali[-1].isoformat(),
+        "versione": EMISSION_RULES_VERSION, "impronta": rs.impronta(),
+    })
+    return len(giorni)
+
+
 def main() -> None:
     rng = random.Random(20260912)  # deterministico: un gate che cambia esito da solo non e' un gate
     db = SessionLocal()
@@ -636,6 +658,7 @@ def main() -> None:
         # ⚠️ DOPO la valutazione, che puo' rivedere gli alert: questi sono gia'
         # archiviati e la scansione non deve poterli toccare.
         semina_esiti_orizzonti(db, stocks, oggi)
+        semina_replay_segnali(db, stocks[0], oggi)
         db.commit()
         print(f"seme e2e: {db.query(User).count()} utenti, {len(stocks)} titoli, "
               f"{seminati} segnali seminati + {db.query(Alert).count() - seminati} "

@@ -310,6 +310,22 @@ def _condizione(mossa: float, soglia: float) -> bool:
     return (soglia < 0 and mossa <= soglia) or (soglia > 0 and mossa >= soglia)
 
 
+def confronto_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[int],
+                   casi_idx: list[int]) -> dict:
+    """Casi contro base a un orizzonte: le due misure, la differenza col suo
+    intervallo, il verdetto e la stabilita' fra le due meta' della storia.
+    Proprietario unico: lo usa anche il replay dei segnali (FA-208)."""
+    casi = [e[t + orizzonte] / e[t] - 1.0 for t in casi_idx]
+    base = [e[t + orizzonte] / e[t] - 1.0 for t in tutti]
+    date_casi, date_base = [d[t] for t in casi_idx], [d[t] for t in tutti]
+    out = {"condizione": _misura(casi, date_casi, orizzonte),
+           "base": _misura(base, date_base, orizzonte)}
+    stab = stabilita(casi, date_casi, base, date_base)
+    out.update(confronto(out["condizione"], out["base"], stab))
+    out["stabilita"] = stab
+    return out
+
+
 def _risposta_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[int],
                    casi_idx: list[int], mosse: list[float] | None, parametri: dict) -> dict:
     """Il corpo comune dei modelli a condizione («dopo un movimento», «dopo un
@@ -320,13 +336,7 @@ def _risposta_casi(e: list[float], d: list[date], orizzonte: int, tutti: list[in
     casi = [e[t + orizzonte] / e[t] - 1.0 for t in casi_idx]
     date_casi = [d[t] for t in casi_idx]
     base = [e[t + orizzonte] / e[t] - 1.0 for t in tutti]
-    date_base = [d[t] for t in tutti]
-    out = {"condizione": _misura(casi, date_casi, orizzonte),
-           "base": _misura(base, date_base, orizzonte),
-           "parametri": parametri}
-    stab = stabilita(casi, date_casi, base, date_base)
-    out.update(confronto(out["condizione"], out["base"], stab))
-    out["stabilita"] = stab
+    out = {**confronto_casi(e, d, orizzonte, tutti, casi_idx), "parametri": parametri}
     out["istogramma"] = istogramma(casi, base)
     out["elenco_casi"] = elenco_casi(date_casi, casi, orizzonte, mosse,
                                      escursioni_per_caso(e, casi_idx, orizzonte, d))
