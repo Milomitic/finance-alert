@@ -72,6 +72,8 @@ def test_health_endpoint_returns_expected_keys(client: TestClient):
         # una chiamata sua, perche' la scheda arrivi insieme alle altre.
         "uso_pagine",
         "catalogo",
+        # FA-216: fin dove arriva il calendario macro.
+        "macro_copertura",
     }
     assert isinstance(body["data_sources"], list)
     assert isinstance(body["scheduler"], list)
@@ -335,3 +337,23 @@ def _oggi_iso() -> str:
     from datetime import UTC, datetime
 
     return datetime.now(UTC).date().isoformat()
+
+
+def test_health_elenca_fin_dove_arriva_il_calendario_macro(client: TestClient):
+    """FA-216: la scheda della Diagnostica legge questo elenco."""
+    voci = client.get("/api/platform/health").json()["macro_copertura"]
+    etichette = [v["label"] for v in voci]
+    assert "US CPI release" in etichette
+    assert "FOMC rate decision" in etichette
+
+
+def test_health_copertura_macro_illeggibile_e_non_so(client: TestClient, monkeypatch):
+    from app.services import orizzonte_macro_service
+
+    def esplode(*_a, **_k):
+        raise RuntimeError("database rotto")
+
+    monkeypatch.setattr(orizzonte_macro_service, "copertura", esplode)
+    r = client.get("/api/platform/health")
+    assert r.status_code == 200
+    assert r.json()["macro_copertura"] is None

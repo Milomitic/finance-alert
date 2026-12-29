@@ -103,7 +103,7 @@ no) si vede in Diagnostica, serie per serie.
 La funzione si divide in due PR: le fette 1-2 subito, le fette 3-4 dopo il rilascio delle
 prime, perché la fetta 3 legge `macro_copertura` dalla produzione.
 
-- [ ] Fetta 1 — Fin dove arriva il calendario: servizio, `macro_copertura` in
+- [x] Fetta 1 — Fin dove arriva il calendario: servizio, `macro_copertura` in
   `CalendarOut` e nello snapshot di Diagnostica, con i tipi generati; file:
   `backend/app/services/orizzonte_macro_service.py`, `backend/app/schemas/calendar.py`,
   `backend/app/schemas/platform.py`, `backend/app/api/calendar.py`,

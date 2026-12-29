@@ -19,6 +19,7 @@ from app.api.deps import get_current_user, get_db, require_json
 from app.core.app_metrics import STALE_OHLCV_WINDOW_DAYS
 from app.core.log_buffer import _INSTANCE as log_buffer
 from app.models import Alert, ScanRun, User
+from app.schemas.calendar import MacroCoperturaOut
 from app.schemas.platform import (
     ArretratoOut,
     CatalogoOut,
@@ -50,6 +51,7 @@ from app.services import (
     image_provenance,
     infra_health_service,
     loki_log_service,
+    orizzonte_macro_service,
     plan_performance_service,
     signal_drift_service,
     source_catalog,
@@ -183,7 +185,19 @@ def health_snapshot(
         verification=_verification(),
         uso_pagine=_uso_pagine(db),
         catalogo=_catalogo(db),
+        macro_copertura=_copertura_macro(db),
     )
+
+
+def _copertura_macro(db: Session) -> list[MacroCoperturaOut] | None:
+    """Fin dove arriva il calendario macro (FA-216). Una lettura che fallisce
+    dice NON SO e non toglie lo snapshot."""
+    try:
+        voci = orizzonte_macro_service.copertura(db, datetime.now(UTC).date())
+    except Exception as exc:  # noqa: BLE001 — la salute non dipende da questo
+        logger.warning(f"[platform] copertura macro non leggibile: {exc}")
+        return None
+    return [MacroCoperturaOut.model_validate(v, from_attributes=True) for v in voci]
 
 
 def _catalogo(db: Session) -> CatalogoOut | None:

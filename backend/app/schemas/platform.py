@@ -1,6 +1,8 @@
 """Pydantic response schemas for /api/platform/* endpoints."""
 from pydantic import BaseModel
 
+from app.schemas.calendar import MacroCoperturaOut
+
 
 class DataSourceMetricOut(BaseModel):
     """Catalog entry + live counters + rate-limit usage for one (source, op).
@@ -264,6 +266,8 @@ class PlatformHealthOut(BaseModel):
     verification: VerificationOut | None = None
     uso_pagine: UsoPagineOut | None = None
     catalogo: CatalogoOut | None = None
+    # None = non leggibile; l'elenco non e' mai vuoto quando si legge (FA-216).
+    macro_copertura: list[MacroCoperturaOut] | None = None
 
 
 
