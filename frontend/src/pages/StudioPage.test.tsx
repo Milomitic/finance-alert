@@ -707,3 +707,16 @@ describe("FA-203: il confronto fra simboli nella pagina", () => {
       condizione: "sopra_ema200", orizzonte: "10" });
   });
 });
+
+describe("StudioPage: un 404 si legge senza il codice HTTP", () => {
+  it.each([
+    ["contro un riferimento", "&netto=%5EGSPC", "^GSPC non e' un titolo del catalogo: scegli un altro riferimento."],
+    ["nel confronto", "&altri=TSM", "^GSPC non e' un titolo del catalogo"],
+  ])("%s", async (_nome, parametri, frase) => {
+    risposte["/api/studio/dopo_movimento"] = "mercato";
+    risposte["/api/studio/multipli"] = "mercato";
+    monta(`/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-5${parametri}`);
+    expect(await screen.findByText(frase)).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+  });
+});

@@ -184,10 +184,10 @@ function Risultato({ p, onEsempio }: {
         {p.modello === "dopo_segnale"
           // FA-202: un mercato esiste, ma non ha segnali.
           ? `«${p.simbolo}» non è un titolo del catalogo: solo i titoli hanno segnali, i mercati no.`
-          : p.netto && q.error.message.includes(p.netto)
-          ? `${q.error.message}: scegli un altro riferimento.`
+          : p.netto && q.error.detail.includes(p.netto)
+          ? `${q.error.detail}: scegli un altro riferimento.`
           : usaMultipli(p)
-          ? q.error.message
+          ? q.error.detail
           : `«${p.simbolo}» non è né nel catalogo né fra i mercati.`}
       </p>
     );
