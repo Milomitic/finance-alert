@@ -59,7 +59,8 @@ export function SourceDegradedNote({ op, className }: { op: string; className?: 
             <b className="font-semibold">{s.label}</b>
             {" ("}
             {RUOLO[s.role] ?? s.role}
-            {") non risponde"}
+            {/* Non «non risponde»: puo' rispondere e mandare righe vuote. */}
+            {") ha problemi in questo momento"}
           </span>
         ))}
         .

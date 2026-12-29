@@ -79,22 +79,26 @@ KIND_NEWS = "news"
 #     riscaricherebbe l'intero universo da yfinance in un colpo. Per
 #     un'etichetta non vale quel prezzo: una riga vecchia la legge None
 #     (valuta ignota, numero nudo a schermo) finche' il TTL o il pulsante
-#     della scheda non la riscrivono. Un campo che cambia i NUMERI, invece,
-#     il bump lo vuole — come la v7.
+#     della scheda non la riscrivono. Anche i NUMERI si rinnovano senza bump,
+#     a lotti e nel processo dell'app: `scheduler/jobs/completa_bilanci.py`
+#     (FA-214). Il bump resta per un payload vecchio che non si puo' leggere.
 _FUNDAMENTALS_SCHEMA_VERSION = 7
 _SCHEMA_VERSION_KEY = "_schema_version"
 
 
 # ─── Generic UPSERT helper ──────────────────────────────────────────────────
-def _upsert(db: Session, ticker: str, kind: str, payload: str) -> None:
+def _upsert(
+    db: Session, ticker: str, kind: str, payload: str, fetched_at: float | None = None
+) -> None:
     """SQLAlchemy `merge`-equivalent without needing the model's PK injection.
-    Reads the row by composite key and updates in place if present."""
+    Reads the row by composite key and updates in place if present.
+    `fetched_at` (epoch) mantiene la data di una riga ritoccata e non riletta."""
     existing = db.execute(
         select(FetchCache).where(
             FetchCache.ticker == ticker, FetchCache.kind == kind
         )
     ).scalar_one_or_none()
-    now = datetime.now(UTC)
+    now = datetime.now(UTC) if fetched_at is None else datetime.fromtimestamp(fetched_at, UTC)
     if existing is None:
         db.add(FetchCache(ticker=ticker, kind=kind, payload=payload, fetched_at=now))
     else:
@@ -224,12 +228,14 @@ def _is_payload_too_partial(d: dict[str, Any]) -> bool:
     return not (has_micro or has_profile)
 
 
-def write_fundamentals(db: Session, fundamentals: Fundamentals) -> None:
+def write_fundamentals(
+    db: Session, fundamentals: Fundamentals, *, fetched_at: float | None = None
+) -> None:
     """UPSERT this stock's Fundamentals into the L2 cache."""
     obj = asdict(fundamentals)
     obj[_SCHEMA_VERSION_KEY] = _FUNDAMENTALS_SCHEMA_VERSION
     payload = json.dumps(obj, default=str)
-    _upsert(db, fundamentals.ticker, KIND_FUNDAMENTALS, payload)
+    _upsert(db, fundamentals.ticker, KIND_FUNDAMENTALS, payload, fetched_at)
 
 
 def read_fundamentals(

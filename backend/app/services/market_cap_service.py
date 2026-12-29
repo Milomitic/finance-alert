@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Stock
-from app.services.currency_units import scale_minor_to_major
+from app.services.yf_fast_info import fast_info
 
 
 @dataclass
@@ -39,18 +39,15 @@ def _fetch_market_cap(ticker: str) -> int | None:
     """Wrapped for monkeypatching in tests. Returns market cap in the stock's
     base currency (or None on failure).
 
-    Quirk: yfinance reports LSE-listed stocks (".L") with currency "GBp"
-    (pence/penny) instead of "GBP" (pounds). The price IS in pence (e.g.
-    HSBA.L last=1359.4 pence) so the marketCap is also in pence. We divide
-    by 100 to bring it back to pounds — otherwise HSBA shows ~£23 trillion
-    instead of the real ~£233 billion.
+    ⚠️ Niente conversione dei pence qui (FA-214): fino a yfinance 1.8 la
+    capitalizzazione di un titolo `.L` arrivava in pence e la dividevamo noi;
+    dalla 1.9 la converte la libreria, e una seconda divisione farebbe valere
+    Londra 100 volte meno. Il minimo sta in `pyproject.toml`.
     """
     import yfinance as yf
 
-    t = yf.Ticker(ticker)
-    fi: Any = t.fast_info
+    fi: Any = fast_info(yf.Ticker(ticker))
     raw: Any = None
-    currency: str | None = None
     # yfinance 1.x: keys are camelCase ("marketCap"). Older 0.2.x used snake_case
     # ("market_cap"). Try both for forward/backward compat. Use .get() (not [k])
     # because the FastInfo dict raises on unknown keys.
@@ -61,10 +58,6 @@ def _fetch_market_cap(ticker: str) -> int | None:
                 break
         except Exception:  # noqa: BLE001
             continue
-    try:
-        currency = fi.get("currency")
-    except Exception:  # noqa: BLE001
-        currency = None
     if raw is None:
         return None
     try:
@@ -73,9 +66,7 @@ def _fetch_market_cap(ticker: str) -> int | None:
         return None
     if cap <= 0:
         return None
-    # GBp / GBX (London pence) → /100 to pounds; anything else passes through
-    # (single owner of the rule: currency_units).
-    return int(scale_minor_to_major(currency, cap))
+    return int(cap)
 
 
 def refresh_market_caps(db: Session) -> MarketCapRefreshResult:

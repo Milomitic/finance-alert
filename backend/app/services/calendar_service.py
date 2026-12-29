@@ -61,7 +61,7 @@ class EarningsEvent:
     #: None = valuta mancante o senza cambio. Mai parita'.
     market_cap_usd: float | None = None
     #: Ricavi ed EPS hanno valute loro, e la stima dei ricavi puo' averne una
-    #: diversa dal pubblicato (`valute_trimestrale`).
+    #: diversa dal pubblicato (`valute_scheda`).
     revenue_currency: str | None = None
     revenue_estimate_currency: str | None = None
     eps_currency: str | None = None
@@ -244,7 +244,7 @@ def _earnings_for_stock(
     earnings_growth = cached.micro.earnings_growth if cached.micro else None
     # Senza rete, come tutto il percorso del calendario.
     market_cap_usd = to_usd_cached(stock.market_cap, stock.currency)
-    valute = stock_fundamentals_service.valute_trimestrale(cached, stock.currency)
+    valute = stock_fundamentals_service.valute_scheda(cached, stock.currency)
     eps_usd_rate = to_usd_cached(1.0, valute.eps)
 
     def _make(
@@ -270,7 +270,7 @@ def _earnings_for_stock(
             market_cap=stock.market_cap,
             currency=stock.currency,
             market_cap_usd=market_cap_usd,
-            revenue_currency=valute.ricavi,
+            revenue_currency=valute.ricavi_pubblicati,
             revenue_estimate_currency=valute.ricavi_stimati,
             eps_currency=valute.eps,
             eps_usd_rate=eps_usd_rate,

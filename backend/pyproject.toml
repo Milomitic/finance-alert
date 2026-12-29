@@ -22,7 +22,9 @@ dependencies = [
     "lxml>=5.1",
     "httpx>=0.27",
     "python-multipart>=0.0.31",
-    "yfinance>=1.3.0",
+    # >=1.9.0: ricavi ed EPS di bilancio dai codici nuovi di Yahoo, e
+    # `fast_info.market_cap` gia' in sterline (vedi market_cap_service).
+    "yfinance>=1.9.0",
     "numpy>=2.4.4",
     "requests>=2.31",
     "urllib3>=2.8.0",

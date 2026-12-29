@@ -36,6 +36,7 @@ from loguru import logger
 from app.core import chiusure_borsa
 from app.services import live_quote_l2
 from app.services.currency_units import is_minor_unit, scale_minor_to_major
+from app.services.yf_fast_info import fast_info
 
 
 @dataclass
@@ -662,7 +663,7 @@ def _fetch_fresh(ticker: str, *, allow_remote_today_fetch: bool = True) -> LiveQ
 
     try:
         t = yf.Ticker(ticker)
-        fi: Any = t.fast_info
+        fi: Any = fast_info(t)
         # last_price / lastPrice — key spelling differs across versions
         last = _safe_float(fi.get("lastPrice")) if hasattr(fi, "get") else None
         if last is None:

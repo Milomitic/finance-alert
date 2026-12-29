@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { type ParametriStudio, parametriDaUrl } from "@/lib/studio";
+import { type ParametriStudio, parametriDaUrl, urlDaParametri } from "@/lib/studio";
 
 /* FA-199: il modulo dello Studio scritto come la domanda. */
 
@@ -56,6 +56,20 @@ describe("ModuloStudio", () => {
     expect(screen.getByRole("button", { name: "Calcola" })).toBeDisabled();   // serie non ancora scelta
     fireEvent.change(screen.getByLabelText("Serie macro"), { target: { value: "CPIAUCSL" } });
     expect(screen.getByRole("button", { name: "Calcola" })).toBeEnabled();
+  });
+
+  it("per le macro la sorpresa e' contro il consenso (FA-204)", () => {
+    monta("simbolo=^GSPC&modello=evento&tipo=macro&serie=CPIAUCSL");
+    expect(screen.queryByLabelText("Esito delle trimestrali")).toBeNull();
+    const scelta = screen.getByLabelText("Esito contro il consenso");
+    expect(within(scelta).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["tutti", "sopra il consenso", "sotto il consenso"]);
+    fireEvent.change(scelta, { target: { value: "sopra" } });
+    expect(ultima?.sorpresa).toBe("sopra");
+    // Passando alle trimestrali il valore delle macro non viaggia piu'. Il
+    // menu non basta a dirlo: con un valore sconosciuto mostra la prima voce.
+    fireEvent.change(screen.getByLabelText("Evento"), { target: { value: "trimestrali" } });
+    expect(urlDaParametri(ultima!).get("sorpresa")).toBeNull();
   });
 
   it("senza simbolo non si calcola; il simbolo suggerisce titoli e mercati", async () => {

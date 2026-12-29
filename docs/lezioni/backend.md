@@ -693,3 +693,90 @@ after a restart. Rules of the layer:
 callers must stay bounded, background callers (the sweep) pass `None`.
 
 ---
+
+## ⚠️ I ricavi di bilancio spariti da Yahoo, con ogni sonda verde (FA-214, 2026-12-29)
+
+A inizio dicembre Yahoo ha spostato ricavi, EPS e medie delle azioni su codici nuovi
+(`EQ2CG`, `EQ4P8`, ...). I nomi vecchi rispondono ancora, vuoti: nessun errore, nessun
+429, l'utile netto presente. In produzione il 29 dicembre c'erano 0 ricavi su 4.735
+righe annuali e 0 su 5.017 trimestrali, e la crescita a cinque anni, che entra nel
+punteggio Growth, mancava a tutti. La sonda dei fondamentali legge `Ticker.info`, che
+funzionava. Ora `probe_yfinance_income_stmt` pretende le tre righe che leggiamo.
+
+La correzione della libreria e' in yfinance 1.9.0. L'aggiornamento portava due
+regressioni silenziose, trovate confrontando le due versioni sugli stessi titoli:
+
+- `fast_info.market_cap` dei titoli in pence e' gia' convertito: la nostra divisione
+  avrebbe fatto valere Londra 100 volte meno;
+- la proprieta' `earnings_dates` scarica 12 righe e non piu' 25: storico degli EPS e
+  crescita a cinque anni dimezzati.
+
+**Il confronto coi valori salvati a settembre, prima del guasto, ha trovato cio' che i
+test non potevano.** Su 93 titoli, in maggioranza esteri, 9 societa' finanziarie
+(Barclays, HSBC, UniCredit, SMFG...) non hanno piu' il totale, e «Operating Revenue»
+vale esattamente il totale di prima. Per JPMorgan pero' i due differiscono (169 contro
+178 miliardi nel 2024): prendere sempre l'operativo sarebbe stato sbagliato. Regola in
+`_riga_ricavi`. Restano fuori dal 2% pochi titoli in cui e' cambiata la definizione
+(Berkshire, AXA).
+
+Le schede vuote in cache si riempiono con `completa_bilanci` (120 ogni mezz'ora). Gira nel
+processo dell'app perche' la cache servita e' la sua L1.
+
+**Le prime due stesure riscaricavano la scheda intera, e la danneggiavano.** yfinance
+nasconde gli errori e rende tabelle vuote: con l'endpoint dei bilanci giu' il lavoro
+avrebbe tolto l'utile netto a 60 schede ogni mezz'ora scrivendo «completate». Aggiunto un
+controllo su cio' che non si doveva perdere, restavano fuori profilo, trimestrali di
+Finnhub, insider. L'elenco non finiva perche' era sbagliato il disegno: ora si innestano
+i soli due conti economici (`innesta_bilanci`) e il resto non viene toccato.
+
+**Una sonda puo' leggere una copia.** yfinance tiene in memoria le risposte ai bilanci
+(`YfData.cache_get`, 64 voci, indirizzo che cambia una volta al giorno), anche quelle
+vuote: la sonda la svuota prima di leggere, o resterebbe verde durante il guasto.
+
+Per PBR, VALE e 0981.HK i rendiconti arrivano in dollari mentre `financialCurrency` dice
+real o yuan: corretto con FA-217, qui sotto.
+⚠️ Per CPG.L, RTO.L, 0267.HK, 0868.HK e 0968.HK gli anni piu' vecchi dichiarano una valuta
+diversa, ma i valori sono GIA' convertiti in quella degli altri anni (hanno decimali che
+un bilancio non ha): convertirli di nuovo sarebbe un errore.
+
+---
+
+## La valuta la dichiara la fonte, e l'avevamo dedotta (FA-217, 2026-12-29)
+
+FA-213 aveva scritto una regola che capiva la valuta di EPS e stime dai rapporti fra le
+cifre, perche' «yfinance non lo dichiara». Era falso: la colonna `currency` stava gia' nelle
+tabelle delle stime che scaricavamo (`earningsCurrency` e `revenueCurrency` di Yahoo, anche in
+yfinance 1.8). Solo il `currencyCode` accanto a ogni cifra dei conti viene scartato.
+
+Confronto sui 366 titoli dove poteva esserci differenza (rendiconti o quotazione non in
+dollari, piu' quelli con stime lontane dai ricavi): i conti la dichiarano sempre, le stime
+per 360. La deduzione sbagliava l'EPS di 10 titoli (HMC, PRU.L, PRX.AS e sette di Hong Kong) e
+la stima dei ricavi di 10 (GFI in rand, ITH.L in dollari canadesi, PRU.L, gli stessi sette). Si
+asteneva sotto un rapporto di 4 fra le due valute, che e' proprio dove stanno quasi tutti, e
+conosceva solo due candidate: per SMIC, quotata in dollari di Hong Kong e coi totali in yuan,
+la risposta era una terza.
+
+La scheda Fondamentali metteva la valuta dei rendiconti su tutto. Ora una per famiglia di cifre
+(`valute_scheda`), e dove due differiscono niente crescita, colore o asse in comune: per PBR il
+ricavo stimato e' in reais e quello dei conti in dollari.
+
+**La valuta segue la FONTE della cifra, non il suo nome.** La prima stesura dava al ricavo
+pubblicato di una trimestrale la valuta dei conti, «sono entrambi ricavi». Ma quello lo manda
+Finnhub: per VALE 53 miliardi di reais diventavano 53 miliardi di dollari, in verde contro una
+stima di 11. L'ha trovato la rilettura, sulla scheda vera; il test che lo fissava era stato
+appena sostituito con un altro titolo.
+
+**Allargare chi un lavoro tocca cambia cio' che puo' rompere.** `completa_bilanci` rileggeva
+solo schede senza ricavi, e non poteva perderli. Con la valuta da aggiungere le tocca tutte, e
+un Yahoo guasto a meta' avrebbe cancellato ricavi buoni scrivendo «completate». Chi ha i conti
+ora riceve le sole valute.
+
+La valuta dei conti si legge ascoltando la risposta che yfinance riceve per costruire la
+tabella (`_ascolta_valuta_conti`): nessuna richiesta in piu', ma il nome del metodo e' interno.
+Se un aggiornamento lo cambia i conti si leggono lo stesso, e
+`test_ogni_cifra_porta_la_valuta_che_yahoo_le_dichiara` diventa rosso.
+
+**Prima di dedurre un dato, guardare la risposta grezza della fonte**, non solo cio' che la
+libreria ne tiene.
+
+---

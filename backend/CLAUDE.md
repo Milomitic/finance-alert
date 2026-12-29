@@ -196,6 +196,14 @@ Storia: docs/lezioni/backend.md § «Two-tier cache».
   produzione cancella la cache): per simulare un riavvio in un test usa `_CACHE.clear()`.
 - **Mai persistere le risposte d'errore**: un guasto transitorio avvelenerebbe la
   cache per 24 ore attraverso i riavvii.
+- Per rinnovare schede gia' in cache non si alza `_FUNDAMENTALS_SCHEMA_VERSION` (l'intero
+  universo si riscaricherebbe in un colpo): si fa come `completa_bilanci`, un lotto per
+  volta dentro il processo dell'app. Uno script nel pod scriverebbe L2, e l'app
+  continuerebbe a servire la sua L1. yfinance rende tabelle vuote al posto degli errori:
+  si INNESTA il solo pezzo che manca (`innesta_bilanci`), non si rilegge la scheda intera,
+  e chi ha gia' i ricavi riceve le sole valute.
+- yfinance tiene in memoria fino a mezzanotte UTC le risposte ai bilanci, anche vuote
+  (`YfData.cache_get`): una sonda la svuota prima di leggere.
 - `live_quote_service` HA un L2 (`live_quote_l2`, `kind="live_quote"`): una quote
   arrivava a 43-50 s sotto il rate limit di Yahoo. È un PAVIMENTO, mai la fonte di
   verità: si legge solo quando il percorso vivo non può rispondere ORA (breaker
@@ -271,6 +279,13 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   VALORE (una volta sola, all'ingest). Non sono intercambiabili: eseguire la seconda
   due volte è il bug ×100 al contrario. `seed_service` normalizza al confine (come
   `canonical_country`), altrimenti il prossimo import CSV disfa la riparazione.
+- **yfinance ≥ 1.9 (FA-214)**: `fast_info.market_cap` di Londra arriva gia' in sterline,
+  il PREZZO ancora in pence. Nessuna divisione in `market_cap_service`.
+  `fast_info` si legge solo da `app/services/yf_fast_info.py` (deprecato, un avviso a
+  ogni titolo); gli EPS trimestrali con `get_earnings_dates(limit=25)`, non con la
+  proprieta' `earnings_dates` (12 righe).
+- I ricavi di bilancio sono UNA serie intera, «Total Revenue» o «Operating Revenue»
+  (`_riga_ricavi`): mai una per anno, le due definizioni differiscono.
 - I titoli `.L` hanno `ohlcv_in_pounds = true` e i numeri sono già in sterline: prima
   di «correggere» un bug dei pence, confronta col range dei titoli già etichettati GBP.
 - `fx_service`: una valuta irrisolvibile è SCONOSCIUTA e il chiamante non mostra niente.
@@ -278,10 +293,12 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   `stock.market_cap` è nella valuta di quotazione (lo screener ordina su
   `stock_service.market_cap_usd_expr`; `risk.py` contava come mega-cap stabili titoli
   che non lo erano).
-- Il ricavo pubblicato e' nella valuta dei rendiconti (`financial_currency`), non in
-  quella di quotazione. EPS e stime di norma anche, ma non sempre (ADR giapponesi,
-  coreani e di Taiwan, VALE): decide `stock_fundamentals_service.valute_trimestrale`
-  (FA-213). Una stima di ricavo a 0 e' una stima che manca.
+- Conti, EPS delle trimestrali e stime di ricavo hanno ciascuno la valuta che DICHIARA
+  Yahoo: `stock_fundamentals_service.valute_scheda` (FA-217). Non si deduce dai numeri e
+  non e' quella di quotazione; `financial_currency` vale per i totali a dodici mesi di
+  `micro` e per il ricavo PUBBLICATO di una trimestrale, che viene da Finnhub (VALE: conti
+  in dollari, pubblicato in reais). Due cifre in valute diverse non si confrontano;
+  ignota = cifra nuda. Una stima di ricavo a 0 e' una stima che manca.
 - Letture del catalogo per ticker:
   `select(Stock).where(Stock.ticker == ticker).limit(1)` + `.scalars().first()`, non
   `scalar_one_or_none()`. I duplicati sono risolti e vietati da

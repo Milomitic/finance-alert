@@ -130,7 +130,7 @@ const CATEGORIES: {
     ops: ["ohlcv", "market_cap", "live_quote"] },
   { key: "fundamentals", label: "Fondamentali", desc: "Income statement · info · micro-dati",
     Icon: FileSpreadsheet, tint: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60",
-    ops: ["fundamentals"] },
+    ops: ["fundamentals", "income_stmt"] },
   { key: "news", label: "News", desc: "Articoli e headline per ticker",
     Icon: Newspaper, tint: "bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/60",
     ops: ["news"] },

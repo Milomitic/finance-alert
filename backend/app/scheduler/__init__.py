@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.scheduler.jobs.archivia_consenso_macro import run_archivia_consenso_macro
 from app.scheduler.jobs.archivio_non_prezzo import run_archivia_fondamentali, run_archivia_opzioni
 from app.scheduler.jobs.cleanup_orphan_scans_job import run_cleanup_orphan_scans
+from app.scheduler.jobs.completa_bilanci import run_completa_bilanci
 from app.scheduler.jobs.costi_tipici import run_costi_tipici
 from app.scheduler.jobs.db_backup import run_db_backup
 from app.scheduler.jobs.dedupe_stocks_job import run_dedupe_stocks
@@ -268,6 +269,15 @@ def get_scheduler() -> BackgroundScheduler:
             run_riscalda_dettagli,
             trigger=IntervalTrigger(minutes=5),
             id="riscalda_dettagli",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+        # FA-214: le schede rimaste senza ricavi ne' EPS, un lotto per volta.
+        _scheduler.add_job(
+            run_completa_bilanci,
+            trigger=IntervalTrigger(minutes=30),
+            id="completa_bilanci",
             replace_existing=True,
             max_instances=1,
             coalesce=True,

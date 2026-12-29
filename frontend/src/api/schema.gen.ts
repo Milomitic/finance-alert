@@ -977,6 +977,9 @@ export interface FundamentalsOut {
   curr_fy_eps_estimate?: number | null;
   curr_fy_revenue_estimate?: number | null;
   financial_currency?: string | null;
+  statement_currency?: string | null;
+  revenue_estimate_currency?: string | null;
+  eps_currency?: string | null;
   micro?: MicroDataOut;
   profile?: CompanyProfileOut;
   insiders?: InsiderTransactionOut[];
