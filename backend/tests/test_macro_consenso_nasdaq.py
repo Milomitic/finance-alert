@@ -6,11 +6,13 @@ qualunque giorno. Il punto delicato e' che il CPI compare due volte col nome
 from datetime import UTC, date, datetime
 
 import pytest
+from loguru import logger
 from sqlalchemy.orm import Session
 
 from app.models.macro import MacroConsenso, MacroObservation, MacroSeries
 from app.scheduler.jobs import archivia_consenso_macro as job
 from app.scripts import backfill_consenso_macro as bf
+from app.services import data_source_metrics, source_catalog
 from app.services import macro_consenso_service as arch
 from app.services import nasdaq_consensus as nq
 
@@ -239,7 +241,7 @@ def test_il_job_non_si_ferma_se_una_fonte_e_giu(monkeypatch, db: Session) -> Non
 
     giorni_letti: list[list[date]] = []
 
-    def nasdaq(_db, giorni):
+    def nasdaq(_db, giorni, **_kw):
         giorni_letti.append(giorni)
         return 2, [giorni[0]]
 
@@ -249,7 +251,7 @@ def test_il_job_non_si_ferma_se_una_fonte_e_giu(monkeypatch, db: Session) -> Non
     assert len(giorni_letti) == 1 and len(giorni_letti[0]) == job.GIORNI_NASDAQ
     assert giorni_letti[0] == sorted(giorni_letti[0])
 
-    def nasdaq_giu(_db, giorni):
+    def nasdaq_giu(_db, giorni, **_kw):
         raise RuntimeError("503")
 
     monkeypatch.setattr(job.macro_consenso_service, "archivia", lambda _db: 1)
@@ -269,3 +271,111 @@ def test_il_comando_passa_le_date_e_stampa_i_mancanti(monkeypatch, capsys) -> No
     bf.main()
     assert visti == [(date(2024, 1, 1), date(2024, 3, 31), 0.0)]
     assert "7 rilasci" in capsys.readouterr().out
+
+
+# ── il guasto si vede (FA-219) ────────────────────────────────────────────
+
+
+def _fonte():
+    righe = [m for m in data_source_metrics.snapshot() if (m.source, m.op) == ("nasdaq", "calendar")]
+    return righe[0] if righe else None
+
+
+@pytest.fixture
+def _metriche_pulite():
+    data_source_metrics.reset()
+    yield
+    data_source_metrics.reset()
+
+
+def _giro(monkeypatch, db: Session, guasti: set[int]) -> None:
+    """Il job vero coi suoi quattro giorni; `guasti` sono le letture che falliscono."""
+    class _Ctx:
+        def __enter__(self):
+            return db
+
+        def __exit__(self, *a):
+            return False
+
+    letture: list[date] = []
+
+    def leggi(g: date):
+        letture.append(g)
+        if len(letture) - 1 in guasti:
+            raise TimeoutError("read timed out")
+        return []
+
+    monkeypatch.setattr(job.db_module, "SessionLocal", lambda: _Ctx())
+    monkeypatch.setattr(job.macro_consenso_service, "archivia", lambda _db: 0)
+    monkeypatch.setattr(nq, "eventi_del_giorno", leggi)
+    job.run_archivia_consenso_macro()
+    assert len(letture) == job.GIORNI_NASDAQ
+
+
+@pytest.mark.parametrize(("guasti", "salute", "ok", "ko"), [
+    (set(), "healthy", 4, 0),
+    # L'ultimo giorno letto risponde: il giro resta «parziale», non «sano».
+    ({0, 1, 2}, "degraded", 1, 3),
+    ({0, 1, 2, 3}, "failing", 0, 4),
+])
+def test_il_giro_del_job_si_vede_in_diagnostica(
+    monkeypatch, db: Session, _metriche_pulite, guasti, salute, ok, ko,
+) -> None:
+    _giro(monkeypatch, db, guasti)
+    f = _fonte()
+    assert f is not None
+    assert (f.health, f.success, f.failure) == (salute, ok, ko)
+    assert f.last_failure_reason == ("TimeoutError: read timed out" if ko else None)
+
+
+def test_il_riempimento_non_scrive_i_contatori_dell_app(db: Session, _metriche_pulite) -> None:
+    """E' un processo a parte: persisterebbe il file coi soli suoi contatori."""
+    def leggi(_g):
+        raise TimeoutError
+
+    bf.run(date(2026, 9, 11), date(2026, 9, 11), pausa=0, leggi=leggi, db=db)
+    assert data_source_metrics.snapshot() == []
+
+
+def test_la_fonte_e_in_catalogo() -> None:
+    """Senza, la Diagnostica non la mostrerebbe."""
+    assert ("nasdaq", "calendar") in {(s.source, s.op) for s in source_catalog.KNOWN_SOURCES}
+
+
+def test_un_giorno_mancante_dice_perche(db: Session) -> None:
+    righe: list[str] = []
+    presa = logger.add(lambda m: righe.append(str(m)), level="WARNING")
+    try:
+        def leggi(_g):
+            raise TimeoutError("read timed out")
+
+        arch.archivia_nasdaq(db, [date(2026, 9, 11)], leggi=leggi)
+    finally:
+        logger.remove(presa)
+    assert any("2026-09-11" in r and "TimeoutError: read timed out" in r for r in righe), righe
+
+
+def _riempi(db: Session, guasti: set[int]) -> tuple[list[date], list[date]]:
+    """Trenta feriali; `guasti` sono le posizioni che non rispondono."""
+    giorni = bf.giorni_feriali(date(2026, 8, 3), date(2026, 9, 11))
+    assert len(giorni) == 30
+    letti: list[date] = []
+
+    def leggi(g: date):
+        letti.append(g)
+        if giorni.index(g) in guasti:
+            raise TimeoutError
+        return []
+
+    _n, mancanti = bf.run(giorni[0], giorni[-1], pausa=0, leggi=leggi, db=db)
+    return letti, mancanti
+
+
+def test_il_riempimento_si_ferma_su_una_fonte_muta(db: Session) -> None:
+    letti, mancanti = _riempi(db, set(range(30)))
+    assert len(letti) == len(mancanti) == bf.MAX_MANCANTI_DI_FILA == 10
+
+
+def test_un_giorno_buono_azzera_il_conto(db: Session) -> None:
+    letti, mancanti = _riempi(db, set(range(30)) - {9, 19, 29})
+    assert (len(letti), len(mancanti)) == (30, 27)

@@ -7,7 +7,8 @@ archiviato si completa e non si duplica. Si lancia nel pod:
     kubectl exec -i -n finance-alert finance-alert-finance-alert-0 -- \
         python -m app.scripts.backfill_consenso_macro --dal 2023-01-01
 
-Alla fine dice quanti giorni la fonte NON ha servito: si rilanciano con lo
+Si ferma dopo dieci giorni di fila senza risposta. Alla fine dice quanti
+giorni la fonte NON ha servito: si rilanciano con lo
 stesso comando, e i giorni gia' presenti costano una richiesta e nient'altro.
 """
 from __future__ import annotations
@@ -20,6 +21,10 @@ from loguru import logger
 
 from app.core.db import SessionLocal
 from app.services import macro_consenso_service
+
+#: Tanti giorni mancanti uno dopo l'altro vogliono dire che la fonte non
+#: risponde: a 20 s l'uno, tre anni a vuoto erano ore (FA-219).
+MAX_MANCANTI_DI_FILA = 10
 
 
 def giorni_feriali(dal: date, al: date) -> list[date]:
@@ -36,11 +41,15 @@ def run(dal: date, al: date, *, pausa: float = 0.3, leggi=None, db=None) -> tupl
     if db is None:
         with SessionLocal() as sessione:
             return run(dal, al, pausa=pausa, leggi=leggi, db=sessione)
-    totale, mancanti = 0, []
+    totale, mancanti, di_fila = 0, [], 0
     for i, g in enumerate(giorni_feriali(dal, al)):
         n, m = macro_consenso_service.archivia_nasdaq(db, [g], leggi=leggi)
         totale += n
         mancanti += m
+        di_fila = di_fila + 1 if m else 0
+        if di_fila >= MAX_MANCANTI_DI_FILA:
+            logger.error(f"[backfill consenso] fermato a {g}: {di_fila} giorni di fila senza risposta")
+            break
         if i % 50 == 0:
             logger.info(f"[backfill consenso] {g}: {totale} rilasci finora, {len(mancanti)} giorni mancanti")
         if pausa:

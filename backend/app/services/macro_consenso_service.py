@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime, timedelta
 
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -119,12 +120,14 @@ def archivia_nasdaq(
     *,
     leggi=None,
     adesso: datetime | None = None,
+    errori: list[str] | None = None,
 ) -> tuple[int, list[date]]:
     """I consensi di Nasdaq per ciascuno dei `giorni`, nell'archivio.
 
     Rende (rilasci scritti o completati, giorni che la fonte non ha servito).
     Una riga gia' archiviata da Forexfactory resta sua: Nasdaq aggiunge solo
-    cio' che manca, piu' la stima sull'anno che Forexfactory non porta. Una
+    cio' che manca, piu' la stima sull'anno che Forexfactory non porta.
+    In `errori` finisce il motivo di ogni giorno mancante. Una
     riga a un giorno di distanza e' lo stesso rilascio — le due fonti datano
     in fusi diversi le uscite asiatiche ed europee.
     """
@@ -140,7 +143,11 @@ def archivia_nasdaq(
     for giorno in giorni:
         try:
             eventi = leggi(giorno)
-        except Exception:  # noqa: BLE001 — il giorno si dichiara mancante, gli altri vanno avanti
+        except Exception as e:  # noqa: BLE001 — il giorno si dichiara mancante, gli altri vanno avanti
+            motivo = f"{type(e).__name__}: {e}"
+            logger.warning(f"[consenso] Nasdaq {giorno}: {motivo}")
+            if errori is not None:
+                errori.append(motivo)
             mancanti.append(giorno)
             continue
         for etichetta, (paese, nome, misura) in nq.NASDAQ_MAP.items():
