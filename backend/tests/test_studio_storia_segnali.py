@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
+import time
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -158,13 +161,77 @@ def test_uscito_bene_senza_risultato_e_un_fallimento(client, lanci):
     assert len(lanci) == 1
 
 
-def test_un_processo_che_non_finisce_viene_fermato(client, lanci, monkeypatch):
-    orologio = [1000.0]
-    monkeypatch.setattr(rs.time, "monotonic", lambda: orologio[0])
+def test_un_processo_appeso_viene_fermato_senza_che_nessuno_chieda(client, lanci, monkeypatch):
+    monkeypatch.setattr(rs, "TEMPO_MASSIMO_S", 0.05)
     _chiedi(client)
-    orologio[0] += rs.TEMPO_MASSIMO_S + 1
-    assert _chiedi(client)["stato"] == "fallito"
+    limite = time.monotonic() + 5
+    while not lanci[0][1].ucciso and time.monotonic() < limite:
+        time.sleep(0.01)
     assert lanci[0][1].ucciso
+    assert _chiedi(client)["stato"] == "fallito"
+
+
+def test_una_riprova_trovata_occupata_non_si_perde(client, db, lanci):
+    _titolo(db, "ENEL.MI")
+    _chiedi(client)
+    lanci[0][1].codice = 1
+    assert _chiedi(client)["stato"] == "fallito"
+    assert _chiedi(client, simbolo="ENEL.MI")["stato"] == "in_preparazione"
+    assert _chiedi(client, riprova=1)["stato"] == "occupato"
+    _scrivi(db, [], ticker="ENEL.MI")
+    lanci[1][1].codice = 0
+    assert _chiedi(client)["stato"] == "in_preparazione"
+
+
+def test_due_richieste_insieme_lanciano_un_solo_processo(monkeypatch):
+    fatti: list[str] = []
+
+    def lento(ticker: str) -> Finto:
+        time.sleep(0.2)
+        fatti.append(ticker)
+        return Finto()
+
+    monkeypatch.setattr(rs, "_lancia", lento)
+    monkeypatch.setattr(rs, "leggi", lambda db, ticker: None)
+    via = threading.Barrier(2)
+    stati: list[str] = []
+
+    def chiedi(ticker: str) -> None:
+        via.wait()
+        stati.append(rs._stato(None, ticker, puo_avviare=True, riprova=False)[0])
+
+    fili = [threading.Thread(target=chiedi, args=(t,)) for t in ("AAA", "BBB")]
+    for f in fili:
+        f.start()
+    for f in fili:
+        f.join(timeout=10)
+    assert len(fatti) == 1 and sorted(stati) == ["in_preparazione", "occupato"]
+
+
+def test_il_processo_si_lancia_a_priorita_bassa(monkeypatch):
+    chiamate: list[tuple] = []
+    monkeypatch.setattr(rs.subprocess, "Popen", lambda args, **kw: chiamate.append((args, kw)))
+    monkeypatch.setattr(rs.subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x4000, raising=False)
+    rs._lancia("ENI.MI")
+    args, kw = chiamate[0]
+    assert args[1:] == ["-m", "app.scripts.replay_segnali_titolo", "ENI.MI"]
+    assert kw["creationflags"] == 0x4000 and str(rs._APP.parent) in kw["env"]["PYTHONPATH"]
+    # Su Linux la priorita' la abbassa il figlio, quando e' eseguito come modulo.
+    principale = Path(script.__file__).read_text(encoding="utf-8").split('if __name__ == "__main__":')[1]
+    assert "_abbassa_priorita()" in principale
+
+
+def test_il_picco_di_memoria_e_quello_del_processo(tmp_path):
+    stato = tmp_path / "status"
+    stato.write_text("Name:\tpython\nVmPeak:\t999999 kB\nVmHWM:\t204800 kB\n")
+    assert script._picco_mib(stato) == 200.0
+    assert script._picco_mib(tmp_path / "non_esiste") is None
+
+
+def test_un_parametro_dei_segnali_cambia_l_impronta(monkeypatch):
+    prima = rs.impronta()
+    monkeypatch.setattr(settings, "signal_trend_maturity_weight", settings.signal_trend_maturity_weight + 1)
+    assert rs.impronta() != prima
 
 
 def test_un_lancio_che_non_parte_e_un_fallimento(client, monkeypatch):
@@ -335,8 +402,11 @@ def test_il_processo_lanciato_davvero_arriva_in_fondo(tmp_path, monkeypatch):
         _titolo(db, barre=N0 + 3)
     monkeypatch.setenv("DATABASE_URL", url)
     figlio = rs._lancia("ENI.MI")
-    assert isinstance(figlio, subprocess.Popen)
-    assert figlio.wait(timeout=180) == 0
+    try:
+        assert isinstance(figlio, subprocess.Popen)
+        assert figlio.wait(timeout=180) == 0
+    finally:
+        figlio.kill()
     with Session(motore) as db:
         dati, _quando = rs.leggi(db, "ENI.MI")
     assert dati["al"] == GIORNI[N0 + 2].isoformat()

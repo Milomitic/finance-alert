@@ -17,11 +17,11 @@ giorno (`signal_max_age_days`, mai allargata da un'interruzione).
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -142,23 +142,38 @@ def _impronta_di(file: Iterable[Path], radice: Path) -> str:
 
 
 @lru_cache(maxsize=1)
+def _impronta_dei_sorgenti() -> str:
+    return _impronta_di(_sorgenti(), _APP)
+
+
+def _parametri() -> str:
+    """I parametri `signal_*` entrano nella Forza e nei cancelli, e si cambiano
+    anche da variabile d'ambiente."""
+    return json.dumps({k: getattr(settings, k) for k in sorted(type(settings).model_fields)
+                       if k.startswith("signal_")}, default=str)
+
+
 def impronta() -> str:
     """`EMISSION_RULES_VERSION` si cambia a mano e nomina solo i cancelli: una
     correzione a un detector non la tocca."""
-    return _impronta_di(_sorgenti(), _APP)
+    return hashlib.sha256(f"{_impronta_dei_sorgenti()}{_parametri()}".encode()).hexdigest()[:16]
+
+
+class NonRigiocabile(ValueError):
+    """Il titolo non c'e' o la sua storia e' troppo corta."""
 
 
 def calcola_e_salva(db: Session, ticker: str) -> int:
     """Rigioca tutta la storia del titolo e la mette in `fetch_cache`. Rende
-    quante emissioni ha trovato; `ValueError` se non c'e' niente da rigiocare."""
+    quante emissioni ha trovato; `NonRigiocabile` se non c'e' niente da rigiocare."""
     stock = db.scalars(select(Stock).where(Stock.ticker == ticker).limit(1)).first()
     if stock is None:
-        raise ValueError(f"{ticker} non e' un titolo del catalogo")
+        raise NonRigiocabile(f"{ticker} non e' un titolo del catalogo")
     ohlcv = _load_ohlcv(db, stock.id, limit=_BARRE_MASSIME)
     # La transazione di lettura non resta aperta per i minuti del calcolo.
     db.rollback()
     if ohlcv is None or len(ohlcv) < scan.BARRE_FINESTRA:
-        raise ValueError(f"{ticker} ha meno di {scan.BARRE_FINESTRA} barre")
+        raise NonRigiocabile(f"{ticker} ha meno di {scan.BARRE_FINESTRA} barre")
     emissioni = replay(ohlcv)
     fetch_cache_store.write_replay_segnali(db, ticker, {
         "emissioni": [[e.detector, e.tono, e.giorno.isoformat()] for e in emissioni],
@@ -189,7 +204,8 @@ def leggi(db: Session, ticker: str) -> tuple[dict, float] | None:
 class _InCorso:
     ticker: str
     processo: subprocess.Popen
-    avviato: float
+    #: Lo ferma allo scadere del tempo anche se nessuno chiede piu' niente.
+    guardiano: threading.Timer
 
 
 _blocco = threading.Lock()
@@ -202,6 +218,8 @@ def azzera() -> None:
     """Dimentica il processo in corso e i falliti (per i test)."""
     global _in_corso
     with _blocco:
+        if _in_corso is not None:
+            _in_corso.guardiano.cancel()
         _in_corso = None
         _falliti.clear()
 
@@ -220,18 +238,15 @@ def _lancia(ticker: str) -> subprocess.Popen:
 
 
 def _raccogli(db: Session) -> None:
-    """Libera il posto se il processo e' finito o ha passato il tempo massimo."""
+    """Libera il posto se il processo e' finito (o lo ha fermato il guardiano)."""
     global _in_corso
     if _in_corso is None:
         return
     codice = _in_corso.processo.poll()
     if codice is None:
-        if time.monotonic() - _in_corso.avviato <= TEMPO_MASSIMO_S:
-            return
-        _in_corso.processo.kill()
-        _in_corso.processo.wait()
-        codice = -9
+        return
     finito, _in_corso = _in_corso, None
+    finito.guardiano.cancel()
     if codice != 0 or leggi(db, finito.ticker) is None:
         _falliti.add(finito.ticker)
         logger.warning(f"[replay_segnali] {finito.ticker}: calcolo fallito (uscita {codice})")
@@ -253,6 +268,8 @@ def _stato(db: Session, ticker: str, *, puo_avviare: bool,
         if not puo_avviare:
             return "non_calcolato", None
         if _in_corso is not None:
+            # La riprova resta chiesta: partira' appena il posto si libera.
+            _falliti.discard(ticker)
             return "occupato", None
         try:
             processo = _lancia(ticker)
@@ -261,7 +278,10 @@ def _stato(db: Session, ticker: str, *, puo_avviare: bool,
             logger.warning(f"[replay_segnali] {ticker}: il processo non parte: {e}")
             return "fallito", None
         _falliti.discard(ticker)
-        _in_corso = _InCorso(ticker, processo, time.monotonic())
+        guardiano = threading.Timer(TEMPO_MASSIMO_S, processo.kill)
+        guardiano.daemon = True
+        guardiano.start()
+        _in_corso = _InCorso(ticker, processo, guardiano)
         return "in_preparazione", None
 
 

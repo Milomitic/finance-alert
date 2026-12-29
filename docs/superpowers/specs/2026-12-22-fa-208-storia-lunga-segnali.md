@@ -87,7 +87,8 @@ segnale: l'ingresso è quella chiusura, senza sguardo al futuro.
   migrazione. Contiene le **date** di emissione di tutti i detector (non gli indici: una
   barra inserita o tolta da una riparazione li sposterebbe), l'ultima barra usata,
   `EMISSION_RULES_VERSION` e un'impronta dei sorgenti di `app/signals` e del replay.
-- Si ricalcola se cambiano la versione o l'impronta (la versione si cambia a mano e nomina
+- Si ricalcola se cambiano la versione o l'impronta (che dalla fetta 2 comprende anche
+  `app/indicators` e la calibrazione, che entra nella Forza; la versione si cambia a mano e nomina
   solo i cancelli: una correzione a un detector non la tocca), o dopo 30 giorni.
 - Un fallimento **non** va in `fetch_cache` (`backend/CLAUDE.md`): resta in memoria, e il
   calcolo riparte solo su richiesta esplicita, mai dall'aggiornamento della pagina.
@@ -105,7 +106,9 @@ segnale: l'ingresso è quella chiusura, senza sguardo al futuro.
   entrerebbero giorni che non possono avere casi.
 - `riprova=1` rilancia un calcolo fallito.
 - 404 per un simbolo che non è un titolo; 422, con la ragione, per i detector sui
-  fondamentali e per quelli in `NON_EMESSI` (`adx_confirmation`: direbbe «0 casi»).
+  fondamentali e per quelli in `NON_EMESSI` (`adx_confirmation`: direbbe «0 casi»);
+  dalla fetta 2 anche per un titolo con meno di 260 barre. Un processo che non finisce
+  in 30 minuti viene fermato da un guardiano e conta come fallito.
 - Con un token del server MCP (sola lettura) non avvia calcoli: senza cache risponde
   `non_calcolato`.
 - A risposta `pronto` registra il tentativo `dopo_segnale` col `detector` e il `tono`
@@ -186,5 +189,5 @@ Nessuna.
 Le fette 3 e successive richiedono FA-202 fetta 3 unita (la pagina).
 
 - [x] Fetta 1 — Replay di un titolo: estrazione a comportamento invariato delle regole di `evaluate_signals` e funzione pura che le usa; file: `backend/app/signals/signal_scan_service.py`, `backend/app/services/replay_segnali_service.py`; test: `backend/tests/test_replay_segnali.py` (parità con `evaluate_signals` e `mature_outcomes` giorno per giorno con orologio e barre del giorno, ogni regola del criterio 1 che morde, nessun segnale su un titolo fermo, allungando la serie i casi già emessi restano), più la suite dei segnali invariata; ~220 righe
-- [ ] Fetta 2 — Processo, cache e API: script, lancio a priorità bassa uno alla volta, `fetch_cache`, rotta `storia_segnali` con i cinque stati, schema e tipi rigenerati, tempo e picco di memoria nel log; file: `backend/app/scripts/replay_segnali_titolo.py`, `backend/app/services/replay_segnali_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`, `frontend/src/api/schema.gen.ts`; test: `backend/tests/test_studio_storia_segnali.py` (stati, un solo processo, ricalcolo al cambio di versione o impronta, un fallito non riparte da solo, base dai soli giorni rigiocati, verdetto solo all'orizzonte proprio, 404 e i due 422, il token di sola lettura non avvia, tentativo registrato a `pronto`); ~320 righe
+- [x] Fetta 2 — Processo, cache e API: script, lancio a priorità bassa uno alla volta, `fetch_cache`, rotta `storia_segnali` con i cinque stati, schema e tipi rigenerati, tempo e picco di memoria nel log; file: `backend/app/scripts/replay_segnali_titolo.py`, `backend/app/services/replay_segnali_service.py`, `backend/app/api/studio.py`, `backend/app/schemas/studio.py`, `frontend/src/api/schema.gen.ts`; test: `backend/tests/test_studio_storia_segnali.py` (stati, un solo processo, ricalcolo al cambio di versione o impronta, un fallito non riparte da solo, base dai soli giorni rigiocati, verdetto solo all'orizzonte proprio, 404 e i due 422, il token di sola lettura non avvia, tentativo registrato a `pronto`); ~320 righe
 - [ ] Fetta 3 — La sezione nella pagina: apertura (anche da `storia=1`), attesa con aggiornamento, quattro celle, i due limiti, una riga `replay_segnali` nel seme e la rotta del gate con la sezione aperta; file: `frontend/src/api/studio.ts`, `frontend/src/api/tipi.verifica.ts` (rigenerato), `frontend/src/components/studio/StoriaSegnali.tsx`, `frontend/src/components/studio/RisultatoDopoSegnale.tsx`, `backend/app/scripts/seed_e2e.py`, `frontend/e2e/fixtures.ts` (`minChars` che pretende la sezione piena); test: `frontend/src/components/studio/StoriaSegnali.test.tsx` (nessuna richiesta finché è chiusa, verso da scegliere, attesa, fallito con «riprova», frazione sotto 20, verdetto solo sul proprio, ribassista «contro il segnale», le due frasi dei limiti), test del seme; ~300 righe

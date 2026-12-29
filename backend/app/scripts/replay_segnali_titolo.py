@@ -13,6 +13,7 @@ import argparse
 import os
 import sys
 import time
+from pathlib import Path
 
 from loguru import logger
 
@@ -27,13 +28,16 @@ def _abbassa_priorita() -> None:
         os.nice(10)
 
 
-def _picco_mib() -> float | None:
-    """Il massimo di memoria residente del processo; None dove non si misura."""
+def _picco_mib(stato: Path = Path("/proc/self/status")) -> float | None:
+    """Il massimo di memoria residente del processo; None dove non si misura.
+
+    ⚠️ Non `getrusage().ru_maxrss`: su Linux sopravvive a `exec`, quindi
+    riporterebbe il picco del processo web che ha lanciato questo."""
     try:
-        import resource  # noqa: PLC0415 - solo Unix
-    except ImportError:
+        righe = stato.read_text().splitlines()
+    except OSError:
         return None
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # KiB su Linux
+    return next((int(r.split()[1]) / 1024 for r in righe if r.startswith("VmHWM:")), None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with SessionLocal() as db:
             quante = rs.calcola_e_salva(db, ticker)
-    except ValueError as e:
+    except rs.NonRigiocabile as e:
         logger.warning(f"[replay_segnali] {ticker}: {e}")
         return 1
     picco = _picco_mib()
