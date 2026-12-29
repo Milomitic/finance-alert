@@ -8,6 +8,8 @@ crashes if the artifact hasn't been generated).
 """
 from pathlib import Path
 
+import pytest
+
 from app.signals.calibration_map import CalibrationMap, load_calibration
 
 DATA = {
@@ -169,3 +171,11 @@ class TestRegimeConditioning:
         m = CalibrationMap(REGIME_DATA)
         assert m.probability("gap_and_go", {}, regime="bear") == m.probability("gap_and_go", {})
         assert m.probability("trend_pullback", {}, regime=None) == 50
+
+
+@pytest.mark.parametrize("metodo", ["horizon_days", "edge_pct", "sample_n"])
+def test_un_campo_che_manca_e_non_so_e_non_un_errore(metodo):
+    """Un detector calibrato senza quel campo, e uno che non c'e' affatto."""
+    mappa = CalibrationMap({"detectors": {"parziale": {"base_rate": 51.0}}})
+    assert getattr(mappa, metodo)("parziale") is None
+    assert getattr(mappa, metodo)("sconosciuto") is None
