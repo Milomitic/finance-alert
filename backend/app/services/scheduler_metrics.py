@@ -91,10 +91,6 @@ class SchedulerMetrics:
         with self._lock:
             return list(self._stats.values())
 
-    def snapshot_dict(self) -> list[dict]:
-        """Same as snapshot() but as plain dicts (for JSON serialization)."""
-        return [asdict(s) for s in self.snapshot()]
-
     def to_dict(self) -> dict[str, dict]:
         """Serialize stats keyed by job_id (pure; no IO)."""
         with self._lock:

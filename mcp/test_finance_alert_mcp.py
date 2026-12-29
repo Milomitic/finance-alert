@@ -292,3 +292,26 @@ def test_studio_un_su_scritto_male_non_diventa_il_prezzo(monkeypatch) -> None:
     assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", ["TSM"], contro="TSM", su="Rapporto")
     assert "errore" in srv.studio_multipli("dopo_movimento", "AAPL", ["MSFT"], su="rapporto")
     assert chiamate == []
+
+
+def test_il_motivo_di_un_errore_arriva_a_chi_chiama(monkeypatch) -> None:
+    """`mcp` 2.x inoltra il testo delle sole `ToolError`: di ogni altra eccezione
+    il modello vede «Error executing tool <nome>» e basta, e le frasi scritte per
+    spiegare (allowlist, token, non trovato) si perdono."""
+    def finto(percorso, parametri=None, **kw):
+        raise srv.ErroreApp("Token rifiutato (401)")
+
+    monkeypatch.setattr(srv, "chiama", finto)
+    with pytest.raises(Exception, match="Token rifiutato"):
+        asyncio.run(srv.mcp.call_tool("titolo", {"ticker": "AAPL"}))
+
+
+@pytest.mark.parametrize("contenuto", ["FINTO123\nseconda", "FINTO123 seconda", "FINTO123\x00x"])
+def test_un_token_malformato_non_finisce_nel_messaggio(tmp_path, contenuto: str) -> None:
+    """httpx cita l'intestazione intera nell'errore di un valore illecito, e
+    quell'errore ora arriva a chi chiama: il token si rifiuta prima, senza citarlo."""
+    percorso = tmp_path / "token"
+    percorso.write_text(contenuto, encoding="utf-8")
+    with pytest.raises(srv.ErroreApp) as e:
+        srv.leggi_token(percorso)
+    assert "FINTO123" not in str(e.value)

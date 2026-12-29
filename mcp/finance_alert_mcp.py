@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 URL = os.environ.get("FINANCE_ALERT_URL", "https://80-225-80-141.sslip.io").rstrip("/")
@@ -37,8 +38,9 @@ CHIAVI_PESANTI = frozenset({
 MAX_LISTA = 25
 
 
-class ErroreApp(RuntimeError):
-    """Un errore da mostrare in chat, gia' in parole."""
+class ErroreApp(ToolError):
+    """Un errore da mostrare in chat, gia' in parole. `ToolError` perche' `mcp`
+    2.x inoltra il testo delle sole eccezioni di quel tipo."""
 
 
 def leggi_token(percorso: Path = FILE_TOKEN) -> str:
@@ -48,6 +50,10 @@ def leggi_token(percorso: Path = FILE_TOKEN) -> str:
         raise ErroreApp(f"Token non trovato in {percorso}: crealo come descritto in mcp/README.md.") from e
     if not token:
         raise ErroreApp(f"Il file del token {percorso} e' vuoto.")
+    # httpx cita l'intestazione intera se il valore e' illecito, e il testo di un
+    # errore arriva in chat: un token malformato si rifiuta qui, senza citarlo.
+    if not (token.isascii() and token.isprintable()) or " " in token:
+        raise ErroreApp(f"Il file del token {percorso} contiene spazi o piu' righe: deve avere il solo token.")
     return token
 
 
