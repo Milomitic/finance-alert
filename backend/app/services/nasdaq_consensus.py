@@ -66,7 +66,7 @@ NASDAQ_MAP: dict[str, tuple[str, str, Misura]] = {
     "ISM Services PMI":           ("United States", "ISM Non-Manufacturing PMI", "livello"),
     # La stima flash esce a inizio mese, la definitiva a meta': entrambe «CPI».
     # Il consenso di Forexfactory e' sull'anno, e cosi' qui.
-    "Eurozone HICP flash":        ("Euro Zone", "CPI", "anno"),
+    "Eurozone HICP":              ("Euro Zone", "CPI", "anno"),
     "ECB Deposit Facility Rate":  ("Euro Zone", "Deposit Facility Rate", "livello"),
     "UK CPI release":             ("United Kingdom", "CPI", "anno"),
     "BoE Bank Rate":              ("United Kingdom", "BoE Interest Rate Decision", "livello"),

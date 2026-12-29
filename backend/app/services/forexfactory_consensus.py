@@ -101,10 +101,9 @@ _FF_LABEL_MAP: dict[str, tuple[str, str]] = {
     "ISM Services PMI":           ("USD", r"^ISM Services PMI$"),
 
     # ── Eurozone / Europe ──
-    # Note: the hardcoded `calendar_macros._MACRO_EVENTS` adds month
-    # suffixes like "Eurozone HICP flash (April)"; `_normalize_label`
-    # below strips those so the lookup hits this base key.
-    "Eurozone HICP flash":        ("EUR", r"^CPI Flash Estimate y/y$"),
+    # `_normalize_label` toglie un'annotazione finale fra parentesi prima
+    # della ricerca.
+    "Eurozone HICP":              ("EUR", r"^Final CPI y/y$"),
     "Eurozone PMI flash":         ("EUR", r"Flash (Manufacturing|Services) PMI"),
     "ECB rate decision":          ("EUR", r"^Main Refinancing Rate$"),
     "ECB Deposit Facility Rate":  ("EUR", r"^Main Refinancing Rate$"),  # legacy alias
@@ -280,11 +279,8 @@ def _get_events() -> list[FFEvent]:
 # ---------------------------------------------------------------------------
 
 def _normalize_label(label: str) -> str:
-    """Strip a trailing `( ... )` annotation so labels like
-    "Eurozone HICP flash (April)" and "ZEW Economic Sentiment (DE)" hit
-    the same key as their base form. `calendar_macros._MACRO_EVENTS`
-    sometimes appends the period or country in parens — without this
-    helper the dict lookup misses every parenthesized variant."""
+    """Strip a trailing `( ... )` annotation, so "ZEW Economic Sentiment
+    (DE)" also hits a key written without it."""
     import re as _re
     return _re.sub(r"\s*\([^)]*\)\s*$", "", label).strip()
 
@@ -299,8 +295,7 @@ def consensus_for_label(label: str, on_date: date) -> FFEvent | None:
     because Forexfactory uses the local-of-event date, same as ours.
 
     The lookup first tries the exact label, then strips any trailing
-    "(...)" annotation (`_normalize_label`) so e.g. "Eurozone HICP
-    flash (April)" resolves to the "Eurozone HICP flash" entry."""
+    "(...)" annotation (`_normalize_label`)."""
     mapping = _FF_LABEL_MAP.get(label) or _FF_LABEL_MAP.get(_normalize_label(label))
     if mapping is None:
         return None

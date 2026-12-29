@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal
@@ -82,7 +82,9 @@ CURATED_SERIES: tuple[CuratedSeries, ...] = (
     CuratedSeries("DGS10",    None, "US 10y Treasury yield",        "US", "low",    "pct",   "10-Year Treasury Constant Maturity Rate"),
     CuratedSeries("DGS2",     None, "US 2y Treasury yield",         "US", "low",    "pct",   "2-Year Treasury Constant Maturity Rate"),
     # ── Eurozone / EU ──────────────────────────────────────────────
-    CuratedSeries("CP0000EZ19M086NEST", 178, "Eurozone HICP flash", "EZ", "high",   "index", "Harmonised CPI, Euro Area 19 countries"),
+    # Le date della release 251 sono quelle dei dati DEFINITIVI, a meta' mese: la
+    # stima flash esce a inizio mese e FRED non la data.
+    CuratedSeries("CP0000EZ19M086NEST", 251, "Eurozone HICP",       "EZ", "high",   "index", "Harmonised CPI, Euro Area 19 countries"),
     # FRED's ECB rate series (ECBDFR) and BoE / BoJ aren't on a clean
     # release calendar via release/dates — they're updated when the
     # central bank publishes. We track the series for history; release
@@ -116,6 +118,18 @@ def _ensure_series(db: Session) -> dict[str, MacroSeries]:
             )
             db.add(row)
         else:
+            # Le righe di `macro_release_dates` non dicono da quale release
+            # vengono: cambiato il numero, quelle salvate sono di un altro
+            # calendario (l'HICP ha avuto quello dei cambi messicani). Sono
+            # una copia di FRED: la passata sotto rilegge le giuste.
+            if row.fred_release_id not in (None, c.fred_release_id):
+                tolte = db.execute(
+                    delete(MacroReleaseDate).where(MacroReleaseDate.series_id == row.id)
+                ).rowcount
+                logger.warning(
+                    f"[fred] {c.fred_series_id}: release {row.fred_release_id} -> "
+                    f"{c.fred_release_id}, {tolte} date di uscita rimosse"
+                )
             # Refresh metadata in case the curated map changed
             row.fred_release_id = c.fred_release_id
             row.label = c.label
@@ -184,6 +198,14 @@ def _refresh_release_dates(db: Session, series: MacroSeries) -> int:
         realtime_start=start,
         realtime_end=end,
     )
+    if not any(d.date > date.today() for d in dates):
+        # FRED pubblica il calendario di un anno solo quando lo ha: a fine
+        # dicembre 2026 il 2027 non c'era ancora. Senza questa riga il
+        # calendario si svuota e nei log non resta traccia del perche'.
+        logger.warning(
+            f"[fred] {series.fred_series_id}: nessuna data futura letta per la release "
+            f"{series.fred_release_id} (non pubblicata, o lettura fallita)"
+        )
     if not dates:
         return 0
     existing = set(

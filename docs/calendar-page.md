@@ -30,21 +30,17 @@ batch recompute fills). This naturally limits the set to "stocks the user
 cares enough about for us to have computed" without cluttering the calendar
 with thousands of tickers most users will never look at.
 
-### Macros (static V1, hardcoded)
+### Macros
 
-A compact, hand-curated list of **high-importance** macro events for the
-visible 6-month window. Each entry:
-- `date` (ISO date)
-- `label` (e.g. "FOMC decision", "CPI release", "NFP")
-- `importance` (`"high"` | `"medium"` | `"low"`)
-- `region` (`"US"` | `"EU"` | `"UK"` | `"JP"` | etc.)
+Two sources, shown together:
 
-Hardcoded in a single Python module (`backend/app/services/calendar_macros.py`).
-V2 follow-up: integrate FRED / Trading Economics for live macro feed.
+- **FRED** release dates (`app/scripts/refresh_fred.py`): US CPI, PPI, employment,
+  GDP, retail sales and euro-area HICP (final figures).
+- **A hand list** (`backend/app/services/calendar_macros.py`) for the FOMC, ECB,
+  BoE and BoJ rate decisions, copied from the banks' official pages.
 
-Initial seed: ~20 events covering the next 3 months — FOMC (8 per year),
-ECB rate decisions, US CPI/PPI, NFP/JOLTS, GDP advance/final, plus a few
-heavyweight central-bank meetings (BoE, BoJ).
+When either source is about to run out, the page says which entries have no
+dates past that day.
 
 ---
 

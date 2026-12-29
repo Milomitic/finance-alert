@@ -156,6 +156,29 @@ describe("calendario: etichette su elementi che possono portarle", () => {
     expect(screen.getByRole("img", { name: nome })).toBeInTheDocument();
   });
 
+  it("una casella di soli eventi macro non annida controlli", async () => {
+    // La pastiglia macro non porta da nessuna parte: un bottone dentro la
+    // casella, che e' gia' un bottone, farebbe salire il conto del gate a ogni
+    // giorno con una decisione sui tassi (FA-216).
+    const eventi = ["FOMC rate decision", "BoJ rate decision"].map(
+      (label) => ({ kind: "macro", date: "2027-01-27", label, importance: "high", region: "US" }) as CalendarEvent,
+    );
+    const { container } = monta(
+      <DayCell
+        day={{ iso: "2027-01-27", day: 27, inMonth: true, isWeekend: false, jsDayIndex: 3 }}
+        events={eventi}
+        isToday={false}
+        isSelected={false}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.getByText("FOMC rate decision")).toBeInTheDocument();
+    expect(screen.getByText("BoJ rate decision")).toBeInTheDocument();
+    const violazioni = (await axeViolations(container)).map((v) => v.id);
+    expect(violazioni).not.toContain("nested-interactive");
+    expect(violazioni).not.toContain("aria-prohibited-attr");
+  });
+
   it("«+N altri» in una casella piena", async () => {
     const eventi = Array.from({ length: 8 }, (_, i) => trimestrale(`T${i}`));
     const { container } = monta(

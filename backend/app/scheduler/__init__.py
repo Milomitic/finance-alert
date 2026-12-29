@@ -421,7 +421,7 @@ def get_scheduler() -> BackgroundScheduler:
         #   15:15  / 16:15 / 17:15  i dati USA delle 08:30 ET (CPI, PPI, NFP,
         #          disoccupazione, PIL, vendite al dettaglio), che cadono alle
         #          14:30 di Roma — 13:30 nelle settimane in cui l'ora legale USA
-        #          ed europea non coincidono — e l'HICP flash dell'Eurozona
+        #          ed europea non coincidono — e l'HICP dell'Eurozona
         #   23:15  rendimenti H.15 (~16:15 ET) e decisioni FOMC (14:00 ET)
         # Ogni rilascio USA ha una passata entro 2 ore, il ritardo gia' accettato
         # col vecchio intervallo. Nel weekend FRED non pubblica niente di nostro.
