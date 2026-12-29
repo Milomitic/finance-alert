@@ -106,11 +106,14 @@ function Reazioni({ ticker }: { ticker: string }) {
   if (righe.length === 0) {
     return <p className="text-xs text-muted-foreground">Nessuna trimestrale passata con l'utile riportato.</p>;
   }
+  // Fuori dagli Stati Uniti l'ora non si classifica: li' due sedute e' la regola.
+  const sedute = righe.every((r) => r.due_sedute) ? "in due sedute (ora dell'annuncio ignota)"
+    : righe.some((r) => r.due_sedute) ? "in una seduta (due dove l'ora è ignota)" : "in una seduta";
   return (
     <div className="space-y-1">
       <p className="text-xs text-muted-foreground">
-        Movimento tipico alla trimestrale: {percentuale(mediana_assoluta_pct)} in una seduta, in valore
-        assoluto. Quanto rischio porta la data, non una previsione del verso.
+        Movimento tipico alla trimestrale: {percentuale(mediana_assoluta_pct)} (mediana su {righe.length}{" "}
+        {righe.length === 1 ? "trimestrale" : "trimestrali"}) {sedute}, in valore assoluto. Quanto rischio porta la data, non una previsione del verso.
       </p>
       <div className="max-h-56 overflow-auto">
         <table className="w-full text-sm">

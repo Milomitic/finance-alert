@@ -61,6 +61,32 @@ describe("Titoli simili e reazioni", () => {
     expect(await screen.findByText("dopo chiusura")).toBeInTheDocument();
     expect(screen.getAllByText("−7,1%").length).toBeGreaterThan(0);
     expect(screen.getByText(/non una previsione del verso/)).toBeInTheDocument();
+    // Ogni numero col suo campione, e «una seduta» senza riserve solo se e' vero per tutte.
+    expect(screen.getByText(/su 1 trimestrale\)/)).toHaveTextContent("in una seduta, in valore");
+  });
+
+  it("il movimento tipico dice su quante trimestrali, e quando sono due sedute", async () => {
+    const riga = (data: string, due_sedute: boolean) =>
+      ({ data, quando: due_sedute ? null : "after", sorpresa_pct: null, reazione_pct: 0.05, cinque_sedute_pct: null, due_sedute });
+    risposte["/api/stocks/DUE/pari"] = { base: "industria", gruppo: "Semis", righe: [] };
+    risposte["/api/stocks/DUE/reazioni-trimestrali"] = {
+      righe: [riga("2026-10-28", true), riga("2026-07-28", false), riga("2026-04-28", false)],
+      mediana_assoluta_pct: 0.05,
+    };
+    monta(<ConfrontiTitoloCard ticker="DUE" />);
+    expect(await screen.findByText(/su 3 trimestrali\)/)).toHaveTextContent("in una seduta (due dove l'ora è ignota)");
+  });
+
+  it("se sono tutte su due sedute non dice «una»", async () => {
+    risposte["/api/stocks/TUTTE/pari"] = { base: "industria", gruppo: "Semis", righe: [] };
+    risposte["/api/stocks/TUTTE/reazioni-trimestrali"] = {
+      righe: [{ data: "2026-10-28", quando: null, sorpresa_pct: null, reazione_pct: 0.05, cinque_sedute_pct: null, due_sedute: true }],
+      mediana_assoluta_pct: 0.05,
+    };
+    monta(<ConfrontiTitoloCard ticker="TUTTE" />);
+    const testo = await screen.findByText(/su 1 trimestrale\)/);
+    expect(testo).toHaveTextContent("in due sedute (ora dell'annuncio ignota)");
+    expect(testo).not.toHaveTextContent("in una seduta");
   });
 });
 
