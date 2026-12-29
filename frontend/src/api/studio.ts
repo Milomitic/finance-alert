@@ -149,6 +149,26 @@ export type Evento = Confronto & {
   escursioni_base?: EscursioniBase | null;
 };
 
+/** FA-215: beta e correlazione contro un riferimento. Forma del server:
+ *  `backend/app/services/legame_service.py`. */
+export type Legame = {
+  simbolo: string;
+  contro: string;
+  finestra: number;
+  dal: string;
+  al: string;
+  sedute_comuni: number;
+  oggi: {
+    beta: number | null; errore_standard: number | null; correlazione: number | null;
+    rendimenti: number; dal: string; al: string;
+  };
+  storia: { data: string; beta: number | null; correlazione: number | null }[];
+  /** Le finestre disgiunte prima di quella di oggi; i percentili solo da 20 in su. */
+  finestre: { numero: number; piu_basse: number | null; p10: number | null; p50: number | null; p90: number | null };
+  /** Le sedute in cui il riferimento e' sceso o salito; beta null sotto 120. */
+  versi: Record<"giu" | "su", { sedute: number; beta: number | null }>;
+};
+
 /** FA-196 */
 export type PrimoPassaggio = {
   simbolo: string;
@@ -226,6 +246,8 @@ export const studio = {
     api<PrimoPassaggio>(`/api/studio/primo_passaggio?${q(p)}`, { signal }),
   cali: (p: { simbolo: string; soglia_pct: number }, signal?: AbortSignal) =>
     api<Cali>(`/api/studio/cali?${q(p)}`, { signal }),
+  legame: (p: { simbolo: string; contro: string; finestra: number }, signal?: AbortSignal) =>
+    api<Legame>(`/api/studio/legame?${q(p)}`, { signal }),
   // FA-202: la risposta e' quella dello schema generato.
   dopoSegnale: (p: { simbolo: string; detector: string; tono?: string }, signal?: AbortSignal) =>
     api<DopoSegnaleOut>(`/api/studio/dopo_segnale?${q(p)}`, { signal }),

@@ -155,3 +155,12 @@ describe("FA-203: i simboli messi a confronto nell'URL", () => {
     expect(urlDaParametri(livello).get("altri")).toBe("TSM");
   });
 });
+
+describe("legame col mercato (FA-215)", () => {
+  it("l'URL porta finestra e riferimento, e una finestra ignota torna a 60", () => {
+    const p = parametriDaUrl(new URLSearchParams("simbolo=aapl&modello=legame&netto=tsm&finestra=252"));
+    expect([p.modello, p.netto, p.finestra]).toEqual(["legame", "TSM", 252]);
+    expect(urlDaParametri(p).toString()).toBe("simbolo=AAPL&modello=legame&finestra=252&netto=TSM");
+    expect(parametriDaUrl(new URLSearchParams("simbolo=AAPL&modello=legame&finestra=90")).finestra).toBe(60);
+  });
+});

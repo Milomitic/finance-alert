@@ -9,7 +9,7 @@ import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { getAlertKindMeta, SIGNAL_NAMES } from "@/lib/alertMeta";
-import { ALTRI_MAX, CON_CONTESTO, CON_MULTIPLI, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, simboliAltri, sorpresaPer, usaRapporto } from "@/lib/studio";
+import { ALTRI_MAX, CON_CONTESTO, CON_MULTIPLI, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, FINESTRE_LEGAME, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, RIFERIMENTO_LEGAME, simboliAltri, sorpresaPer, usaRapporto } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -247,6 +247,17 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
             <span>su</span>{simbolo}<span>, che cosa è successo?</span>
           </>
         )}
+        {bozza.modello === "legame" && (
+          <>
+            {/* FA-215 */}
+            <span>Quanto si muove</span>{simbolo}<span>col riferimento, su finestre di</span>
+            <select aria-label="Sedute della finestra" className={CAMPO} value={bozza.finestra}
+              onChange={(e) => imposta({ finestra: Number(e.target.value) as ParametriStudio["finestra"] })}>
+              {FINESTRE_LEGAME.map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <span>sedute?</span>
+          </>
+        )}
         {bozza.modello === "stagionalita" && (
           <>
             <span>In quali mesi e giorni</span>{simbolo}<span>è andato meglio, e con quale regolarità?</span>
@@ -334,14 +345,15 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
           </select>
         </label>
       )}
-      {CON_NETTO.includes(bozza.modello) && (
+      {(CON_NETTO.includes(bozza.modello) || bozza.modello === "legame") && (
         // FA-197: l'esito al netto di un riferimento. FA-203: il riferimento e'
         // libero, e la condizione puo' stare sul rapporto.
         <div className="space-y-2 text-sm">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground" aria-hidden>Contro</span>
             <CampoSimbolo valore={bozza.netto} onCambia={(v) => imposta({ netto: v.toUpperCase() })}
-              etichetta="Contro: il riferimento, facoltativo" segnaposto="nessuno"
+              etichetta="Contro: il riferimento, facoltativo"
+              segnaposto={bozza.modello === "legame" ? RIFERIMENTO_LEGAME : "nessuno"}
               predefiniti={RIFERIMENTI.filter((r) => r.id !== bozza.simbolo.trim().toUpperCase())} />
           </div>
           {uguali && (
