@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import EtoroConto, EtoroPosizione, EtoroStrumento, Stock
+from app.services.legame_service import regressione
 from app.stats.sizing import wilson_interval
 
 #: Sedute della gara del primo passaggio.
@@ -195,10 +196,8 @@ def beta(titolo: dict[str, float], indice: dict[str, float], sedute: int = SEDUT
     comuni = sorted(set(titolo) & set(indice))[-sedute:]
     if len(comuni) < 120:
         return None
-    x = np.array([indice[d] for d in comuni])
-    y = np.array([titolo[d] for d in comuni])
-    v = float(np.var(x, ddof=1))
-    return float(np.cov(x, y, ddof=1)[0, 1] / v) if v > 0 else None
+    m = regressione([indice[d] for d in comuni], [titolo[d] for d in comuni])
+    return m["beta"] if m else None
 
 
 def correlazioni(serie: dict[str, dict[str, float]], sedute: int = SEDUTE_CORRELAZIONE) -> dict:

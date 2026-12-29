@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.models import Stock, StudioSalvato, User
 from app.models.studio import NOME_MAX, SIMBOLO_MAX
 from app.schemas.studio import DopoSegnaleOut, MultipliOut
+from app.services import legame_service as lg
 from app.services import studio_multipli_service as sm
 from app.services import studio_segnali_service as sseg
 from app.services import studio_service as ss
@@ -95,7 +96,7 @@ _CONTESTO_PATTERN = "^(vix_alto|vix_basso|curva_invertita|curva_positiva)$"
 #: I modelli che contano i tentativi (FA-200). La sensibilita' no: la griglia
 #: accompagna «dopo un movimento» da sola, non e' una domanda scelta.
 MODELLI = ("dopo_movimento", "dopo_livello", "cono", "stagionalita", "evento", "primo_passaggio", "cali",
-           "dopo_segnale")
+           "dopo_segnale", "legame")
 _MODELLO_PATTERN = "^(" + "|".join(MODELLI) + ")$"
 #: FA-202: tutti i detector, anche quelli non piu' emessi: la loro storia e' nel magazzino.
 _DETECTOR_PATTERN = "^(" + "|".join(d.name for d in DETECTORS) + ")$"
@@ -407,6 +408,29 @@ def cali(
     out = {"simbolo": simbolo.upper(), **ss.cali_e_recuperi(_serie(db, simbolo), soglia_pct=soglia_pct)}
     _tentativo(request, db, "cali", simbolo, soglia_pct=soglia_pct)
     return out
+
+
+@router.get("/legame")
+def legame(
+    request: Request,
+    simbolo: str,
+    contro: str = "^GSPC",
+    finestra: int = 60,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """FA-215: quanto si muove `simbolo` col riferimento `contro`: beta e
+    correlazione dell'ultima finestra, accanto a quelle passate. Descrive."""
+    simbolo, contro = simbolo.strip().upper(), contro.strip().upper()
+    if finestra not in lg.FINESTRE:
+        raise HTTPException(status_code=422, detail=f"finestra ammessa: {', '.join(map(str, lg.FINESTRE))}")
+    if simbolo == contro:
+        raise HTTPException(status_code=422, detail="scegli un riferimento diverso dal simbolo")
+    out = lg.legame(_serie(db, simbolo), _riferimento(db, contro), finestra=finestra)
+    if out is None:
+        raise HTTPException(status_code=404, detail=f"Troppe poche date in comune con {contro}")
+    _tentativo(request, db, "legame", simbolo, contro=contro, finestra=finestra)
+    return {"simbolo": simbolo, "contro": contro, "finestra": finestra, **out}
 
 
 @router.get("/dopo_segnale", response_model=DopoSegnaleOut)
