@@ -28,6 +28,25 @@ dice invece di mostrare giorni vuoti che sembrano giorni tranquilli.
 
 Il difetto è durato almeno quattro mesi per le sole voci a mano: niente lo sorveglia.
 
+### Causa accertata (fetta 3, 29/12/2026)
+
+- In produzione `macro_copertura` dà tutte le serie americane ferme a dicembre 2026: l'ipotesi
+  regge. La richiesta è giusta (documentazione di `fred/release/dates`) e il calendario 2027
+  di FRED risponde «nessuna data» sia per il CPI sia per l'HICP: non c'è niente da correggere,
+  le date entreranno da sole col giro programmato quando FRED le pubblica. Fino ad allora il
+  log lo dice serie per serie.
+- L'HICP dell'eurozona si fermava al 01/07/2011 per un'altra ragione: la release 178 è
+  «Mexican Foreign Exchange Intervention». Quella giusta è la 251. Le date già salvate, anche
+  quelle del riempimento storico di FA-204, erano messicane ed entravano nello Studio e nella
+  reazione dello SPY: si cancellano quando il numero di release di una serie cambia.
+- Le date della release 251 sono quelle dei dati definitivi (metà mese), non della stima
+  flash: la voce si chiama ora «Eurozone HICP» e il consenso è quello del definitivo.
+- La scheda di Diagnostica non cambia: mostra già l'ultima data di ogni voce, e il 2027 non è
+  «mai pubblicato» ma non ancora.
+- La storia dell'HICP riparte dalla finestra di un anno. Per riaverla dal 1990 serve
+  `python -m app.scripts.backfill_date_rilascio --serie CP0000EZ19M086NEST --apply` nel pod,
+  dopo il primo giro di `refresh_fred` col numero nuovo.
+
 ## Cosa NON fa
 
 - Non calcola date con regole («primo venerdì del mese»): sarebbero date inventate.
@@ -115,7 +134,7 @@ prime, perché la fetta 3 legge `macro_copertura` dalla produzione.
   `frontend/src/components/health/CalendarioMacroCard.tsx`,
   `frontend/src/pages/PlatformHealthPage.tsx`; test: avviso con voci nominate, assente,
   nessuna data; gate axe, mobile e CLS; ~200 righe
-- [ ] Fetta 3 — Le date future di FRED: leggere `macro_copertura` in produzione. Se le
+- [x] Fetta 3 — Le date future di FRED: leggere `macro_copertura` in produzione. Se le
   serie FRED hanno di nuovo date, non c'è niente da correggere e resta solo la
   registrazione: un aggiornamento che per una serie non porta date future lo scrive nel
   log. Se sono ancora senza, accertare la causa con la documentazione FRED e correggerla;

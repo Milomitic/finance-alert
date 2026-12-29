@@ -105,6 +105,7 @@ _FF_LABEL_MAP: dict[str, tuple[str, str]] = {
     # suffixes like "Eurozone HICP flash (April)"; `_normalize_label`
     # below strips those so the lookup hits this base key.
     "Eurozone HICP flash":        ("EUR", r"^CPI Flash Estimate y/y$"),
+    "Eurozone HICP":              ("EUR", r"^Final CPI y/y$"),
     "Eurozone PMI flash":         ("EUR", r"Flash (Manufacturing|Services) PMI"),
     "ECB rate decision":          ("EUR", r"^Main Refinancing Rate$"),
     "ECB Deposit Facility Rate":  ("EUR", r"^Main Refinancing Rate$"),  # legacy alias

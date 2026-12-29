@@ -12,7 +12,7 @@ from app.services import macro_consenso_service as mc
 
 D0 = date(2024, 1, 1)
 ADESSO = datetime(2026, 12, 1, tzinfo=UTC)
-CPI, HICP = "US CPI release", "Eurozone HICP flash"
+CPI, HICP = "US CPI release", "Eurozone HICP"
 #: Sei rilasci dentro la storia dei prezzi, uno per caso.
 RILASCI = [D0 + timedelta(days=30 + 20 * i) for i in range(6)]
 

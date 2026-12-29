@@ -148,7 +148,7 @@ def test_archivia_i_rilasci_passati_con_la_stima_sull_anno(db: Session) -> None:
     nfp = db.query(MacroConsenso).filter_by(etichetta="US NFP / Non-Farm Payrolls").one()
     # Nella scala in cui e' scritto, come Forexfactory: «29K» e' 29.
     assert (nfp.previsto, nfp.attuale, nfp.formato) == (89.0, 29.0, "K")
-    hicp = db.query(MacroConsenso).filter_by(etichetta="Eurozone HICP flash").one()
+    hicp = db.query(MacroConsenso).filter_by(etichetta="Eurozone HICP").one()
     assert (hicp.previsto, hicp.previsto_annuo) == (3.7, None)
 
 
@@ -206,7 +206,7 @@ def test_ogni_variazione_si_confronta_con_la_sua_misura() -> None:
 
 def test_la_misura_delle_etichette() -> None:
     assert arch.misura("US CPI release") == "periodo"
-    assert arch.misura("Eurozone HICP flash") == "anno"
+    assert arch.misura("Eurozone HICP") == "anno"
     assert arch.misura("US Unemployment Rate") == "livello"
     assert arch.misura("ZEW Economic Sentiment (DE)") == "livello"
 
