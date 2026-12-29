@@ -227,6 +227,33 @@ def esiti(riga: MacroConsenso | None, misura_: str) -> tuple[Esito | None, Esito
     return principale, esito(riga.attuale_annuo, riga.previsto_annuo)
 
 
+def esiti_per_data(db: Session, etichetta: str, date_: list[date]) -> dict[date, Esito]:
+    """FA-204: ogni data di rilascio con l'esito della misura PRINCIPALE contro
+    la sua stima. Le date senza riga o senza dato non compaiono.
+
+    La riga dello stesso giorno vince; poi vale quella a un giorno di distanza
+    (le due fonti datano in fusi diversi, come in `archivia_nasdaq`), e una
+    riga serve un rilascio solo.
+    """
+    righe = {r.data: r for r in db.execute(
+        select(MacroConsenso).where(MacroConsenso.etichetta == etichetta)).scalars()}
+    giorni = sorted(set(date_))
+    abbinate = {g: righe.pop(g) for g in giorni if g in righe}
+    for g in giorni:
+        if g not in abbinate:
+            vicino = next((v for v in (g - timedelta(days=1), g + timedelta(days=1)) if v in righe), None)
+            if vicino is not None:
+                abbinate[g] = righe.pop(vicino)
+    m = misura(etichetta)
+    out: dict[date, Esito] = {}
+    for g, riga in abbinate.items():
+        sul_periodo, sull_anno = esiti(riga, m)
+        principale = sull_anno if m == "anno" else sul_periodo
+        if principale is not None:
+            out[g] = principale
+    return out
+
+
 def ultimo_prima(db: Session, etichetta: str, giorno: date) -> MacroConsenso | None:
     """Il rilascio archiviato piu' recente PRIMA di `giorno`."""
     return db.execute(

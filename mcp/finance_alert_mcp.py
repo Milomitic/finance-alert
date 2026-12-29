@@ -331,8 +331,11 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     - "stagionalita": rendimento per mese e per giorno della settimana;
     - "evento": percorso attorno alle trimestrali (tipo="trimestrali") o ai
       rilasci di una serie FRED (tipo="macro", serie_macro="CPIAUCSL");
-      orizzonte al massimo 10; `sorpresa` ("tutte", "battute", "mancate")
-      restringe le trimestrali a quelle con EPS sopra o sotto la stima;
+      orizzonte al massimo 10; `sorpresa` restringe: per le trimestrali
+      "battute" o "mancate" (EPS contro stima), per le macro "sopra" o
+      "sotto" il consenso ("tutte" di default). Per le macro `consenso` conta
+      i rilasci per esito (`senza_consenso` comprende quelli futuri) e dice
+      da quando il consenso c'e'; citare `casi_misurati`, non `eventi`;
     - "dopo_livello": le `orizzonte` sedute dopo che il prezzo ENTRA in uno
       stato (primo giorno, non ogni giorno dentro); `condizione` una fra
       rsi_sotto_30, rsi_sopra_70, sotto_ema200, sopra_ema200, massimo_52s,

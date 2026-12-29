@@ -337,16 +337,48 @@ describe("StudioPage", () => {
 
   it("trimestrali battute: nell'URL, nella frase e con i conteggi (F3)", async () => {
     risposte["/api/studio/evento"] = {
-      simbolo: "NVDA", tipo: "trimestrali", serie_macro: null, eventi: 2,
+      simbolo: "NVDA", tipo: "trimestrali", serie_macro: null, eventi: 2, casi_misurati: 2,
       percorso: [{ seduta: -1, media: 0 }, { seduta: 0, media: 0.01, n: 2 }],
       a_orizzonte: misura(0.02), base: misura(0.001), orizzonte: 5,
       differenza: 0.019, intervallo_differenza: [-0.01, 0.04], verdetto: "non_concludente",
       sorpresa: "battute", sorprese: { battute: 30, mancate: 8, senza_stima: 2 },
     };
     monta("/studio?simbolo=NVDA&modello=evento&tipo=trimestrali&orizzonte=5&sorpresa=battute");
-    expect(await screen.findByText(/trimestrali passate battute/)).toBeInTheDocument();
+    expect(await screen.findByText(/trimestrali passate battute \(.*\), 2 misurate;/)).toBeInTheDocument();
     expect(screen.getByText(/In tutto 30 battute, 8 mancate, 2 senza stima/)).toBeInTheDocument();
+    expect(screen.getByText(/La stima è quella conservata dalla fonte/)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Esito delle trimestrali" })).toHaveValue("battute");
+  });
+
+  const macro = (extra: Record<string, unknown>) => ({
+    simbolo: "AAPL", tipo: "macro", serie_macro: "CPIAUCSL", eventi: 14, casi_misurati: 12,
+    percorso: [{ seduta: -1, media: 0 }, { seduta: 0, media: 0.01, n: 12 }],
+    a_orizzonte: misura(0.02), base: misura(0.001), orizzonte: 5,
+    differenza: 0.019, intervallo_differenza: [-0.01, 0.04], verdetto: "non_concludente",
+    sorpresa: "sopra", consenso: { sopra: 14, in_linea: 5, sotto: 8, senza_consenso: 392, dal: "2023-01-12" },
+    ...extra,
+  });
+  const URL_MACRO = "/studio?simbolo=AAPL&modello=evento&tipo=macro&serie=CPIAUCSL&orizzonte=5&sorpresa=sopra";
+
+  it("rilasci sopra il consenso: casi misurati, da quando, e le quote in frazione (FA-204)", async () => {
+    risposte["/api/studio/evento"] = macro({});
+    monta(URL_MACRO);
+    expect(await screen.findByText(/14 rilasci di CPIAUCSL usciti sopra il consenso, 12 misurati/)).toBeInTheDocument();
+    expect(screen.getByText(/Con consenso dal 12\/1\/2023: 14 sopra, 5 in linea, 8 sotto, 392 senza \(quelli precedenti, quelli non ancora usciti e quelli senza stima\)/)).toBeInTheDocument();
+    expect(chieste.some((u) => u.startsWith("/api/studio/evento") && u.includes("sorpresa=sopra"))).toBe(true);
+    // Sotto i 20 casi la quota e' una frazione.
+    expect(screen.getAllByText(/6 su 12/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("50%")).toBeNull();
+  });
+
+  it("se nessun rilascio passa il filtro lo dice, con quel che il consenso copre (FA-204)", async () => {
+    risposte["/api/studio/evento"] = macro({
+      eventi: 0, casi_misurati: 0, a_orizzonte: misura(0, 0), percorso: [],
+      consenso: { sopra: 0, in_linea: 0, sotto: 0, senza_consenso: 415, dal: null },
+    });
+    monta(URL_MACRO);
+    expect(await screen.findByText(/Nessun rilascio di CPIAUCSL uscito sopra il consenso si può misurare su AAPL/)).toBeInTheDocument();
+    expect(screen.getByText(/Nessun rilascio di questa serie ha un consenso abbinato/)).toBeInTheDocument();
   });
 
   it("toccare prima in R, accanto alla quota che darebbe il caso (F8)", async () => {

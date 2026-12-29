@@ -9,7 +9,7 @@ import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { getAlertKindMeta, SIGNAL_NAMES } from "@/lib/alertMeta";
-import { ALTRI_MAX, CON_CONTESTO, CON_MULTIPLI, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, simboliAltri, usaRapporto } from "@/lib/studio";
+import { ALTRI_MAX, CON_CONTESTO, CON_MULTIPLI, CON_NETTO, CON_RAPPORTO, type Condizione, CONDIZIONI, CONTESTI, controSeStesso, DETECTOR_NON_EMESSI, MODELLI, type Modello, type ParametriStudio, RIFERIMENTI, simboliAltri, sorpresaPer, usaRapporto } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /* ─── Il modulo dello Studio, scritto come la domanda (FA-199) ────────────
@@ -265,7 +265,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
             </select>
             {bozza.tipo === "trimestrali" && (
               // F3: separare le trimestrali per esito contro la stima.
-              <select aria-label="Esito delle trimestrali" className={CAMPO} value={bozza.sorpresa}
+              <select aria-label="Esito delle trimestrali" className={CAMPO} value={sorpresaPer(bozza.tipo, bozza.sorpresa)}
                 onChange={(e) => imposta({ sorpresa: e.target.value as ParametriStudio["sorpresa"] })}>
                 <option value="tutte">tutte</option>
                 <option value="battute">battute</option>
@@ -279,6 +279,15 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
                 {(serieMacro.data ?? []).map((s) => (
                   <option key={s.id} value={s.id}>{s.nome} ({s.rilasci} rilasci)</option>
                 ))}
+              </select>
+            )}
+            {bozza.tipo === "macro" && (
+              // FA-204: i rilasci usciti sopra o sotto la loro stima.
+              <select aria-label="Esito contro il consenso" className={CAMPO} value={sorpresaPer(bozza.tipo, bozza.sorpresa)}
+                onChange={(e) => imposta({ sorpresa: e.target.value as ParametriStudio["sorpresa"] })}>
+                <option value="tutte">tutti</option>
+                <option value="sopra">sopra il consenso</option>
+                <option value="sotto">sotto il consenso</option>
               </select>
             )}
             <span>?</span>

@@ -101,6 +101,19 @@ def test_la_reazione_dello_spy_nei_giorni_di_rilascio(db: Session) -> None:
     assert a.reazione.medio_altri == pytest.approx(0.5, abs=0.01)
 
 
+def test_la_reazione_conta_tutta_la_storia_non_una_finestra(db: Session) -> None:
+    """FA-204: dopo il riempimento delle date storiche il campione cresce, e la
+    definizione resta questa (tutti i rilasci passati che hanno una seduta)."""
+    vecchi = [date(1996, 1, 3) + timedelta(days=i) for i in range(40)]
+    nuovi = [date(2026, 1, 5) + timedelta(days=i) for i in range(40)]
+    _spy(db, {d: 100.0 + i % 3 for i, d in enumerate(vecchi + nuovi)})
+    s = _serie(db, "index", [(date(2025, 1, 1), 1.0)], codice="S")
+    for d in vecchi[5::7][:5] + nuovi[5::7][:5]:
+        db.add(MacroReleaseDate(series_id=s.id, date=d))
+    db.commit()
+    assert an.analisi(db, s, oggi=date(2026, 6, 1)).reazione.n == 10
+
+
 def test_pochi_rilasci_non_danno_una_reazione(db: Session) -> None:
     s = _serie(db, "index", [(date(2026, 1, 1), 1.0)], codice="P")
     db.add(MacroReleaseDate(series_id=s.id, date=date(2026, 2, 1)))

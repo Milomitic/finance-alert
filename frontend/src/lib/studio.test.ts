@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { posizioneSulleFasce, sogliaInFrase } from "./studio";
+import { parametriDaUrl, posizioneSulleFasce, sogliaInFrase, urlDaParametri } from "./studio";
 
 describe("posizioneSulleFasce (FA-192)", () => {
   const fasce = [{ da: -0.1, a: -0.05 }, { da: -0.05, a: 0 }, { da: 0, a: 0.05 }, { da: 0.05, a: 0.1 }];
@@ -13,6 +13,19 @@ describe("posizioneSulleFasce (FA-192)", () => {
     expect(posizioneSulleFasce(0.2, fasce)).toBeNull();
     expect(posizioneSulleFasce(null, fasce)).toBeNull();
     expect(posizioneSulleFasce(0, [])).toBeNull();
+  });
+});
+
+describe("la sorpresa dell'evento (FA-204)", () => {
+  const giro = (q: string) => urlDaParametri(parametriDaUrl(new URLSearchParams(q))).get("sorpresa");
+  it("ogni tipo di evento ha i suoi valori, e viaggiano nell'URL", () => {
+    expect(giro("modello=evento&tipo=macro&serie=CPIAUCSL&sorpresa=sopra")).toBe("sopra");
+    expect(giro("modello=evento&tipo=macro&serie=CPIAUCSL&sorpresa=sotto")).toBe("sotto");
+    expect(giro("modello=evento&tipo=trimestrali&sorpresa=mancate")).toBe("mancate");
+  });
+  it("il valore dell'altro tipo non viaggia", () => {
+    expect(giro("modello=evento&tipo=macro&serie=CPIAUCSL&sorpresa=battute")).toBeNull();
+    expect(giro("modello=evento&tipo=trimestrali&sorpresa=sopra")).toBeNull();
   });
 });
 
