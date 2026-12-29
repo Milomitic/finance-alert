@@ -200,12 +200,12 @@ def test_le_valute_della_scheda_sono_quelle_dichiarate(quotazione, dichiarate, a
     conti, eps, stima = dichiarate
     f = Fundamentals(ticker="X", financial_currency="CNY", valuta_conti=conti, valuta_eps=eps,
                      valuta_stima_ricavi=stima)
-    assert valute_scheda(f, quotazione) == ValuteScheda(*attese)
+    assert valute_scheda(f, quotazione) == ValuteScheda(*attese, quotazione)
 
 
 def test_un_titolo_di_londra_in_pence_ha_una_valuta_sola():
     f = Fundamentals(ticker="X", financial_currency="GBP")
-    assert valute_scheda(f, "GBp") == ValuteScheda("GBP", "GBP", "GBP", "GBP")
+    assert valute_scheda(f, "GBp") == ValuteScheda("GBP", "GBP", "GBP", "GBP", "GBP")
 
 
 # ─── la cache L2 ────────────────────────────────────────────────────────

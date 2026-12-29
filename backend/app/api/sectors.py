@@ -45,6 +45,7 @@ from app.services import (
     sectors_overview_cache,
     stock_fundamentals_service,
 )
+from app.services.fx_service import to_usd_cached
 from app.services.percent_units import dividend_yield_pct
 from app.services.sectors_overview_cache import (
     clear_overview_cache,  # noqa: F401 — re-export for tests/back-compat
@@ -146,7 +147,11 @@ class SectorStockRow(BaseModel):
     name: str | None
     country: str | None
     industry: str | None
+    #: Nella valuta di QUOTAZIONE, da mostrare con `currency`.
     market_cap: float | None
+    currency: str | None = None
+    #: Per ordinare, per la mediana e per le fasce (FA-218). None = valuta ignota.
+    market_cap_usd: float | None = None
     composite: float | None
     quality: float | None  # legacy V3.1 alias
     profitability: float | None
@@ -255,6 +260,7 @@ class SectorKpis(BaseModel):
     median_revenue_growth: float | None
     median_profit_margin: float | None
     median_dividend_yield: float | None
+    #: In dollari: le capitalizzazioni del settore sono in valute diverse.
     median_market_cap: float | None
     score_distribution: list[int]
     pillar_averages: PillarAverages
@@ -396,6 +402,8 @@ def _build_stock_row(stock, score):
         country=stock.country,
         industry=stock.industry,
         market_cap=float(stock.market_cap) if stock.market_cap else None,
+        currency=stock.currency,
+        market_cap_usd=to_usd_cached(stock.market_cap, stock.currency) if stock.market_cap else None,
         composite=score.composite if score else None,
         quality=score.quality if score else None,
         profitability=score.profitability if score else None,
@@ -447,7 +455,7 @@ def _bucketize(values, *, top_n=10, order=None):
 
 
 def _market_cap_buckets(caps):
-    """Bucket market caps into mega/large/mid/small/micro per S&P
+    """Bucket USD market caps into mega/large/mid/small/micro per S&P
     convention. Returns ordered CountBucket list (so the chart axis
     is monotonic from largest to smallest)."""
     thresholds = [
@@ -970,8 +978,8 @@ def get_sector_detail(
             b = _bucket_score(row.composite)
             if b is not None:
                 buckets[b] += 1
-        if row.market_cap is not None:
-            market_caps.append(row.market_cap)
+        if row.market_cap_usd is not None:
+            market_caps.append(row.market_cap_usd)
         if row.revenue_growth is not None:
             rev_gs.append(row.revenue_growth)
         if row.profit_margin is not None:
@@ -1019,7 +1027,7 @@ def get_sector_detail(
         top_n=4,
         order=["conservative", "moderate", "aggressive"],
     )
-    market_cap_distribution = _market_cap_buckets([r.market_cap for r in rows])
+    market_cap_distribution = _market_cap_buckets([r.market_cap_usd for r in rows])
 
     kpis = SectorKpis(
         stock_count=len(rows),

@@ -171,7 +171,12 @@ def titolo(ticker: str) -> dict[str, Any]:
 
 @mcp.tool(annotations=SOLA_LETTURA)
 def fondamentali(ticker: str) -> Any:
-    """Bilancio annuale e trimestrale, risultati con le stime, prossima trimestrale."""
+    """Bilancio annuale e trimestrale, risultati con le stime, prossima trimestrale.
+
+    Le valute sono dichiarate per famiglia di cifre: `currency` (quotazione: EV, valore
+    contabile, dividendo, EPS TTM e atteso, consenso degli analisti), `financial_currency`
+    (totali a dodici mesi in `micro`), `statement_currency` (bilanci), `eps_currency`. I
+    target dei singoli analisti (`analyst_actions`) sono sempre in dollari USA."""
     return sfoltisci(chiama(f"/api/stocks/{ticker.strip().upper()}/fundamentals"))
 
 

@@ -780,3 +780,64 @@ Se un aggiornamento lo cambia i conti si leggono lo stesso, e
 libreria ne tiene.
 
 ---
+
+## Un numero che non ha una valuta (FA-218, 2026-12-29)
+
+La scheda dei dati chiave scriveva «$» su ricavi, utile, cassa e debito di tutti: 311
+titoli non hanno i conti in dollari. Un commento diceva che la valuta non era dichiarata
+e che toccarla sarebbe stato indovinare. Era vero quando fu scritto; da FA-217 non piu'.
+
+La valuta di ogni cifra si e' MISURATA, non letta dal nome, con le identita' contabili:
+una cifra per azione moltiplicata per le azioni deve dare il suo totale, un multiplo per
+la sua cifra deve dare il prezzo, e torna in una valuta sola. «Revenue/share» e
+«Cash/share» sono nella valuta dei conti, non in quella di quotazione come diceva la
+scheda. `epsCurrentYear` coincide fino all'ultima cifra con la stima `0y` di Yahoo: e' nella
+valuta delle stime.
+
+**L'Enterprise Value non tornava in nessuna delle due.** Per chi ha due valute Yahoo somma
+la capitalizzazione in dollari al debito in reais: PBR 406 miliardi di niente, 158 di
+dollari rifacendo il conto. Lo stesso nei rapporti: il P/S di TSM era 0,37 invece di 12
+(106 titoli su 107 sono la divisione grezza). E a Londra il P/EPS dell'anno divide pence per
+sterline: BARC.L 792 invece di 7,9. Un'etichetta giusta su questi numeri non esiste: si
+rifanno.
+
+**Uno scarto mediano zero nascondeva la coda.** La prima stesura rifaceva l'EV con
+capitalizzazione + debito − cassa, perche' sui titoli a valuta unica tornava: mediana zero
+su 893. Ma l'EV di Yahoo contiene le quote di terzi, e per CITIC valgono il doppio della
+capitalizzazione: l'EV/EBITDA passava da 5,1 a 2,5, piu' sbagliato del miscuglio di prima. Il
+resto si legge dall'EV di Yahoo stesso, se e' plausibile: per ASML vale 14.000 volte il
+debito. Di una formula si guardano i casi peggiori, non la mediana.
+
+**La valuta di quotazione del catalogo non e' quella vera**, per CPG.L e IHG.L (dollari) e
+MTLN.L (euro): il seme da' sterline a tutto il FTSE 100. Rifare i loro rapporti, gia' giusti,
+li spostava del cambio. Lo dichiara Yahoo (`info.currency`), nella stessa lettura.
+
+**Un dollaro scritto a mano puo' essere giusto.** I target dei singoli analisti dicevano «$»
+su ogni titolo, e la correzione li aveva passati alla valuta di quotazione. Yahoo rende pero'
+le righe della quotazione americana: RACE.MI e RACE hanno la stessa UBS «450 → 465». Con
+«€465» il target stava sopra il massimo del consenso nella stessa scheda. Il chip della
+scheda e la home sbagliavano gia' prima (C-20), e il P/L atteso della home divideva dollari
+per euro: +20% invece di +2%. A Londra erano anche divisi per cento.
+
+⚠️ Il punteggio legge ancora i rapporti di Yahoo, di proposito: correggerli li' toglie voti
+di Valore agli ADR, che oggi sembrano regalati. E' una decisione a parte; intanto la scheda
+del voto lo dice, perche' la stessa pagina mostra due P/S diversi.
+
+Nella pagina Settori, in quattro settori su dodici nessuno dei primi cinque per
+capitalizzazione era giusto, e le mega-cap erano 163 invece di 85: le soglie sono in dollari
+e le cifre erano in won. Il filtro «Mkt cap ≥» dello screener aveva lo stesso difetto,
+accanto a un ordinamento gia' corretto: FA-026 aveva sistemato l'ordine e non la soglia.
+
+I cambi si leggono dalla memoria: `rate_for` nella rotta avrebbe aspettato Yahoo a ogni
+rilascio, e nessuno scaldava reais e yuan, che non sono valute di quotazione. Tutti i test
+sostituivano `rate_for`, quindi nessuno lo vedeva: ora il finto della rete solleva.
+
+**Una correzione porta con se' chi si appoggiava all'errore.** Detto che i target sono in
+dollari, la seconda rilettura ha trovato chi non lo sapeva: le notizie («HK$735» letto 735),
+il digest Telegram (target senza simbolo accanto a un prezzo in euro), il cambio vero
+sovrascritto da quello della tabella dopo una lettura fallita, la home che convertiva IHG.L
+dalle sterline del catalogo. E 185 target a zero, che Yahoo scrive dove la cifra manca,
+uscivano «$0».
+
+La build ha trovato cio' che 268 test verdi non vedevano: una riga («Dividend rate»)
+chiamava una variabile tolta, dentro una funzione che i dati finti non facevano eseguire.

@@ -90,6 +90,9 @@ BERSAGLI: dict[str, list[str]] = {
         "tests/test_fx_lacune_mutanti.py",
         "tests/test_screener_market_cap_usd.py",
         "tests/test_calendario_valuta.py",
+        "tests/test_api_sectors.py",
+        "tests/test_micro_da_mostrare.py",
+        "tests/test_valuta_dashboard.py",
     ],
     # Il tetto di 28 giorni sull'attesa di un setup: la scelta fra finestra
     # scorrevole e tetto e' stata misurata, e un fuori-di-uno la disfa.

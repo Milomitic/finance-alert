@@ -18,7 +18,11 @@ export interface SectorStockRow {
   name: string | null;
   country: string | null;
   industry: string | null;
+  /** Nella valuta di quotazione (`currency`): si mostra, non si ordina. */
   market_cap: number | null;
+  currency?: string | null;
+  /** In dollari, per ordinare titoli di mercati diversi. */
+  market_cap_usd?: number | null;
   composite: number | null;
   quality: number | null;
   profitability: number | null;

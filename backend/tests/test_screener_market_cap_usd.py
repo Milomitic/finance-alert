@@ -134,3 +134,14 @@ def test_il_path_della_lista_non_chiama_mai_la_rete(client, db, monkeypatch):
     assert chiamate == [], f"la lista ha innescato un fetch FX: {chiamate}"
     # e converte comunque, con la tabella di riserva
     assert all(r["market_cap_usd"] is not None for r in righe)
+
+
+def test_il_filtro_per_capitalizzazione_e_in_dollari(client, db):
+    """La scheda dei filtri scrive «Mkt cap ≥ 10B$» (FA-218): in valuta nativa
+    passavano quasi tutti i titoli coreani e giapponesi."""
+    _stock(db, "PICCOLA.KS", 2_000_000_000_000, "KRW")      # ~1,5 miliardi di dollari
+    _stock(db, "GRANDE.KS", 300_000_000_000_000, "KRW")
+    _stock(db, "USA", 20_000_000_000, "USD")
+    _stock(db, "IGNOTA", 900_000_000_000, None)
+    assert {r["ticker"] for r in _rows(client, market_cap_min=10_000_000_000)} == {"GRANDE.KS", "USA"}
+    assert {r["ticker"] for r in _rows(client, market_cap_max=10_000_000_000)} == {"PICCOLA.KS"}

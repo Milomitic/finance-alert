@@ -313,3 +313,13 @@ def test_il_cambio_in_cache_vale_sei_ore(monkeypatch):
         assert chieste == ["EUR", "EUR"]
     finally:
         fx.clear_cache()
+
+
+def test_una_lettura_fallita_tiene_l_ultimo_cambio_vero(monkeypatch):
+    """FA-218: la tabella dice 1,10 e il mercato 1,176. Sovrascrivere il cambio
+    vero con quello della tabella spostava del 7% ogni cifra convertita."""
+    vecchio = fx_service._now() - fx_service._TTL_SECONDS - 60
+    monkeypatch.setattr(fx_service, "_CACHE", {"EUR": (vecchio, 1.176)})
+    monkeypatch.setattr(fx_service, "_fetch_live_rate", lambda _c: None)
+    assert fx_service.rate_for("EUR") == 1.176
+    assert fx_service.to_usd_cached(100.0, "EUR") == pytest.approx(117.6)

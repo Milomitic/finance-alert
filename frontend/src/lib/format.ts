@@ -46,11 +46,3 @@ export function fmtNum(
 export function fmtBig(v: number | null | undefined): string {
   return formatBigMoney(v, "USD");
 }
-
-/** Capitalizzazione. Stessa scala di `fmtBig`: era una funzione a parte con
- *  lo stesso difetto di arrotondamento sui milioni, quindi ora ci si appoggia
- *  invece di ripeterlo. Resta un nome proprio perche' i punti di chiamata
- *  dicono cosa stanno stampando. */
-export function fmtMarketCap(v: number | null | undefined): string {
-  return fmtBig(v);
-}

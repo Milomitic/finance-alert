@@ -18,6 +18,7 @@ from typing import Any
 import pandas as pd
 from loguru import logger
 
+from app.services import fx_service
 from app.services.currency_units import is_minor_unit, major_unit_currency
 
 
@@ -280,6 +281,7 @@ class Fundamentals:
     # campo — vedi `_financial_currency`.
     financial_currency: str | None = None
     # Come le dichiara Yahoo; chi le mostra passa da `valute_scheda`.
+    valuta_quotazione: str | None = None
     valuta_conti: str | None = None
     valuta_eps: str | None = None
     valuta_stima_ricavi: str | None = None
@@ -966,9 +968,11 @@ class ValuteScheda:
     ricavi_stimati: str | None
     #: L'EPS delle trimestrali, pubblicato e stimato: non quello dei conti.
     eps: str | None
+    #: Prezzo, capitalizzazione, dividendo, valore contabile, EPS TTM e atteso.
+    quotazione: str | None
 
 
-def valute_scheda(f: Fundamentals, valuta_quotazione: str | None) -> ValuteScheda:
+def valute_scheda(f: Fundamentals, valuta_catalogo: str | None) -> ValuteScheda:
     """Le valute che Yahoo dichiara, una per famiglia di cifre (FA-217).
 
     Non se ne deduce nessuna. TSM ha i ricavi in dollari taiwanesi e gli EPS in
@@ -981,13 +985,134 @@ def valute_scheda(f: Fundamentals, valuta_quotazione: str | None) -> ValuteSched
     mesi, verificato su VALE, PDD, SPOT e ASX.
     """
     bilancio = f.financial_currency
-    una_sola = bilancio if major_unit_currency(valuta_quotazione) == bilancio else None
+    quotazione = _valuta_quotazione(f, valuta_catalogo)
+    una_sola = bilancio if quotazione == bilancio else None
     return ValuteScheda(
         conti=f.valuta_conti or bilancio,
         ricavi_pubblicati=bilancio,
         ricavi_stimati=f.valuta_stima_ricavi or una_sola,
         eps=f.valuta_eps or una_sola,
+        quotazione=quotazione,
     )
+
+
+def micro_da_mostrare(
+    f: Fundamentals, *, capitalizzazione: float | None, valuta_catalogo: str | None,
+) -> MicroData:
+    """I dati chiave con i rapporti calcolati in UNA valuta (FA-218).
+
+    Per un titolo con i conti in una valuta e la quotazione in un'altra Yahoo
+    combina le due cifre senza convertirle: l'Enterprise Value di PBR e' «106
+    miliardi di dollari piu' 300 miliardi di reais», il P/S di TSM divide dollari
+    per dollari taiwanesi (0,37 invece di circa 12). Non hanno una valuta da
+    scrivere accanto, quindi si rifanno dalle cifre di partenza; l'EV torna nella
+    valuta di quotazione, come la capitalizzazione. Il P/EPS dell'anno si rifa'
+    sempre: a Londra Yahoo mette il prezzo in pence sopra un EPS in sterline.
+    Quello che non si puo' rifare manca: un rapporto fra due valute non e' un dato.
+
+    ⚠️ Solo per lo schermo. Il punteggio legge `f.micro`, coi rapporti di Yahoo:
+    cambiarli li' sposta i voti, e vuole una decisione sua.
+    """
+    m = f.micro
+    valute = valute_scheda(f, valuta_catalogo)
+    conti, quotazione = f.financial_currency, valute.quotazione
+    rifatti: dict[str, float | None] = {
+        "price_eps_current_year": _rapporto(
+            _converti(_prezzo_di_yahoo(m, quotazione), quotazione, valute.eps), m.eps_current_year,
+        ),
+    }
+    if conti and conti != quotazione:
+        cap = _converti(capitalizzazione, quotazione, conti)
+        ev = None
+        if cap is not None and m.total_debt is not None and m.total_cash is not None:
+            ev = cap + m.total_debt - m.total_cash + _quote_di_terzi(m)
+        rifatti |= {
+            "enterprise_value": _converti(ev, conti, quotazione),
+            "enterprise_to_ebitda": _rapporto(ev, m.ebitda),
+            "enterprise_to_revenue": _rapporto(ev, m.total_revenue),
+            "price_to_sales": _rapporto(cap, m.total_revenue),
+        }
+    return replace(m, **rifatti)
+
+
+def _quote_di_terzi(m: MicroData) -> float:
+    """Minoranze e azioni privilegiate, che Yahoo somma all'EV senza elencarle:
+    cio' che resta del suo EV tolta la sua capitalizzazione (P/S per ricavi) e il
+    debito netto. Sono nella valuta dei conti, quindi si leggono anche da un
+    totale mescolato. Per CITIC valgono il doppio della capitalizzazione.
+
+    Oltre il doppio del debito non sono minoranze ma un EV rotto (TSM 12 volte,
+    ASML 14.000): fra 1,4 e 12 non c'era nessuno dei 107 titoli a due valute.
+    """
+    if m.enterprise_value is None or m.price_to_sales is None or m.total_revenue is None:
+        return 0.0
+    resto = m.enterprise_value - m.price_to_sales * m.total_revenue - m.total_debt + m.total_cash
+    return resto if abs(resto) <= 2 * m.total_debt else 0.0
+
+
+def _valuta_quotazione(f: Fundamentals, valuta_catalogo: str | None) -> str | None:
+    """Quella che Yahoo dichiara nella stessa lettura, il catalogo dove manca.
+
+    CPG.L, IHG.L e MTLN.L a catalogo sono in sterline e quotano in dollari e in
+    euro. Nelle schede lette prima che il campo ci fosse li tradisce il prezzo:
+    Yahoo lo mette in pence, cento volte tanto, solo per chi quota in sterline.
+    Li' la valuta resta ignota fino alla prossima lettura.
+    """
+    if f.valuta_quotazione:
+        return f.valuta_quotazione
+    valuta, m = major_unit_currency(valuta_catalogo), f.micro
+    if valuta == "GBP" and m.price_eps_current_year and m.eps_current_year:
+        prezzo = _prezzo_di_yahoo(m, valuta)
+        if prezzo and m.price_eps_current_year * m.eps_current_year < 10 * prezzo:
+            return None
+    return valuta
+
+
+def valuta_quotazione(ticker: str, valuta_catalogo: str | None) -> str | None:
+    """Come `_valuta_quotazione`, per chi ha il titolo e non la scheda."""
+    with _CACHE_LOCK:
+        f = _CACHE.get(ticker)
+    return _valuta_quotazione(f, valuta_catalogo) if f else major_unit_currency(valuta_catalogo)
+
+
+def _prezzo_di_yahoo(m: MicroData, quotazione: str | None) -> float | None:
+    """Il prezzo della stessa lettura, nella valuta di quotazione: un multiplo per
+    la sua cifra per azione. Il P/EPS dell'anno e' l'ultima scelta (i coreani
+    hanno solo quello) e non vale per Londra, dove e' in pence."""
+    coppie = [
+        (m.forward_pe, m.eps_forward), (m.trailing_pe, m.eps_trailing), (m.price_to_book, m.book_value),
+    ]
+    if quotazione != "GBP":
+        coppie.append((m.price_eps_current_year, m.eps_current_year))
+    for multiplo, per_azione in coppie:
+        if multiplo and per_azione:
+            return multiplo * per_azione
+    return None
+
+
+def _rapporto(sopra: float | None, sotto: float | None) -> float | None:
+    return sopra / sotto if sopra is not None and sotto else None
+
+
+def _converti(importo: float | None, da: str | None, a: str | None) -> float | None:
+    """`importo` da una valuta all'altra. None se manca o se una e' ignota.
+
+    Senza rete: gira a ogni apertura della scheda, e `rate_for` a cache fredda
+    aspetterebbe Yahoo. I cambi li tiene caldi `riscalda_dettagli`.
+    """
+    if importo is None or not da or not a:
+        return None
+    if da == a:
+        return importo
+    tassi = fx_service.cached_rates()
+    return importo * tassi[da] / tassi[a] if da in tassi and a in tassi else None
+
+
+def valute_in_cache() -> set[str]:
+    """Le valute in cui le schede in memoria hanno conti, stime o prezzo."""
+    with _CACHE_LOCK:
+        schede = list(_CACHE.values())
+    return {v for f in schede for v in (f.financial_currency, f.valuta_eps, f.valuta_quotazione) if v}
 
 
 def _extract_micro(info: dict | None) -> MicroData:
@@ -1566,13 +1691,19 @@ def _extract_ratings(rec_df: Any) -> list[AnalystRating]:
     return out
 
 
-def _extract_actions(df: Any, limit: int = 12, *, scale: float = 1.0) -> list[AnalystAction]:
+def _extract_actions(df: Any, limit: int = 12) -> list[AnalystAction]:
     """yfinance Ticker.upgrades_downgrades returns a DataFrame indexed by
     GradeDate. Recent yfinance versions add 3 columns beyond the original
     Firm/ToGrade/FromGrade/Action: priceTargetAction, currentPriceTarget,
     priorPriceTarget. We capture them when present, leave None otherwise so
     the API response is forward-compatible with older yfinance.
-    Most-recent `limit` entries, newest first."""
+    Most-recent `limit` entries, newest first.
+
+    ⚠️ I target sono in DOLLARI, sempre (FA-218): per un titolo europeo Yahoo
+    rende le righe della sua quotazione americana, identiche. RACE.MI e RACE
+    hanno la stessa UBS «450 → 465», CCEP.L e CCEP la stessa «115 → 120». A
+    Londra non si dividono per cento. Il consenso invece (`_extract_price_target`)
+    e' nella valuta di quotazione."""
     if df is None or df.empty:
         return []
     cols = set(df.columns)
@@ -1588,10 +1719,6 @@ def _extract_actions(df: Any, limit: int = 12, *, scale: float = 1.0) -> list[An
         # warnings on older versions.
         cur_pt = _safe_float(row.get("currentPriceTarget")) if has_price_target_cols else None
         prior_pt = _safe_float(row.get("priorPriceTarget")) if has_price_target_cols else None
-        if cur_pt is not None:
-            cur_pt *= scale
-        if prior_pt is not None:
-            prior_pt *= scale
         pt_action_raw = row.get("priceTargetAction") if has_price_target_cols else None
         pt_action = (
             str(pt_action_raw).strip() if pt_action_raw is not None and str(pt_action_raw).strip() else None
@@ -1915,8 +2042,9 @@ def _fetch_fresh(ticker: str) -> Fundamentals:
         # price targets come back in that SAME unit while our quote/chart
         # paths normalize prices to POUNDS — unscaled, the analyst card
         # showed a "4276" target next to a 39.40 price (HLMA.L, 2026-06-11).
-        # Applied to the yfinance-sourced target extractions below; the
-        # Nasdaq fallback is untouched (US source, already major units).
+        # Applied to the consensus target below; the Nasdaq fallback is
+        # untouched (US source, already major units), and so are the single
+        # analyst actions, which are always in dollars (`_extract_actions`).
         pence_scale = 1.0
         try:
             # Single info() call — both micro fundamentals and the company
@@ -1926,6 +2054,7 @@ def _fetch_fresh(ticker: str) -> Fundamentals:
             f.micro = _extract_micro(info)
             f.profile = _extract_profile(info)
             f.financial_currency = _financial_currency(info)
+            f.valuta_quotazione = _codice_valuta(info.get("currency")) if isinstance(info, dict) else None
             if isinstance(info, dict) and is_minor_unit(info.get("currency")):
                 pence_scale = 0.01
             if any(getattr(f.micro, k) is not None for k in vars(f.micro)):
@@ -2082,7 +2211,7 @@ def _fetch_fresh(ticker: str) -> Fundamentals:
             except Exception as e:  # noqa: BLE001 — fallback is non-fatal
                 logger.debug(f"[fund] nasdaq price-target fallback {ticker}: {e}")
         try:
-            f.analyst_actions = _extract_actions(raw.get("upgrades_downgrades"), scale=pence_scale)
+            f.analyst_actions = _extract_actions(raw.get("upgrades_downgrades"))
             if f.analyst_actions:
                 saw_success = True
         except Exception as e:

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/tooltip";
 import { VariazionePunteggio } from "@/components/stock/VariazionePunteggio";
 import { useScoreHistory } from "@/hooks/useScoreHistory";
+import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { useStockScore } from "@/hooks/useStockScore";
 import {
   CATEGORY_LABEL,
@@ -28,6 +29,7 @@ import {
   BARRA_PUNTEGGIO, ETICHETTA_PUNTEGGIO, FONDO_PUNTEGGIO, RIGA_PUNTEGGIO, VALORE_PUNTEGGIO,
 } from "@/lib/rigaPunteggio";
 import { CONFIDENZA_BASSA } from "@/lib/confidenza";
+import { formatCompactMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { STATO_VUOTO_PICCOLO } from "@/lib/stati";
@@ -48,7 +50,7 @@ interface ComponentMeta {
    *  can hover the row and learn what the metric represents. */
   hint: string;
   /** Format hint for the raw value: how to render `comp.raw`. */
-  format: "pct" | "pct_raw" | "ratio" | "usd" | "num" | "score" | "count";
+  format: "pct" | "pct_raw" | "ratio" | "money" | "num" | "score" | "count";
 }
 
 const COMPONENT_META: Record<string, ComponentMeta> = {
@@ -61,7 +63,7 @@ const COMPONENT_META: Record<string, ComponentMeta> = {
   insider_holdings: { label: "% insider", hint: "Quota detenuta da insider — allineamento incentivi", format: "pct" },
   institutional_holdings: { label: "% istituzionali", hint: "Quota detenuta da fondi/ETF/banche", format: "pct" },
   // ── Sustainability (V3.2 — durability side of old Quality) ──
-  fcf: { label: "Free cash flow", hint: "Flusso di cassa libero (TTM) — positivo = genera cassa", format: "usd" },
+  fcf: { label: "Free cash flow", hint: "Flusso di cassa libero (TTM) — positivo = genera cassa", format: "money" },
   fcf_to_ni: { label: "FCF / Net Income", hint: "Earnings quality — sopra 1 = utili supportati da cassa vera", format: "ratio" },
   earnings_stability: { label: "Stabilità utili 5y", hint: "1 − coefficiente di variazione del net_income negli ultimi 5 anni — alto = utili regolari", format: "ratio" },
   margin_trend: { label: "Trend margini 3y", hint: "Pendenza regressiva del profit margin — positivo = margini in miglioramento", format: "pct_raw" },
@@ -358,7 +360,9 @@ const PILLAR_ORDER: Array<keyof StockScore["sub_scores"]> = [
 /** Render a raw component value per its declared format. None / NaN /
  *  Infinity collapse to "n/d" so missing inputs are visually distinct
  *  from real zero values. */
-function fmtRaw(v: ScoreBreakdownComponent["raw"], format: ComponentMeta["format"]): string {
+function fmtRaw(
+  v: ScoreBreakdownComponent["raw"], format: ComponentMeta["format"], valutaConti: string | null,
+): string {
   if (v == null) return "n/d";
   if (typeof v === "string") return v;
   if (!Number.isFinite(v)) return "n/d";
@@ -375,14 +379,9 @@ function fmtRaw(v: ScoreBreakdownComponent["raw"], format: ComponentMeta["format
       return `${n.toFixed(2)}%`;
     case "ratio":
       return n.toFixed(2);
-    case "usd": {
-      const abs = Math.abs(n);
-      const sign = n < 0 ? "-" : "";
-      if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)}T`;
-      if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(1)}B`;
-      if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(0)}M`;
-      return `${sign}$${abs.toLocaleString()}`;
-    }
+    case "money":
+      // Solo il free cash flow: e' una cifra dei conti, non della quotazione.
+      return formatCompactMoney(n, valutaConti);
     case "score":
       // 0-100-ish helper score (e.g. trend_stack derived from SMA alignment).
       return n.toFixed(0);
@@ -413,9 +412,13 @@ interface SubScoreRowProps {
   components:
     | Record<string, ScoreBreakdownComponent | ScoreBreakdownMeta>
     | undefined;
+  /** Valuta dei totali di bilancio; null = ignota, cifra nuda. */
+  valutaConti: string | null;
+  /** I conti sono in una valuta e la quotazione in un'altra. */
+  dueValute: boolean;
 }
 
-function SubScoreRow({ pillar, score, components }: SubScoreRowProps) {
+function SubScoreRow({ pillar, score, components, valutaConti, dueValute }: SubScoreRowProps) {
   const label = CATEGORY_LABEL[pillar];
   const isMissing = score == null;
   const fillCls = isMissing ? "bg-muted" : scoreBgColor(score);
@@ -520,7 +523,7 @@ function SubScoreRow({ pillar, score, components }: SubScoreRowProps) {
                           comp.sector_median != null
                             ? `${m.hint}
 
-Vs settore: mediana ${fmtRaw(comp.sector_median, m.format)}`
+Vs settore: mediana ${fmtRaw(comp.sector_median, m.format, valutaConti)}`
                             : m.hint
                         }
                       >
@@ -528,10 +531,10 @@ Vs settore: mediana ${fmtRaw(comp.sector_median, m.format)}`
                           {m.label}
                         </span>
                         <span className="tabular-nums text-muted-foreground shrink-0">
-                          {fmtRaw(comp.raw, m.format)}
+                          {fmtRaw(comp.raw, m.format, valutaConti)}
                           {comp.sector_median != null && (
                             <span className="text-[0.7059rem] text-muted-foreground ml-1">
-                              ({fmtRaw(comp.sector_median, m.format)})
+                              ({fmtRaw(comp.sector_median, m.format, valutaConti)})
                             </span>
                           )}
                         </span>
@@ -554,6 +557,17 @@ Vs settore: mediana ${fmtRaw(comp.sector_median, m.format)}`
                     );
                   })}
                 </ul>
+              )}
+
+              {/* FA-218: il voto legge i rapporti di Yahoo, che qui mescolano due
+                  valute; Dati chiave li rifa'. Senza dirlo, la stessa pagina
+                  mostra due P/S diversi (TSM: 0,37 e 12). */}
+              {pillar === "value" && dueValute && (
+                <p className="text-[0.7059rem] text-muted-foreground">
+                  P/S, EV/EBITDA ed EV/Revenue sono quelli di Yahoo, che per questo titolo
+                  mescolano due valute. Il voto usa questi; in Dati chiave sono calcolati
+                  in una valuta sola.
+                </p>
               )}
 
               {/* Missing components — listed but visually de-emphasized
@@ -674,6 +688,10 @@ function CardShell({
 export function StockScoreCard({ ticker }: Props) {
   const { data, isLoading, isError, noScoreYet, recompute, isRecomputing } =
     useStockScore(ticker);
+  const fondamentali = useStockFundamentals(ticker).data;
+  const valutaConti = fondamentali?.financial_currency ?? null;
+  const quotazione = fondamentali?.currency ?? null;
+  const dueValute = valutaConti != null && quotazione != null && valutaConti !== quotazione;
 
   // The refresh button forces a backend recompute (POST /score/recompute)
   // rather than just invalidating the React-Query cache. The GET endpoint
@@ -836,6 +854,8 @@ export function StockScoreCard({ ticker }: Props) {
             pillar={pillar}
             score={data.sub_scores[pillar]}
             components={data.breakdown[pillar]}
+            valutaConti={valutaConti}
+            dueValute={dueValute}
           />
         ))}
       </div>

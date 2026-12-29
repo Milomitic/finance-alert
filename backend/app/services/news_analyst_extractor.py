@@ -142,8 +142,10 @@ _TARGET_GATE_RE = re.compile(
 # places. Length 1–4 digits before the optional decimal: $5–$9999 covers
 # every plausible per-share price (lowest blue chips ~$5, highest ~$5000
 # for class-A Berkshire).
+# ⚠️ Solo dollari AMERICANI, scritti «$» o «US$» (FA-218): i target si mostrano
+# tutti in dollari, e «HK$735» letto 735 sarebbe otto volte il valore vero.
 _DOLLAR_NUMBER_RE = re.compile(
-    r"\$\s*([0-9]{1,4}(?:,[0-9]{3})?(?:\.[0-9]{1,2})?)\b"
+    r"(?:(?<![A-Za-z])|(?<=\bUS))\$\s*([0-9]{1,4}(?:,[0-9]{3})?(?:\.[0-9]{1,2})?)\b"
 )
 # "to $X" — the conventional way English-language analyst notes name the
 # NEW target ("raised target to $260", "from $245 to $260"). When both
@@ -152,7 +154,7 @@ _DOLLAR_NUMBER_RE = re.compile(
 # explicitly prevents the naive first-$-wins logic from picking the
 # prior target.
 _DOLLAR_TO_RE = re.compile(
-    r"\bto\s+\$\s*([0-9]{1,4}(?:,[0-9]{3})?(?:\.[0-9]{1,2})?)\b",
+    r"\bto\s+(?:US)?\$\s*([0-9]{1,4}(?:,[0-9]{3})?(?:\.[0-9]{1,2})?)\b",
     re.IGNORECASE,
 )
 

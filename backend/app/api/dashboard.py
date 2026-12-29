@@ -26,7 +26,8 @@ from app.services import (
     rilevanza_service,
     stats_service,
 )
-from app.services.currency_units import major_unit_currency
+from app.services.fx_service import to_usd_cached
+from app.services.stock_fundamentals_service import valuta_quotazione
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -137,6 +138,8 @@ def get_analyst_actions(
         ).all()
         if c is not None
     }
+    # Quella che dichiara Yahoo: IHG.L a catalogo e' in sterline e quota in dollari.
+    valute = {t: valuta_quotazione(t, v) for t, (_, v) in anagrafica.items()}
     return [
         AnalystActionOut(
             ticker=it.ticker,
@@ -151,7 +154,8 @@ def get_analyst_actions(
             price_target_action=it.price_target_action,
             from_news=it.from_news,
             current_price=price_map.get(it.ticker),
-            currency=major_unit_currency(anagrafica.get(it.ticker, (None, None))[1]),
+            current_price_usd=to_usd_cached(price_map.get(it.ticker), valute.get(it.ticker)),
+            currency=valute.get(it.ticker),
             rilevanza=rilevanti.get(it.ticker),
         )
         for it in items

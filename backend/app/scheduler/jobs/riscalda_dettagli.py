@@ -29,7 +29,8 @@ def titoli_da_riscaldare() -> list[str]:
 def run_riscalda_dettagli() -> None:
     from app.api.market import TUTTI_I_MERCATI  # noqa: PLC0415
     from app.api.stocks import riscalda_dettaglio  # noqa: PLC0415
-    from app.services import market_detail_service  # noqa: PLC0415
+    from app.services import fx_service, market_detail_service  # noqa: PLC0415
+    from app.services.stock_fundamentals_service import valute_in_cache  # noqa: PLC0415
 
     # Prima i mercati e la panoramica, poi i titoli seguiti: misurato il
     # 28/11, la panoramica letta 90 s dopo un rilascio costava ancora 22,6 s
@@ -48,6 +49,11 @@ def run_riscalda_dettagli() -> None:
         CACHE_PANORAMICA.rinfresca()
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[riscalda_dettagli] panoramica: {e}")
+    # FA-218: i cambi con cui la scheda Fondamentali rifa' i rapporti a due
+    # valute. Reais, yuan e dollari taiwanesi non sono valute di quotazione,
+    # quindi nessun altro li leggeva; dopo la prima volta valgono sei ore.
+    for valuta in sorted(valute_in_cache()):
+        fx_service.rate_for(valuta)
     try:
         titoli = titoli_da_riscaldare()
     except Exception as e:  # noqa: BLE001

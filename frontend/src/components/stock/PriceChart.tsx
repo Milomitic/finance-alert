@@ -6,6 +6,7 @@ import {
 
 import { OhlcLegend, type LegendDatum, type ValoreMedia } from "@/components/chart/ohlcLegend";
 import { valoreAlla } from "@/lib/valoreMedia";
+import { formatMoney } from "@/lib/money";
 import { barToLegend } from "@/lib/ohlcLegend";
 import { SignalHoverPanel } from "@/components/chart/SignalHoverPanel";
 import type { IndicatorPoint, IndicatorSeries, OhlcvBar, PriceAlert } from "@/api/types";
@@ -621,13 +622,13 @@ export function PriceChart({
           lineWidth: 1,
           lineStyle: 2,
           axisLabelVisible: true,
-          title: `${pa.direction === "above" ? "↑" : "↓"} $${pa.target_price.toFixed(2)}`,
+          title: `${pa.direction === "above" ? "↑" : "↓"} ${formatMoney(pa.target_price, currency)}`,
         }),
       );
     return () => {
       created.forEach((line) => series.removePriceLine(line));
     };
-  }, [priceAlerts, chartType]);
+  }, [priceAlerts, chartType, currency]);
 
   // Horizontal drawings — also hosted on the active series (see above).
   useEffect(() => {
@@ -640,13 +641,13 @@ export function PriceChart({
         lineWidth: 1,
         lineStyle: 0,
         axisLabelVisible: true,
-        title: `H $${h.price.toFixed(2)}`,
+        title: `H ${formatMoney(h.price, currency)}`,
       }),
     );
     return () => {
       created.forEach((line) => series.removePriceLine(line));
     };
-  }, [horizontalDrawings, chartType]);
+  }, [horizontalDrawings, chartType, currency]);
 
   // Trend lines (drawn with the "Linea" tool) — each is a 2-point line
   // series connecting the two clicked (time, price) points. Excluded

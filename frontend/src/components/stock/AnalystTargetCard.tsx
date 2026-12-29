@@ -9,6 +9,7 @@ import { CardRefreshButton } from "@/components/stock/CardRefreshButton";
 import { CardUpdatedAt } from "@/components/stock/CardUpdatedAt";
 import { useCardRefresh } from "@/hooks/useCardRefresh";
 import { useStockFundamentals } from "@/hooks/useStockFundamentals";
+import { targetPositivo, VALUTA_TARGET } from "@/lib/analisti";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -349,12 +350,11 @@ function priceTargetTone(action: string | null | undefined): {
  *  sometimes only have firm + action). Previously the chip simply
  *  vanished, leaving misaligned rows and the impression that some
  *  analyst actions had "lost" their target field. */
-function PriceTargetChip({ a, currency }: { a: AnalystAction; currency: string | null }) {
-  const hasTarget =
-    a.current_price_target != null && Number.isFinite(a.current_price_target);
+function PriceTargetChip({ a }: { a: AnalystAction }) {
+  const target = targetPositivo(a.current_price_target);
   const ptTone = priceTargetTone(a.price_target_action);
 
-  if (!hasTarget) {
+  if (target == null) {
     // Placeholder slot — keeps row alignment consistent and signals to
     // the user that we tried but couldn't pin down the dollar amount
     // for this particular row. Hover-title explains the n/d.
@@ -373,11 +373,10 @@ function PriceTargetChip({ a, currency }: { a: AnalystAction; currency: string |
     );
   }
 
-  const target = a.current_price_target!;
   // Drop cents when the target is a round number to save 3 chars of width
   // — yfinance's analyst targets are almost always whole-dollar values
   // (e.g. $296, $350) so this almost always trims.
-  const fmt = formatMoney(target, currency, Number.isInteger(target) ? { decimals: 0 } : {});
+  const fmt = formatMoney(target, VALUTA_TARGET, Number.isInteger(target) ? { decimals: 0 } : {});
   return (
     <span
       className={cn(
@@ -391,7 +390,7 @@ function PriceTargetChip({ a, currency }: { a: AnalystAction; currency: string |
   );
 }
 
-function ActionsList({ actions, currency }: { actions: AnalystAction[]; currency: string | null }) {
+function ActionsList({ actions }: { actions: AnalystAction[] }) {
   if (actions.length === 0) {
     return (
       <div className="text-[0.7647rem] text-muted-foreground italic px-1 py-2">
@@ -403,8 +402,8 @@ function ActionsList({ actions, currency }: { actions: AnalystAction[]; currency
     <ul className="space-y-1">
       {actions.map((a, i) => {
         const tone = gradeTone(a.to_grade);
-        const hasTarget = a.current_price_target != null && Number.isFinite(a.current_price_target);
-        const hasPrior = a.prior_price_target != null && Number.isFinite(a.prior_price_target);
+        const hasTarget = targetPositivo(a.current_price_target) != null;
+        const hasPrior = targetPositivo(a.prior_price_target) != null;
         // Rich tooltip text — single-line layout can't show prior→current
         // detail inline, so the full transition lives on hover.
         const tooltipParts = [
@@ -413,11 +412,11 @@ function ActionsList({ actions, currency }: { actions: AnalystAction[]; currency
         if (hasTarget) {
           if (hasPrior) {
             tooltipParts.push(
-              `Target ${a.price_target_action ?? "—"}: $${a.prior_price_target!.toFixed(2)} → $${a.current_price_target!.toFixed(2)}`,
+              `Target ${a.price_target_action ?? "—"}: ${formatMoney(a.prior_price_target, VALUTA_TARGET)} → ${formatMoney(a.current_price_target, VALUTA_TARGET)}`,
             );
           } else {
             tooltipParts.push(
-              `Target ${a.price_target_action ?? "—"}: $${a.current_price_target!.toFixed(2)}`,
+              `Target ${a.price_target_action ?? "—"}: ${formatMoney(a.current_price_target, VALUTA_TARGET)}`,
             );
           }
         }
@@ -481,7 +480,7 @@ function ActionsList({ actions, currency }: { actions: AnalystAction[]; currency
                 form a clean column (a 1- vs 2-digit price no longer shifts the
                 whole group). Reads as a "rating + target" unit with the grade. */}
             <span className="shrink-0 w-14 flex justify-end">
-              <PriceTargetChip a={a} currency={currency} />
+              <PriceTargetChip a={a} />
             </span>
             {/* `whitespace-nowrap` is the critical bit: without it, dates
                 like "11 mag" can break between the day and the month when
@@ -557,6 +556,8 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
 
   const f = q.data;
   const pt = f?.price_target ?? null;
+  // Il catalogo sbaglia per tre titoli di Londra (IHG.L): vale quella di Yahoo.
+  const quotazione = f?.currency ?? currency;
   const ratings = f?.analyst_ratings ?? [];
   const actions = f?.analyst_actions ?? [];
   const hasPT = pt && pt.mean != null && pt.low != null && pt.high != null;
@@ -590,13 +591,13 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
 
         {hasTarget && pt && (
           <div className="shrink-0">
-            <TargetInTesta pt={pt} currency={currency} />
+            <TargetInTesta pt={pt} currency={quotazione} />
           </div>
         )}
 
         {hasPT && pt && (
           <div className="shrink-0">
-            <PriceTargetBar pt={pt} currency={currency} />
+            <PriceTargetBar pt={pt} currency={quotazione} />
           </div>
         )}
 
@@ -633,7 +634,7 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
             }
           />
           <div className="overflow-y-auto pr-1 max-h-[180px] lg:max-h-none lg:flex-1 lg:min-h-0">
-            <ActionsList actions={actions} currency={currency} />
+            <ActionsList actions={actions} />
           </div>
         </div>
       </CardContent>

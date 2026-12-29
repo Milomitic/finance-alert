@@ -275,15 +275,6 @@ describe("nessuna schermata rifa la formattazione compatta per conto proprio", (
   /** Esenti, con il motivo. ⚠️ Non e una lista di comodo: ogni voce qui e una
    *  decisione, e una lista che cresce senza motivi e un difetto. */
   const ESENTI: Record<string, string> = {
-    "/src/components/stock/StockScoreCard.tsx":
-      "Formatta un valore di pilastro ETICHETTATO `usd` dal backend, non una " +
-      "capitalizzazione: la valuta e una proprieta della metrica, non della riga. " +
-      "Toccarlo qui sarebbe indovinare.",
-    "/src/components/stock/MicroDataCard.tsx":
-      "`bigUsd` formatta i valori di BILANCIO (enterprise value, ricavi), che " +
-      "yfinance serve nella valuta di RENDICONTAZIONE — non dichiarata nel " +
-      "payload e non necessariamente quella di quotazione. La capitalizzazione, " +
-      "che e l'oggetto di FA-026, delega gia a formatCompactMoney.",
     "/src/lib/volumeFormat.ts":
       "`fmtDollar` formatta il CONTROVALORE, che il backend converte davvero: " +
       "`market_stats_service` calcola `dollar_volume` come " +
@@ -306,6 +297,17 @@ describe("nessuna schermata rifa la formattazione compatta per conto proprio", (
     // Uguaglianza, non inclusione: un'esente che non porta piu' la firma e' una
     // deroga morta, e un censimento che non vede niente non passa.
     expect(conLaFirma).toEqual(Object.keys(ESENTI).sort());
+  });
+
+  it("nessun prezzo porta un dollaro scritto a mano", () => {
+    // FA-218: le linee degli allarmi sul grafico dicevano «$» anche a Milano e a
+    // Tokyo. Chi e' in dollari davvero (`VALUTA_TARGET`) lo dice con la valuta.
+    const PREZZO = /\$\$\{[^}`]*price[^}`]*\.toFixed/;
+    expect(PREZZO.test("`H $${h.price.toFixed(2)}`")).toBe(true);
+    const colpevoli = Object.entries(SORGENTI)
+      .filter(([f, t]) => !f.includes(".test.") && PREZZO.test(t))
+      .map(([f]) => f);
+    expect(colpevoli).toEqual([]);
   });
 
   it("la firma riconosce tutte e due le grafie della soglia", () => {

@@ -134,7 +134,10 @@ def _get_rate(currency: str) -> float | None:
         if entry is not None and (now - entry[0]) < _TTL_SECONDS:
             return entry[1]
     live = _fetch_live_rate(cur)
-    rate = live if live is not None else FX_RATES_FALLBACK.get(cur)
+    # Una lettura fallita tiene l'ultimo cambio vero: la tabella ne dista anche
+    # il 10%, e sovrascriverlo cambiava segno a un rialzo del 5% (FA-218).
+    ultimo = entry[1] if entry is not None else FX_RATES_FALLBACK.get(cur)
+    rate = live if live is not None else ultimo
     if rate is None:
         # Not cached: an unknown code is cheap to re-check and a new listing
         # should start converting as soon as the table or the feed knows it.
@@ -157,9 +160,10 @@ def cached_rates() -> dict[str, float]:
     ⚠️ Il degrado e DICHIARATO, non silenzioso: senza cache si usa
     `FX_RATES_FALLBACK`, che deriva di circa il 5% l'anno. Per ORDINARE
     capitalizzazioni e irrilevante — fra una mega-cap e la successiva ci sono
-    ordini di grandezza, non punti percentuali — e la cifra a schermo resta
-    quella nativa, quindi il tasso non tocca nessun numero che l'utente legge
-    come esatto.
+    ordini di grandezza, non punti percentuali. Da FA-218 il tasso tocca anche
+    cifre a schermo (EV e rapporti a due valute, rialzo implicito nella home):
+    la tabella le sposta di qualche punto nel minuto fra un riavvio e la prima
+    passata di `riscalda_dettagli`, che poi tiene i cambi veri.
 
     Le unita minori sono incluse come ALIAS: `GBp` porta il tasso della
     sterlina e non quello diviso cento, perche il valore memorizzato e gia

@@ -985,6 +985,7 @@ export interface FundamentalsOut {
   next_revenue_estimate?: number | null;
   curr_fy_eps_estimate?: number | null;
   curr_fy_revenue_estimate?: number | null;
+  currency?: string | null;
   financial_currency?: string | null;
   statement_currency?: string | null;
   revenue_estimate_currency?: string | null;
@@ -2223,6 +2224,8 @@ export interface SectorStockRow {
   country: string | null;
   industry: string | null;
   market_cap: number | null;
+  currency?: string | null;
+  market_cap_usd?: number | null;
   composite: number | null;
   quality: number | null;
   profitability: number | null;
@@ -2917,6 +2920,7 @@ export interface app__schemas__dashboard__AnalystActionOut {
   rilevanza?: string | null;
   from_news?: boolean;
   current_price?: number | null;
+  current_price_usd?: number | null;
   currency?: string | null;
 }
 

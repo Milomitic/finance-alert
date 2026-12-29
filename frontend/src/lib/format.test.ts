@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fmtBig, fmtMarketCap } from "./format";
+import { fmtBig } from "./format";
 
 /* Seven copies of `fmtBig`, four behaviours, two of them wrong on screen.
  *
@@ -64,22 +64,5 @@ describe("fmtBig", () => {
   it("refuses a non-finite number rather than printing NaN", () => {
     expect(fmtBig(Number.NaN)).toBe("—");
     expect(fmtBig(Number.POSITIVE_INFINITY)).toBe("—");
-  });
-});
-
-describe("fmtMarketCap", () => {
-  it("does not round a two-and-a-half million cap up either", () => {
-    // Same toFixed(0) defect, in the module that was already shared.
-    expect(fmtMarketCap(2_500_000)).toBe("$2,50M");
-  });
-
-  it("still handles the sizes market caps actually take", () => {
-    expect(fmtMarketCap(3.5e12)).toBe("$3,50T");
-    expect(fmtMarketCap(2.34e9)).toBe("$2,34B");
-  });
-
-  it("reports a missing cap as missing", () => {
-    expect(fmtMarketCap(null)).toBe("—");
-    expect(fmtMarketCap(undefined)).toBe("—");
   });
 });

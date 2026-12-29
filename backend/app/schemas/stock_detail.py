@@ -288,9 +288,14 @@ class FundamentalsOut(BaseModel):
     # estimate row at the top of the Fundamentals annual table.
     curr_fy_eps_estimate: float | None = None
     curr_fy_revenue_estimate: float | None = None
+    # Valuta di quotazione: in `micro` vale per EV, valore contabile, dividendo,
+    # EPS TTM e atteso. La dichiara Yahoo; il catalogo solo dove manca. None =
+    # ignota: il frontend mostra il numero nudo, mai un dollaro preso in
+    # prestito. Vale per tutte e cinque. I target di `analyst_actions` sono
+    # sempre in dollari.
+    currency: str | None = None
     # Valuta dei totali a dodici mesi di `micro` e del ricavo pubblicato in
-    # `earnings` (Finnhub), distinta da quella di quotazione. None = ignota: il frontend mostra il numero nudo, mai un
-    # dollaro preso in prestito. Vale per tutte e quattro.
+    # `earnings` (Finnhub), distinta da quella di quotazione.
     financial_currency: str | None = None
     # Ricavi, utile ed EPS di `annual` e `quarterly`.
     statement_currency: str | None = None

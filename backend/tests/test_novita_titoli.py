@@ -56,7 +56,7 @@ def test_un_cambio_di_giudizio_con_il_target(db) -> None:
     f = _fund(azioni=[_az(target=310, prima=287, mossa="Raises")])
     assert _testi(f) == [
         "Morgan Stanley alza il giudizio a Overweight (era Equal-Weight), "
-        "alza il prezzo-obiettivo: 287 → 310"
+        "alza il prezzo-obiettivo: $287 → $310"
     ]
 
 
@@ -66,7 +66,7 @@ def test_una_conferma_conta_solo_se_sposta_il_target(db) -> None:
         _az(action="main", firm="UBS", to="Buy", da="Buy", target=95, prima=100, mossa="Lowers"),
         _az(action="reit", firm="Jefferies", to="Hold", da="Hold"),
     ])
-    assert _testi(f) == ["UBS abbassa il prezzo-obiettivo: 100 → 95"]
+    assert _testi(f) == ["UBS abbassa il prezzo-obiettivo: $100 → $95"]
 
 
 def test_una_copertura_nuova(db) -> None:

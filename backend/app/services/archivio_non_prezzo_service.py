@@ -37,7 +37,10 @@ from sqlalchemy.orm import Session
 from app.models import OhlcvDaily, Stock
 from app.models.archivio_non_prezzo import FONTE_FONDAMENTALI, FONTE_OPZIONI, ArchivioNonPrezzo
 
-VERSIONE_FONDAMENTALI = "1"
+#: 2 (2026-12-29, FA-218): i target dei singoli analisti dei titoli di Londra sono
+#: in dollari interi; nella 1 erano divisi per cento. Fa fede `osservato_il`: una
+#: scheda scaricata prima di quel giorno li porta ancora divisi.
+VERSIONE_FONDAMENTALI = "2"
 VERSIONE_OPZIONI = "1"
 
 #: Le parti della cache dei fondamentali che NON vengono dai prezzi. Il resto

@@ -389,10 +389,12 @@ def _apply_filter(stmt, f: StockFilter):
         stmt = stmt.where(StockMetrics.high_252 > 0, f.pct_off_high_min <= PCT_OFF_HIGH_EXPR)
     if f.pct_off_high_max is not None:
         stmt = stmt.where(StockMetrics.high_252 > 0, f.pct_off_high_max >= PCT_OFF_HIGH_EXPR)
+    # In dollari, come dice il filtro: in valuta nativa «≥ 10B$» prendeva ogni
+    # titolo giapponese e coreano (FA-218). Una valuta ignota resta fuori.
     if f.market_cap_min is not None:
-        stmt = stmt.where(Stock.market_cap >= f.market_cap_min)
+        stmt = stmt.where(market_cap_usd_expr() >= f.market_cap_min)
     if f.market_cap_max is not None:
-        stmt = stmt.where(Stock.market_cap <= f.market_cap_max)
+        stmt = stmt.where(market_cap_usd_expr() <= f.market_cap_max)
     if f.has_signals:
         # Recency-bound EXISTS: without a time bound this matched 929/938
         # stocks (any alert EVER fired kept the stock flagged), making the

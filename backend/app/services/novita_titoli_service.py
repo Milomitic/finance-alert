@@ -118,7 +118,9 @@ def _testo_analista(a: Any) -> str | None:
         parti.append(f"{verbo} il giudizio a {a_voto}" + (f" (era {da_voto})" if da_voto else ""))
     if mossa_target in _TARGET_MOSSO and target_a is not None:
         verbo = "alza" if mossa_target == "Raises" else "abbassa"
-        freccia = f"{_num(target_da)} → {_num(target_a)}" if target_da is not None else _num(target_a)
+        # In dollari anche per Milano e Londra (FA-218): senza il simbolo si
+        # confrontava il target col prezzo in euro.
+        freccia = f"${_num(target_da)} → ${_num(target_a)}" if target_da is not None else f"${_num(target_a)}"
         parti.append(f"{verbo} il prezzo-obiettivo: {freccia}")
     if not parti:
         return None

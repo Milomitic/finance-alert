@@ -17,7 +17,12 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_db
 from app.main import app
 from app.models import OhlcvDaily, Stock, User
-from app.services import analyst_actions_feed, market_stats_service
+from app.services import (
+    analyst_actions_feed,
+    fx_service,
+    market_stats_service,
+    stock_fundamentals_service,
+)
 from app.services.analyst_actions_feed import AnalystActionFeedItem
 from tests.test_market_stats_service import _seed_basic
 
@@ -36,7 +41,7 @@ def client(db: Session) -> TestClient:
 def test_azioni_analisti_portano_la_valuta_in_unita_maggiore(
     client: TestClient, db: Session, monkeypatch
 ) -> None:
-    for t, valuta in (("BP.L", "GBp"), ("ADBE", "USD"), ("ZZZ", None)):
+    for t, valuta in (("BP.L", "GBp"), ("ADBE", "USD"), ("ZZZ", None), ("IHG.L", "GBP")):
         s = Stock(ticker=t, exchange="X", name=t, currency=valuta)
         db.add(s)
         db.commit()
@@ -48,14 +53,23 @@ def test_azioni_analisti_portano_la_valuta_in_unita_maggiore(
             action="up", current_price_target=10.0, prior_price_target=9.0,
             price_target_action="Raises", from_news=False,
         )
-        for t in ("BP.L", "ADBE", "ZZZ")
+        for t in ("BP.L", "ADBE", "ZZZ", "IHG.L")
     ]
     monkeypatch.setattr(analyst_actions_feed, "recent_actions", lambda **kw: voci)
+    monkeypatch.setattr(fx_service, "_CACHE", {"GBP": (0.0, 1.25)})
+    monkeypatch.setattr(stock_fundamentals_service, "_CACHE", {
+        "IHG.L": stock_fundamentals_service.Fundamentals(ticker="IHG.L", valuta_quotazione="USD")})
 
     righe = {r["ticker"]: r for r in client.get("/api/dashboard/analyst-actions").json()}
     assert righe["BP.L"]["currency"] == "GBP"
     assert righe["ADBE"]["currency"] == "USD"
     assert righe["ZZZ"]["currency"] is None
+    # Il target e' in dollari: il rialzo implicito vuole il prezzo in dollari.
+    assert righe["ADBE"]["current_price_usd"] == 1.0
+    assert righe["BP.L"]["current_price_usd"] == pytest.approx(1.25)
+    assert righe["ZZZ"]["current_price_usd"] is None
+    # A catalogo in sterline, ma quota in dollari: lo dichiara la sua scheda.
+    assert (righe["IHG.L"]["currency"], righe["IHG.L"]["current_price_usd"]) == ("USD", 1.0)
 
 
 def test_i_movers_portano_la_valuta_del_titolo(client: TestClient, db: Session) -> None:
@@ -69,5 +83,3 @@ def test_i_movers_portano_la_valuta_del_titolo(client: TestClient, db: Session) 
     righe = [r for blocco in movers.values() if isinstance(blocco, list) for r in blocco]
     assert righe, "nessun mover reso: il test sarebbe vero di niente"
     assert {r["currency"] for r in righe} == {"EUR"}
-
-

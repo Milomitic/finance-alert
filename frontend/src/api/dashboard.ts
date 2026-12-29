@@ -19,10 +19,11 @@ export type AnalystAction = {
    *  "Maintains" | "Initiates" | null. Distinct from `action` (a
    *  Maintain rating can pair with a target Raise). */
   price_target_action?: string | null;
-  /** Latest stored close of the stock (same major unit as the target).
-   *  Lets the card show the target's implied upside vs current price.
-   *  null when the stock has no stored OHLCV. */
+  /** Latest stored close, in `currency`. null when the stock has no stored OHLCV. */
   current_price?: number | null;
+  /** La stessa chiusura in dollari, la valuta dei due target: il rialzo
+   *  implicito si calcola su questa. null se la valuta e' ignota. */
+  current_price_usd?: number | null;
   from_news: boolean;
   /** «posizione» | «preferito» | null: il titolo e' seguito (FA-113). Le sue
    *  azioni restano nella lista anche oltre il tetto. */

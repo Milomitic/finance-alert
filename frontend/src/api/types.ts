@@ -1070,8 +1070,11 @@ export interface Fundamentals {
   /** La valuta dei totali a dodici mesi di `micro` (`financialCurrency` di
    *  yfinance) e del ricavo pubblicato in `earnings`, distinta da quella di quotazione: SHEL.L quota in pence e
    *  rendiconta in dollari. null = ignota, e allora il numero si mostra NUDO;
-   *  vale per tutte e quattro. */
+   *  vale per tutte e cinque. */
   financial_currency?: string | null;
+  /** Valuta di quotazione dichiarata da Yahoo; in `micro` vale per EV, valore
+   *  contabile, dividendo, EPS TTM e atteso. */
+  currency?: string | null;
   /** Ricavi, utile ed EPS di `annual` e `quarterly`. */
   statement_currency?: string | null;
   /** Le stime di ricavo: del trimestre, dell'anno e quelle in `earnings`. */

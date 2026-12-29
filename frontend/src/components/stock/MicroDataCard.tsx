@@ -125,9 +125,7 @@ function pctTone(opts: {
 
 /** Tone that's purely sign-based (positive=green, negative=red). Used for
  *  growth/change metrics where there's no "good number" — only direction. */
-function signTone(label: string, format: "pct" | "usd"): (v: number) => ToneSignal | null {
-  const fmt = (v: number) =>
-    format === "pct" ? `${(v * 100).toFixed(1)}%` : v.toLocaleString();
+function signTone(label: string, fmt: (v: number) => string): (v: number) => ToneSignal | null {
   return (v) => {
     if (v > 0) {
       return {
@@ -160,25 +158,6 @@ function num(v: number, digits = 2): string {
 }
 
 
-/** ⚠️ Formatta i valori dei FONDAMENTALI (enterprise value, ricavi, EBITDA),
- *  non la capitalizzazione: quella e passata a `formatCompactMoney` con la
- *  valuta della riga (FA-026).
- *
- *  Il `$` qui resta, e resta come domanda aperta, non come scelta: la valuta
- *  di un valore di bilancio e una proprieta della METRICA — yfinance li serve
- *  nella valuta di rendicontazione, che per una societa quotata a Hong Kong
- *  puo non essere la valuta di quotazione — e il payload non la dichiara.
- *  Cambiarlo qui sarebbe indovinare, ed e per questo che il controllo sulla
- *  sorgente in `money.test.ts` esenta questo caso con il motivo scritto. */
-function bigUsd(v: number): string {
-  const abs = Math.abs(v);
-  const sign = v < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(1)}B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(0)}M`;
-  return `${sign}$${abs.toLocaleString()}`;
-}
-
 /* ─── Snapshot row formatters (52w / mkt cap / volume / vol×avg20) ──────── */
 
 function fmtCompactNum(v: number | null | undefined): string {
@@ -199,10 +178,10 @@ function fmtPrice(v: number | null | undefined, currency: string | null): string
  *  then 52w range, then today's volume + ratio. Nothing is computed lazily here
  *  — these are pure formatting calls so the row can be cheaply re-derived
  *  on every render. */
-function buildSnapshotRows(stock: Stock, kpis: StockKpis): Row[] {
+function buildSnapshotRows(stock: Stock, kpis: StockKpis, valuta: string | null): Row[] {
   const range52 =
     kpis.low_52w != null && kpis.high_52w != null
-      ? `${fmtPrice(kpis.low_52w, stock.currency)} – ${fmtPrice(kpis.high_52w, stock.currency)}`
+      ? `${fmtPrice(kpis.low_52w, valuta)} – ${fmtPrice(kpis.high_52w, valuta)}`
       : "—";
 
   // Volume ratio coloring: green if >1.5× (unusual buying/selling activity),
@@ -225,7 +204,7 @@ function buildSnapshotRows(stock: Stock, kpis: StockKpis): Row[] {
       // La capitalizzazione qui portava `$` cablato come nello screener: e la
       // stessa cifra e lo stesso difetto, e per 312 titoli su 1010 non e in
       // dollari. Un proprietario solo, `lib/money.ts`.
-      preformatted: formatCompactMoney(stock.market_cap, stock.currency),
+      preformatted: formatCompactMoney(stock.market_cap, valuta),
       tip: "Capitalizzazione di mercato (prezzo × azioni in circolazione). T=trillion, B=billion, M=million.",
       emphasis: true,
     },
@@ -255,7 +234,7 @@ function buildSnapshotRows(stock: Stock, kpis: StockKpis): Row[] {
 /* ─── Valuation rows (yfinance fundamentals → display) ──────────────────── */
 
 /** Compact-magnitude formatter for share counts, EBITDA, total cash/debt
- *  — same brackets as `bigUsd` but without the `$` (shares aren't dollars). */
+ *  — same brackets as `formatCompactMoney`, with no currency (shares aren't money). */
 function bigCount(v: number): string {
   const abs = Math.abs(v);
   const sign = v < 0 ? "-" : "";
@@ -295,7 +274,23 @@ function riskScoreTone(label: string): (v: number) => ToneSignal | null {
   };
 }
 
-function buildColumns(m: MicroData, currency: string | null): { left: Row[]; right: Row[] } {
+/** La valuta di ogni famiglia di cifre, misurata su 111 titoli che ne hanno due
+ *  (FA-218). Non si indovina dal nome: «EPS (TTM)» e' nella valuta di quotazione,
+ *  «EPS (curr. yr)» in quella delle stime, «Revenue/share» in quella dei conti.
+ *  Null = ignota, e la cifra si scrive nuda. */
+interface Valute {
+  /** EV, valore contabile, dividendo, EPS TTM e atteso. */
+  quotazione: string | null;
+  /** I totali a dodici mesi e le loro divisioni per azione. */
+  conti: string | null;
+  /** La stima EPS dell'anno in corso. */
+  eps: string | null;
+}
+
+function buildColumns(m: MicroData, valute: Valute): { left: Row[]; right: Row[] } {
+  const quotazione = (v: number) => formatMoney(v, valute.quotazione);
+  const conti = (v: number) => formatCompactMoney(v, valute.conti);
+  const contiPerAzione = (v: number) => formatMoney(v, valute.conti);
   // Two-column layout. The card scrolls internally, so column lengths
   // can differ — picking a clean grouping wins over strict row parity.
   //
@@ -378,100 +373,101 @@ function buildColumns(m: MicroData, currency: string | null): { left: Row[]; rig
     {
       label: "Enterprise Value",
       raw: m.enterprise_value,
-      format: bigUsd,
+      // Senza la valuta dei conti non si sa se Yahoo ne ha mescolate due.
+      format: (v) => formatCompactMoney(v, valute.conti ? valute.quotazione : null),
       tip: "Market cap + debiti − cassa. Il prezzo per acquisire l'intera azienda.",
     },
     {
       label: "Book Value/share",
       raw: m.book_value,
-      format: (v) => formatMoney(v, currency),
+      format: quotazione,
       tip: "Book value per azione (equity netto / azioni in circolazione).",
     },
     // ── EPS magnitudes (separate from growth which sits in RIGHT) ──
     {
       label: "EPS (TTM)",
       raw: m.eps_trailing ?? null,
-      format: (v) => formatMoney(v, currency),
+      format: quotazione,
       tip: "EPS trailing 12 mesi: utile per azione realizzato negli ultimi 4 trimestri.",
     },
     {
       label: "EPS (Forward)",
       raw: m.eps_forward ?? null,
-      format: (v) => formatMoney(v, currency),
+      format: quotazione,
       tip: "EPS atteso nei prossimi 12 mesi (consenso analisti).",
     },
     {
       label: "EPS (curr. yr)",
       raw: m.eps_current_year ?? null,
-      format: (v) => formatMoney(v, currency),
+      format: (v) => formatMoney(v, valute.eps),
       tip: "EPS atteso per l'anno fiscale corrente.",
     },
     // ── Income / revenue magnitudes ─────────────────────────────────
     {
       label: "Total Revenue",
       raw: m.total_revenue ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Ricavi TTM (trailing 12 mesi).",
     },
     {
       label: "Revenue/share",
       raw: m.revenue_per_share ?? null,
-      format: (v) => formatMoney(v, currency),
+      format: contiPerAzione,
       tip: "Total revenue / azioni in circolazione. Utile per confrontare aziende con buyback aggressivi vs no.",
     },
     {
       label: "Gross profits",
       raw: m.gross_profits ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Profitti lordi TTM (Revenue − COGS).",
     },
     {
       label: "Net income",
       raw: m.net_income_to_common ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Utile netto attribuibile agli azionisti comuni (TTM).",
     },
     {
       label: "EBITDA",
       raw: m.ebitda ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Earnings Before Interest, Taxes, Depreciation, Amortization (TTM). Misura di profittabilità operativa pre-spese non-cash.",
     },
     // ── Cash & debt magnitudes ─────────────────────────────────────
     {
       label: "Total cash",
       raw: m.total_cash ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Cassa + equivalenti (ultimo bilancio).",
     },
     {
       label: "Cash/share",
       raw: m.total_cash_per_share ?? null,
-      format: (v) => formatMoney(v, currency),
+      format: contiPerAzione,
       tip: "Cassa per azione. Spesso usato come confronto col prezzo (azioni a sconto vs cash).",
     },
     {
       label: "Total debt",
       raw: m.total_debt ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Debito totale (short-term + long-term, ultimo bilancio).",
     },
     {
       label: "Free Cash Flow",
       raw: m.free_cashflow,
-      format: bigUsd,
+      format: conti,
       tip: "Flusso di cassa libero (TTM): cassa generata dopo capex. Positivo = l'azienda genera cassa autonomamente; negativo = brucia cassa, dipende da finanziamenti.",
       toneFor: (v) =>
         v > 0
-          ? { cls: GOOD, reason: `FCF positivo (${bigUsd(v)}): l'azienda genera cassa libera, può rimborsare debito o tornare valore agli azionisti.` }
-          : { cls: BAD, reason: `FCF negativo (${bigUsd(v)}): l'azienda brucia cassa, dipende da debito/equity per finanziarsi.` },
+          ? { cls: GOOD, reason: `FCF positivo (${conti(v)}): l'azienda genera cassa libera, può rimborsare debito o tornare valore agli azionisti.` }
+          : { cls: BAD, reason: `FCF negativo (${conti(v)}): l'azienda brucia cassa, dipende da debito/equity per finanziarsi.` },
     },
     {
       label: "Operating CF",
       raw: m.operating_cashflow ?? null,
-      format: bigUsd,
+      format: conti,
       tip: "Cassa generata dalle attività operative (TTM). Free Cash Flow = Operating CF − Capex.",
-      toneFor: signTone("Operating CF", "usd"),
+      toneFor: signTone("Operating CF", conti),
     },
     {
       label: "Beta (5y)",
@@ -585,49 +581,49 @@ function buildColumns(m: MicroData, currency: string | null): { left: Row[]; rig
       raw: m.revenue_quarterly_growth ?? null,
       format: pct,
       tip: "Crescita revenue QoQ (ultimo trimestre vs trimestre immediatamente precedente). Calcolata da noi dalla serie revenue trimestrale.",
-      toneFor: signTone("Revenue quarterly growth", "pct"),
+      toneFor: signTone("Revenue quarterly growth", pct),
     },
     {
       label: "Rev growth (YoY)",
       raw: m.revenue_growth,
       format: pct,
       tip: "Crescita revenue YoY (ultimo trimestre vs stesso trimestre dell'anno precedente). Positivo = crescita; negativo = contrazione.",
-      toneFor: signTone("Revenue growth", "pct"),
+      toneFor: signTone("Revenue growth", pct),
     },
     {
       label: "Rev growth (5Y CAGR)",
       raw: m.revenue_growth_5y ?? null,
       format: pct,
       tip: "Tasso di crescita annualizzato (CAGR) della revenue su ~5 anni, calcolato da noi (preferendo il bilancio annuale, altrimenti la serie trimestrale).",
-      toneFor: signTone("Revenue 5Y CAGR", "pct"),
+      toneFor: signTone("Revenue 5Y CAGR", pct),
     },
     {
       label: "EPS growth (QoQ)",
       raw: m.earnings_quarterly_growth ?? null,
       format: pct,
       tip: "Crescita EPS QoQ (ultimo trimestre vs trimestre immediatamente precedente). Più rumoroso del YoY ma cattura cambi di trend più velocemente.",
-      toneFor: signTone("EPS quarterly growth", "pct"),
+      toneFor: signTone("EPS quarterly growth", pct),
     },
     {
       label: "EPS growth (YoY)",
       raw: m.earnings_growth,
       format: pct,
       tip: "Crescita EPS YoY (ultimo trimestre vs stesso trimestre anno precedente).",
-      toneFor: signTone("EPS growth", "pct"),
+      toneFor: signTone("EPS growth", pct),
     },
     {
       label: "EPS growth (5Y CAGR)",
       raw: m.earnings_growth_5y ?? null,
       format: pct,
       tip: "Tasso di crescita annualizzato (CAGR) dell'EPS su ~5 anni, calcolato da noi dalla serie EPS reportata. Null se <2.5 anni di storico o EPS non positivo agli estremi (il CAGR non è definito attraverso una perdita).",
-      toneFor: signTone("EPS 5Y CAGR", "pct"),
+      toneFor: signTone("EPS 5Y CAGR", pct),
     },
     // ── Dividend ───────────────────────────────────────────────────
     {
       label: "Dividend rate",
       raw: m.dividend_rate ?? null,
-      format: (v) => formatMoney(v, currency),
-      tip: "Dividendo annuo per azione (USD). 0 = l'azienda non distribuisce dividendi.",
+      format: quotazione,
+      tip: "Dividendo annuo per azione, nella valuta di quotazione. 0 = l'azienda non distribuisce dividendi.",
     },
     {
       label: "Dividend yield",
@@ -713,14 +709,14 @@ function buildColumns(m: MicroData, currency: string | null): { left: Row[]; rig
       raw: m.fifty_two_week_change,
       format: pct,
       tip: "Performance prezzo nelle ultime 52 settimane. Verde sopra 0 = il titolo è salito; rosso sotto 0 = sceso.",
-      toneFor: signTone("52w change", "pct"),
+      toneFor: signTone("52w change", pct),
     },
     {
       label: "S&P 52w change",
       raw: m.sp500_fifty_two_week_change,
       format: pct,
       tip: "Performance dell'S&P500 nello stesso periodo, per confronto. Battere l'S&P è il benchmark passivo.",
-      toneFor: signTone("S&P 52w", "pct"),
+      toneFor: signTone("S&P 52w", pct),
     },
     // ── Governance / risk score (1-10, lower = better per Yahoo) ──
     {
@@ -878,7 +874,7 @@ export function MicroDataCard({ ticker, stock, kpis }: Props) {
   const q = useStockFundamentals(ticker);
 
   const snapshotRows: Row[] =
-    stock && kpis ? buildSnapshotRows(stock, kpis) : [];
+    stock && kpis ? buildSnapshotRows(stock, kpis, q.data?.currency ?? stock.currency) : [];
 
   if (q.isLoading) {
     return (
@@ -903,7 +899,11 @@ export function MicroDataCard({ ticker, stock, kpis }: Props) {
     );
   }
 
-  const cols = buildColumns(q.data?.micro ?? ({} as MicroData), stock?.currency ?? null);
+  const cols = buildColumns(q.data?.micro ?? ({} as MicroData), {
+    quotazione: q.data?.currency ?? null,
+    conti: q.data?.financial_currency ?? null,
+    eps: q.data?.eps_currency ?? null,
+  });
   // Prepend snapshot rows to the LEFT column so "Market cap" is the very first
   // row of the card — the user's stated priority. The right column starts with
   // ROE so the two columns stay roughly the same length.

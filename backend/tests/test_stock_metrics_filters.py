@@ -17,7 +17,7 @@ NOW = datetime(2026, 6, 18, tzinfo=UTC)
 
 def _stock(db: Session, ticker: str, *, market_cap=None) -> Stock:
     s = Stock(ticker=ticker, exchange="NASDAQ", name=ticker, sector="Tech",
-              country="US", market_cap=market_cap)
+              country="US", market_cap=market_cap, currency="USD")
     db.add(s)
     db.flush()
     return s

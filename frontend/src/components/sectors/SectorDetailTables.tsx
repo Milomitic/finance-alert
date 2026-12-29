@@ -7,7 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MetricCardList, type MetricColumn } from "@/components/ui/metric-card-list";
 import { SectionTitle } from "@/components/ui/section-title";
 import type { SectorStockRow } from "@/hooks/useSectorDetail";
-import { fmtMarketCap, fmtNum } from "@/lib/format";
+import { fmtNum } from "@/lib/format";
+import { formatCompactMoney } from "@/lib/money";
 import { getStockFlagCode } from "@/lib/stockMeta";
 import { scoreColor } from "@/lib/scoreMeta";
 import { formatRendimento, tonoRendimento } from "@/lib/sectorPerformance";
@@ -86,8 +87,15 @@ function StockRow({ row }: { row: SectorStockRow }) {
       <td className="px-2 py-1.5 text-right tabular-nums">
         {fmtNum(row.dividend_yield, 2, "%")}
       </td>
-      <td className="px-2 py-1.5 text-right tabular-nums">
-        {fmtMarketCap(row.market_cap)}
+      <td
+        className="px-2 py-1.5 text-right tabular-nums"
+        title={
+          row.market_cap_usd != null && row.currency !== "USD"
+            ? `≈ ${formatCompactMoney(row.market_cap_usd, "USD")} — il valore su cui si ordina`
+            : undefined
+        }
+      >
+        {formatCompactMoney(row.market_cap, row.currency)}
       </td>
     </tr>
   );
@@ -186,7 +194,7 @@ type SortKey =
   | "roe"
   | "revenue_growth"
   | "dividend_yield"
-  | "market_cap";
+  | "market_cap_usd";
 
 type SortDir = "asc" | "desc";
 
@@ -211,7 +219,7 @@ const COLUMNS: ColumnSpec[] = [
   { key: "roe", label: "ROE", align: "right", defaultDir: "desc" },
   { key: "revenue_growth", label: "Cresc. ric.", align: "right", defaultDir: "desc" },
   { key: "dividend_yield", label: "Div. Y", align: "right", defaultDir: "desc" },
-  { key: "market_cap", label: "Mkt cap", align: "right", defaultDir: "desc" },
+  { key: "market_cap_usd", label: "Mkt cap", align: "right", defaultDir: "desc" },
 ];
 
 function compareRows(a: SectorStockRow, b: SectorStockRow, key: SortKey, dir: SortDir): number {
@@ -258,7 +266,7 @@ const MOBILE_COLUMNS: MetricColumn<SectorStockRow>[] = [
   { key: "roe", label: "ROE", cell: (r) => fmtNum(r.roe, 1, "%") },
   { key: "revenue_growth", label: "Cresc. ric.", cell: (r) => fmtNum(r.revenue_growth, 1, "%") },
   { key: "dividend_yield", label: "Div. Y", cell: (r) => fmtNum(r.dividend_yield, 2, "%") },
-  { key: "market_cap", label: "Mkt cap", cell: (r) => fmtMarketCap(r.market_cap) },
+  { key: "market_cap", label: "Mkt cap", cell: (r) => formatCompactMoney(r.market_cap, r.currency) },
 ];
 
 /** Quante aziende mostrare prima di «Mostra tutte» (A-38). Un settore ne ha

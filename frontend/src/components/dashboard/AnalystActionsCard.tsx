@@ -14,7 +14,7 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
 import { percentuale } from "@/lib/numeri";
-import { plAtteso } from "@/lib/analisti";
+import { plAtteso, VALUTA_TARGET } from "@/lib/analisti";
 import { TESTATA_SCHEDA } from "@/lib/stileScheda";
 
 /* Genuine rating CHANGES only — the card used to be dominated by
@@ -98,10 +98,9 @@ function PriceTargetChip({ a }: { a: AnalystAction }) {
   if (cur == null) return null;
   const prior = posTarget(a.prior_price_target);
   const tone = priceTargetTone(a.price_target_action);
-  // La valuta del titolo, non un simbolo fisso (C-20): un target su un
-  // titolo di Londra o di Hong Kong usciva in dollari.
-  const fmt = formatMoney(cur, a.currency, { decimals: Number.isInteger(cur) ? 0 : 2 });
-  const tondo = (v: number) => formatMoney(v, a.currency, { decimals: 0 });
+  // In dollari anche per Londra e Milano: vedi `VALUTA_TARGET`.
+  const fmt = formatMoney(cur, VALUTA_TARGET, { decimals: Number.isInteger(cur) ? 0 : 2 });
+  const tondo = (v: number) => formatMoney(v, VALUTA_TARGET, { decimals: 0 });
   const title =
     prior != null && prior !== cur
       ? `Target: ${tondo(prior)} → ${tondo(cur)}`

@@ -294,7 +294,7 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   di «correggere» un bug dei pence, confronta col range dei titoli già etichettati GBP.
 - `fx_service`: una valuta irrisolvibile è SCONOSCIUTA e il chiamante non mostra niente.
 - Ogni soglia o ordinamento su una capitalizzazione passa da `to_usd`:
-  `stock.market_cap` è nella valuta di quotazione (lo screener ordina su
+  `stock.market_cap` è nella valuta di quotazione (lo screener ordina e filtra su
   `stock_service.market_cap_usd_expr`; `risk.py` contava come mega-cap stabili titoli
   che non lo erano).
 - Conti, EPS delle trimestrali e stime di ricavo hanno ciascuno la valuta che DICHIARA
@@ -303,6 +303,21 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   `micro` e per il ricavo PUBBLICATO di una trimestrale, che viene da Finnhub (VALE: conti
   in dollari, pubblicato in reais). Due cifre in valute diverse non si confrontano;
   ignota = cifra nuda. Una stima di ricavo a 0 e' una stima che manca.
+- **`micro` ha tre valute** (FA-218, misurate): totali, Revenue/share e Cash/share in
+  `financial_currency`; capitalizzazione, dividendo, Book Value, EPS TTM e atteso in quella
+  di quotazione; `eps_current_year` in quella delle stime (`valute_scheda().eps`). Per i 111
+  titoli con conti e quotazione diversi EV, P/S, EV/EBITDA ed EV/Revenue di Yahoo mescolano
+  le due e non hanno valuta; a Londra `price_eps_current_year` e' in pence. Allo schermo va
+  `micro_da_mostrare`; il punteggio legge `f.micro` grezzo, e cambiarlo sposta i voti.
+  La quotazione e' quella che dichiara Yahoo (`valute_scheda().quotazione`), non
+  `stock.currency`: CPG.L, IHG.L e MTLN.L a catalogo sono in sterline e non lo sono.
+- I target dei SINGOLI analisti (`analyst_actions`) sono in dollari per ogni titolo: Yahoo
+  rende le righe della quotazione americana, e dalle notizie si leggono solo «$» e «US$». Il
+  consenso (`price_target`) e' nella valuta di quotazione, gia' in sterline per Londra. Un
+  prezzo si confronta coi primi in dollari, partendo da `valuta_quotazione(ticker, ...)`.
+- Una rotta converte coi cambi in memoria (`cached_rates`, `to_usd_cached`), mai con
+  `rate_for`/`to_usd`, che a cache fredda aspettano Yahoo. Una valuta che non e' di
+  quotazione (BRL, CNY, TWD) la scalda solo `riscalda_dettagli`.
 - Letture del catalogo per ticker:
   `select(Stock).where(Stock.ticker == ticker).limit(1)` + `.scalars().first()`, non
   `scalar_one_or_none()`. I duplicati sono risolti e vietati da

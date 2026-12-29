@@ -87,10 +87,12 @@ class AnalystActionOut(BaseModel):
     # «posizione» | «preferito» | None, come nella lista dei segnali (FA-113).
     rilevanza: str | None = None
     from_news: bool = False
-    # Latest stored close of the stock (same major unit as the target —
-    # both pence→pounds scaled for .L). Lets the dashboard show the target's
-    # implied upside vs the current price. None when no OHLCV is stored.
+    # Latest stored close, in `currency`. None when no OHLCV is stored.
     current_price: float | None = None
+    # La stessa chiusura in dollari, la valuta dei due target (FA-218: Yahoo
+    # rende le righe della quotazione americana anche per Milano e Londra): il
+    # rialzo implicito si calcola su questa. None se la valuta e' ignota.
+    current_price_usd: float | None = None
     # Valuta di quotazione, nell'unita' maggiore (GBp -> GBP), perche' la
     # dashboard scriveva «$» davanti a ogni prezzo e un terzo del catalogo non
     # e' in dollari (C-20). None = sconosciuta: il frontend mostra il numero

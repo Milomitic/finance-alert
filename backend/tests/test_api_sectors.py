@@ -117,3 +117,29 @@ def test_sector_detail_url_encoded(client: TestClient, db: Session) -> None:
     body = resp.json()
     assert body["sector"] == "Consumer Discretionary"
     assert body["kpis"]["stock_count"] == 3
+
+
+def test_le_capitalizzazioni_del_settore_si_confrontano_in_dollari(client: TestClient, db: Session, monkeypatch) -> None:
+    """FA-218. In won una societa' da 2 miliardi di dollari finiva fra le
+    mega-cap, e la mediana del settore sommava won, yen e dollari."""
+    from app.services import fx_service
+
+    monkeypatch.setattr(fx_service, "cached_rates", lambda: {"USD": 1.0, "KRW": 0.001})
+    for ticker, cap, valuta in (
+        ("GRANDE", 300_000_000_000, "USD"),
+        ("MEDIA", 20_000_000_000, "USD"),
+        ("COREANA.KS", 2_500_000_000_000, "KRW"),   # 2,5 miliardi di dollari
+        ("IGNOTA", 9_000_000_000_000, None),
+    ):
+        db.add(Stock(ticker=ticker, exchange="X", name=ticker, sector="Technology", country="US",
+                     market_cap=cap, currency=valuta))
+    db.commit()
+    body = client.get("/api/sectors/Technology/detail").json()
+
+    righe = {r["ticker"]: (r["market_cap"], r["currency"], r["market_cap_usd"]) for r in body["stocks"]}
+    assert righe["COREANA.KS"] == (2.5e12, "KRW", pytest.approx(2.5e9))
+    # Una valuta ignota non diventa dollari: resta la cifra, fuori dai confronti.
+    assert righe["IGNOTA"] == (9e12, None, None)
+    assert body["kpis"]["median_market_cap"] == pytest.approx(20e9)
+    fasce = {b["label"].split(" (")[0]: b["count"] for b in body["kpis"]["market_cap_distribution"]}
+    assert fasce == {"Mega cap": 1, "Large cap": 1, "Mid cap": 1, "Small cap": 0, "Micro cap": 0}

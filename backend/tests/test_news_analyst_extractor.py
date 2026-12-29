@@ -145,3 +145,16 @@ def test_stessa_firma_entro_tre_giorni_e_un_doppione() -> None:
     assert not x.is_duplicate_of_existing(m, [_Azione("Bank of America", "2026-09-14")])
     assert not x.is_duplicate_of_existing(m, [_Azione("Barclays", "2026-09-20")])
     assert not x.is_duplicate_of_existing(m, [])
+
+
+@pytest.mark.parametrize(("titolo", "atteso"), [
+    ("Morgan Stanley raises Tencent price target to HK$735, keeps Overweight", None),
+    ("Citi lifts BHP price target to A$48", None),
+    ("RBC cuts Shopify price target to C$165 from C$180", None),
+    ("Goldman raises Tencent price target to HK$735 (US$94)", 94.0),
+    ("KeyBanc cuts Gogo price target to US$15 from US$20", 15.0),
+    ("KeyBanc cuts Gogo price target to $15 from $20", 15.0),
+])
+def test_solo_i_dollari_americani_sono_un_target(titolo, atteso):
+    """FA-218: i target si mostrano in dollari. «HK$735» letto 735 e' otto volte tanto."""
+    assert x._match_target(titolo) == atteso
