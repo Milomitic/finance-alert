@@ -137,36 +137,36 @@ def test_calendar_returns_earnings_for_scored_stock(authed_client: TestClient, d
     assert e["sector"] == "Technology"
 
 
-def test_calendar_returns_macros_in_window(authed_client: TestClient):
+def test_calendar_returns_macros_in_window(authed_client: TestClient, elenco_macro_finto):
     resp = authed_client.get("/api/calendar?from=2026-05-01&to=2026-05-31")
     assert resp.status_code == 200
     macros = [e for e in resp.json()["events"] if e["kind"] == "macro"]
-    assert macros, "expected curated macros in May 2026"
+    assert macros, "expected the listed macros in May 2026"
     # Spot-check FOMC presence on the canonical date
     assert any(m["date"] == "2026-05-14" and "FOMC" in m["label"] for m in macros)
 
 
-def test_calendar_kinds_earnings_excludes_macros(authed_client: TestClient, db: Session):
+def test_calendar_kinds_earnings_excludes_macros(authed_client: TestClient, db: Session, elenco_macro_finto):
     _seed(db, ticker="AAPL", name="Apple Inc.")
     _put("AAPL", next_date="2026-05-08", next_eps=1.0)
 
     resp = authed_client.get("/api/calendar?from=2026-05-01&to=2026-05-31&kinds=earnings")
     assert resp.status_code == 200
     kinds = {e["kind"] for e in resp.json()["events"]}
-    assert kinds <= {"earnings"}
+    assert kinds == {"earnings"}
 
 
-def test_calendar_kinds_macro_excludes_earnings(authed_client: TestClient, db: Session):
+def test_calendar_kinds_macro_excludes_earnings(authed_client: TestClient, db: Session, elenco_macro_finto):
     _seed(db, ticker="AAPL", name="Apple Inc.")
     _put("AAPL", next_date="2026-05-08", next_eps=1.0)
 
     resp = authed_client.get("/api/calendar?from=2026-05-01&to=2026-05-31&kinds=macro")
     assert resp.status_code == 200
     kinds = {e["kind"] for e in resp.json()["events"]}
-    assert kinds <= {"macro"}
+    assert kinds == {"macro"}
 
 
-def test_calendar_importance_high_only(authed_client: TestClient):
+def test_calendar_importance_high_only(authed_client: TestClient, elenco_macro_finto):
     resp = authed_client.get(
         "/api/calendar?from=2026-05-01&to=2026-08-31&importance=high"
     )

@@ -105,7 +105,7 @@ def test_il_filtro_cambia_l_impronta_e_tutte_no(client, db):
 
 
 def test_per_l_hicp_decide_la_misura_annua(db):
-    """La misura principale dell'HICP flash e' «anno»: la stima e il dato stanno
+    """La misura principale dell'HICP e' «anno»: la stima e il dato stanno
     nelle colonne principali, e `esiti` li rende in seconda posizione."""
     _serie(db, "HICPX", HICP)
     db.add_all([_riga(HICP, RILASCI[0], 2.0, 2.2), _riga(HICP, RILASCI[1], 2.0, 1.9)])

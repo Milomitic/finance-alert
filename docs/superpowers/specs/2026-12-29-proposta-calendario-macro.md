@@ -43,6 +43,12 @@ Il difetto è durato almeno quattro mesi per le sole voci a mano: niente lo sorv
   flash: la voce si chiama ora «Eurozone HICP» e il consenso è quello del definitivo.
 - La scheda di Diagnostica non cambia: mostra già l'ultima data di ogni voce, e il 2027 non è
   «mai pubblicato» ma non ancora.
+- Limite noto: Nasdaq chiama «CPI» sia la stima flash sia il definitivo, e il riepilogo per
+  periodo tiene il primo dei due. Oggi non si vede, perché Nasdaq non risponde dal pod
+  (FA-219); il consenso di Forexfactory è quello del definitivo.
+- Gli orari delle decisioni seguono l'ora legale di chi annuncia. La pastiglia macro nella
+  casella del mese non è più un bottone: era un controllo dentro un controllo, e coi giorni
+  delle decisioni il controllo di accessibilità sarebbe fallito.
 - La storia dell'HICP riparte dalla finestra di un anno. Per riaverla dal 1990 serve
   `python -m app.scripts.backfill_date_rilascio --serie CP0000EZ19M086NEST --apply` nel pod,
   dopo il primo giro di `refresh_fred` col numero nuovo.
@@ -141,7 +147,7 @@ prime, perché la fetta 3 legge `macro_copertura` dalla produzione.
   se FRED non le pubblica, dirlo nella scheda di Diagnostica. File:
   `backend/app/services/fred_service.py`, `backend/app/scripts/refresh_fred.py`; test:
   risposta finta con e senza date future, parametri inviati; ~120 righe
-- [ ] Fetta 4 — Le decisioni sui tassi 2027 e via le voci scadute; file:
+- [x] Fetta 4 — Le decisioni sui tassi 2027 e via le voci scadute; file:
   `backend/app/services/calendar_macros.py`. Le decisioni passate spariscono dal
   calendario. Le etichette di BCE, BoE e BoJ nell'elenco («ECB rate decision») non
   coincidono con quelle delle serie («ECB Deposit Facility Rate»): solo il FOMC aggancia

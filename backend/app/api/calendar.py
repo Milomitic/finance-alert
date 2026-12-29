@@ -294,7 +294,7 @@ def get_macro_detail(
         has_today_release = True
     if has_today_release and latest is not None:
         from app.services.calendar_macros import release_time_for
-        rel_time_str = release_time_for(series.label)
+        rel_time_str = release_time_for(series.label, today_utc)
         if rel_time_str and ":" in rel_time_str:
             try:
                 hh, mm = rel_time_str.split(":", 1)

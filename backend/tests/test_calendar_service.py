@@ -17,6 +17,8 @@ from app.services import calendar_macros, calendar_service, stock_fundamentals_s
 from app.services.calendar_service import EarningsEvent, MacroEventDC
 from app.services.stock_fundamentals_service import EarningsPoint, Fundamentals
 
+pytestmark = pytest.mark.usefixtures("elenco_macro_finto")
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -171,12 +173,12 @@ def test_get_events_includes_macros_in_window(db: Session):
     events = calendar_service.get_events(db, date(2026, 5, 1), date(2026, 5, 31))
     macros = [e for e in events if isinstance(e, MacroEventDC)]
     assert len(macros) >= 1
-    # FOMC May 14 should be in the curated list
+    # FOMC May 14 sta nell'elenco finto
     assert any(m.date == date(2026, 5, 14) and "FOMC" in m.label for m in macros)
 
 
 def test_macros_importance_filter_excludes_non_high(db: Session):
-    """importance={high} drops medium/low macros (PPI is medium in our seed)."""
+    """importance={high} drops medium/low macros (PPI is medium in the fake list)."""
     events = calendar_service.get_events(
         db, date(2026, 5, 1), date(2026, 5, 31),
         importance={"high"},
@@ -252,7 +254,7 @@ def test_within_a_day_macros_come_before_earnings(db: Session):
 
 def test_macro_get_events_filters_by_window_inclusive():
     out = calendar_macros.get_macro_events(date(2026, 5, 14), date(2026, 5, 14))
-    # FOMC + PPI are both on May 14 in our seed
+    # FOMC + PPI are both on May 14 in the fake list
     assert any(m.label.startswith("FOMC") for m in out)
     assert all(m.date == date(2026, 5, 14) for m in out)
 
@@ -269,3 +271,36 @@ def test_macro_get_events_importance_filter_high_only():
     )
     assert out
     assert all(m.importance == "high" for m in out)
+
+
+def test_l_elenco_vero_ha_le_decisioni_di_quattro_banche(monkeypatch):
+    """Senza la sostituzione del modulo: qui si guarda cio' che si rilascia."""
+    monkeypatch.undo()
+    voci = calendar_macros._MACRO_EVENTS
+    regioni = {
+        "FOMC rate decision": "US", "ECB rate decision": "EU",
+        "BoE rate decision": "UK", "BoJ rate decision": "JP",
+    }
+    for etichetta, regione in regioni.items():
+        sue = [v for v in voci if v.label == etichetta]
+        # Ognuna si riunisce circa otto volte l'anno.
+        assert len([v for v in sue if v.date.year == 2027]) == 8, etichetta
+        assert {v.region for v in sue} == {regione}
+    assert {v.label for v in voci} == set(regioni)
+    assert [v for v in voci if v.date.weekday() >= 5] == []
+    assert len({(v.label, v.date) for v in voci}) == len(voci)
+
+
+@pytest.mark.parametrize(("etichetta", "giorno", "utc"), [
+    # 27/1 e' ora solare negli Stati Uniti, 17/3 gia' legale (in Europa non ancora).
+    ("FOMC rate decision", date(2027, 1, 27), "19:00"),
+    ("FOMC rate decision", date(2027, 3, 17), "18:00"),
+    ("ECB rate decision", date(2027, 3, 18), "13:15"),
+    ("ECB rate decision", date(2027, 4, 29), "12:15"),
+    ("BoE rate decision", date(2027, 2, 4), "12:00"),
+    ("BoE rate decision", date(2027, 6, 17), "11:00"),
+    ("US CPI release", date(2027, 1, 13), "13:30"),
+    ("BoJ rate decision", date(2027, 1, 22), None),
+])
+def test_l_orario_segue_l_ora_legale_di_chi_annuncia(etichetta, giorno, utc):
+    assert calendar_macros.release_time_for(etichetta, giorno) == utc

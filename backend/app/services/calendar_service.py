@@ -330,7 +330,7 @@ def _convert_macro(m: MacroEvent) -> MacroEventDC:
         label=m.label,
         importance=m.importance,
         region=m.region,
-        release_time=m.release_time or release_time_for(m.label),
+        release_time=m.release_time or release_time_for(m.label, m.date),
     )
 
 
@@ -627,15 +627,14 @@ def get_events(
                     change_pct=fe.change_pct,
                     unit=fe.unit,
                     history=fe.history,
-                    release_time=release_time_for(fe.label),
+                    release_time=release_time_for(fe.label, fe.date),
                     series_id=fe.series_id,
                     source=fe.source,
                 )
             )
 
-        # Hardcoded fallback fills regions FRED doesn't reliably cover
-        # (BoE, BoJ, BoK, PBoC, ZEW, IFO, …) AND series whose curated
-        # release_id is None (FOMC: pulled daily, scheduled hardcoded).
+        # The hand list holds the rate decisions FRED doesn't schedule
+        # (FOMC, ECB, BoE, BoJ): their series have no release_id.
         # Skip any (label, date) already produced by FRED above to avoid
         # duplicates. Each hardcoded event gets a FRED-value lookup so
         # the card shows ULTIMO even though no FRED release row exists.

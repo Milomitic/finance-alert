@@ -24,8 +24,7 @@ We pre-seed `forexfactory_consensus._CACHE` directly to avoid the HTTP
 fetch (the cache is `(timestamp, [FFEvent])` with a 30-min TTL — a
 fresh timestamp + synthetic events is the standard test stub).
 
-We rely on the curated FOMC date 2026-05-14 in
-`calendar_macros._MACRO_EVENTS` for the macro under test.
+La voce FOMC del 2026-05-14 viene dall'elenco finto `elenco_macro_finto`.
 """
 from __future__ import annotations
 
@@ -44,8 +43,9 @@ from app.services.forexfactory_consensus import FFEvent
 # Fixtures
 # ---------------------------------------------------------------------------
 
-# Curated FOMC date that lives in calendar_macros._MACRO_EVENTS for
-# the May 2026 window. The aggregator emits this regardless of DB seed
+pytestmark = pytest.mark.usefixtures("elenco_macro_finto")
+
+# La data FOMC dell'elenco finto. The aggregator emits this regardless of DB seed
 # because it falls through the hardcoded fallback path (no FRED
 # release_date row) — exactly what _enrich_with_fred_value targets.
 _FOMC_DATE = date(2026, 5, 14)
