@@ -347,15 +347,6 @@ def parse_numeric(value: str | None) -> float | None:
         return None
 
 
-def consensus_value_for_label(label: str, on_date: date) -> float | None:
-    """Convenience wrapper: look up + parse the forecast value.
-    Returns None when no event matches or the forecast parses-fail."""
-    ev = consensus_for_label(label, on_date)
-    if ev is None or not ev.forecast:
-        return None
-    return parse_numeric(ev.forecast)
-
-
 def clear_cache() -> None:
     """Test hook — invalidates the in-memory cache."""
     global _CACHE
