@@ -10,7 +10,8 @@ import math
 import re
 import time
 import warnings
-from dataclasses import asdict
+from copy import deepcopy
+from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -242,9 +243,10 @@ ANNI = ["2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31"]
 TRIMESTRI = ["2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31", "2024-12-31"]
 
 
-def _scheda(ticker: str, *, ricavi=None, eps=None, utile=1.0, errore=None) -> Fundamentals:
+def _scheda(ticker: str, *, ricavi=None, eps=None, utile=1.0, errore=None, valuta="USD") -> Fundamentals:
     """Una scheda come le ha lasciate dicembre, con tutto il resto al suo posto."""
     return Fundamentals(
+        valuta_conti=valuta,
         ticker=ticker, fetched_at=ORA - 3 * GIORNO, error=errore, next_earnings_date="2026-02-01",
         micro=MicroData(trailing_pe=10.0, return_on_equity=0.2, revenue_growth=0.07),
         profile=CompanyProfile(website="https://esempio.test"),
@@ -265,8 +267,22 @@ VUOTA = (pd.DataFrame(), pd.DataFrame())
 SENZA_RICAVI = tuple(_tabella(d, [math.nan] * len(d)).drop(index="Diluted EPS") for d in (ANNI, TRIMESTRI))
 
 
+def _stima(valuta: str | None) -> pd.DataFrame:
+    """None = le stime ci sono e Yahoo non ne dice la valuta; "" = niente stime."""
+    if valuta == "":
+        return pd.DataFrame()
+    return pd.DataFrame({"avg": [1.0], **({"currency": [valuta]} if valuta else {})}, index=["0y"])
+
+
+def _finanziari(valuta: str | None) -> SimpleNamespace:
+    """Il lettore interno di yfinance, con la valuta accanto alla cifra."""
+    return SimpleNamespace(financials=SimpleNamespace(_fetch_fundamentals_payload=lambda _url: [
+        {"annualNetIncome": [{"asOfDate": "2025-12-31", "currencyCode": valuta}]}]))
+
+
 class Giro:
-    """Il lavoro su una cache data; `yahoo` dice cosa rende a ogni titolo."""
+    """Il lavoro su una cache data; `yahoo` dice cosa rende a ogni titolo:
+    annuale, trimestrale e, se conta, le valute di conti, EPS e ricavi stimati."""
 
     def __init__(self, monkeypatch) -> None:
         self.mp, self.adesso, self.in_l2 = monkeypatch, ORA, {}
@@ -283,12 +299,20 @@ class Giro:
     def __call__(self, yahoo) -> list[str]:
         chiesti: list[str] = []
 
-        def ticker(t: str):
-            chiesti.append(t)
-            annuale, trimestrale = yahoo(t)
-            return SimpleNamespace(income_stmt=annuale, quarterly_income_stmt=trimestrale)
+        class Ticker:
+            def __init__(self, t: str) -> None:
+                chiesti.append(t)
+                self.annuale, self.quarterly_income_stmt, *valute = yahoo(t)
+                conti, eps, ricavi = valute or ("USD", "USD", "USD")
+                self._fundamentals = _finanziari(conti)
+                self.earnings_estimate, self.revenue_estimate = _stima(eps), _stima(ricavi)
 
-        self.mp.setattr("yfinance.Ticker", ticker)
+            @property
+            def income_stmt(self) -> pd.DataFrame:
+                self._fundamentals.financials._fetch_fundamentals_payload("indirizzo")
+                return self.annuale
+
+        self.mp.setattr("yfinance.Ticker", Ticker)
         job.run_completa_bilanci()
         return chiesti
 
@@ -316,7 +340,8 @@ def test_l_innesto_tocca_solo_i_bilanci_e_cio_che_ne_deriva(giro) -> None:
     giro(lambda _t: PIENA)
     dopo = asdict(sfs._CACHE["A"])
     micro = {k for k in foto["micro"] if foto["micro"][k] != dopo["micro"][k]}
-    assert {k for k in foto if foto[k] != dopo[k]} == {"annual", "quarterly", "micro"}
+    assert {k for k in foto if foto[k] != dopo[k]} == {
+        "annual", "quarterly", "micro", "valuta_eps", "valuta_stima_ricavi"}
     assert micro == {"revenue_growth_5y", "revenue_quarterly_growth"}
     assert dopo["annual"][-1] == {"fiscal_year_end": "2025-12-31", "revenue": 8e9, "net_income": 1.0, "eps": 2.0}
     assert dopo["micro"]["revenue_growth_5y"] == pytest.approx(1.0, abs=0.01)   # raddoppia ogni anno
@@ -354,6 +379,56 @@ def test_una_lettura_a_meta_non_tocca_niente_e_si_riprova_domani(giro, letti) ->
     giro.adesso += GIORNO
     assert giro(lambda _t: PIENA) == ["A"]
     assert set(giro.in_l2) == {"A"}
+
+
+def test_chi_ha_i_ricavi_ma_non_la_valuta_la_riceve(giro) -> None:
+    """Le schede scritte prima di FA-217: PBR, conti in dollari e stime in reais."""
+    giro.cache(_scheda("PBR", ricavi=1e9, eps=1.0, valuta=None), _scheda("GIA", ricavi=1e9, eps=1.0))
+    assert giro(lambda _t: (*PIENA, "USD", "USD", "BRL")) == ["PBR"]
+    f = sfs._CACHE["PBR"]
+    assert (f.valuta_conti, f.valuta_eps, f.valuta_stima_ricavi) == ("USD", "USD", "BRL")
+    assert giro.in_l2["PBR"] == (f, ORA - 3 * GIORNO)
+
+
+def test_chi_ha_i_ricavi_riceve_la_sola_valuta(giro) -> None:
+    """Il guasto di dicembre a meta', o un anno solo: i conti buoni restano."""
+    f = _scheda("A", ricavi=1e9, eps=1.0, valuta=None)
+    f.micro.revenue_growth_5y = 0.5   # calcolata con la scheda: non e' da rifare
+    prima = deepcopy(f)
+    for letti in (SENZA_RICAVI, (_tabella(ANNI[:1], [8e9]), VUOTA[1]), VUOTA):
+        f.valuta_conti = None
+        giro.cache(f)
+        job._TENTATE.clear()
+        giro(lambda _t, letti=letti: letti)
+        assert sfs._CACHE["A"] == replace(prima, valuta_conti="USD", valuta_eps="USD", valuta_stima_ricavi="USD")
+
+
+def test_i_ricavi_non_si_pagano_con_l_utile(giro) -> None:
+    """Yahoo manda i ricavi e non l'utile netto, o meno anni di prima."""
+    senza_utile = tuple(t.drop(index="Net Income") for t in PIENA)
+    for letti in (senza_utile, (_tabella(ANNI[:1], [8e9]), PIENA[1])):
+        giro.cache(_scheda("A"))
+        job._TENTATE.clear()
+        giro(lambda _t, letti=letti: letti)
+        assert giro.in_l2 == {}
+        assert [a.net_income for a in sfs._CACHE["A"].annual] == [1.0] * 4
+
+
+@pytest.mark.parametrize(("stima", "letti", "riuscita"), [
+    (1.5, (*PIENA, "USD", "", ""), False),         # aveva le stime: non sono state lette
+    (1.5, (*PIENA, "KRW", None, None), True),      # SMSN.IL: stime senza valuta, per sempre
+    (1.5, (*PIENA, "USD", "", "USD"), True),       # STMMI.MI: solo i ricavi
+    (1.5, (*PIENA, "USD", "USD", ""), True),
+    (None, (*PIENA, "USD", "", ""), True),         # nessun analista lo segue
+    (0.0, (*PIENA, "USD", "", ""), True),          # zero e' «nessuna stima»
+    (None, (*PIENA, None, "USD", "USD"), False),   # la valuta dei conti e' cio' che si cerca
+])
+def test_le_stime_sparite_dove_c_erano_sono_una_lettura_a_meta(giro, stima, letti, riuscita) -> None:
+    f = _scheda("A", ricavi=1e9, eps=1.0, valuta=None)
+    f.curr_fy_revenue_estimate = stima
+    giro.cache(f)
+    giro(lambda _t: letti)
+    assert set(giro.in_l2) == ({"A"} if riuscita else set())
 
 
 def test_chi_non_ha_trimestrali_si_completa_lo_stesso(giro) -> None:

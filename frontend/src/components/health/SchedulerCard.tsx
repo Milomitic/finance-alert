@@ -35,7 +35,7 @@ const JOB_LABEL: Record<string, string> = {
   retention: "Retention scan_runs",
   live_movers_sweep: "Sweep live top movers",
   riscalda_cache_home: "Risposte della home sempre pronte",
-  completa_bilanci: "Schede senza ricavi di bilancio (Yahoo)",
+  completa_bilanci: "Ricavi e valute dei bilanci (Yahoo)",
   riscalda_dettagli: "Pagine dei titoli seguiti e degli indici sempre pronte",
   repair_ohlcv_gaps: "Riparazione buchi OHLCV",
   kpi_rollup: "Rollup KPI giornaliero",

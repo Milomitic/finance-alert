@@ -199,7 +199,8 @@ Storia: docs/lezioni/backend.md § «Two-tier cache».
   universo si riscaricherebbe in un colpo): si fa come `completa_bilanci`, un lotto per
   volta dentro il processo dell'app. Uno script nel pod scriverebbe L2, e l'app
   continuerebbe a servire la sua L1. yfinance rende tabelle vuote al posto degli errori:
-  si INNESTA il solo pezzo che manca (`innesta_bilanci`), non si rilegge la scheda intera.
+  si INNESTA il solo pezzo che manca (`innesta_bilanci`), non si rilegge la scheda intera,
+  e chi ha gia' i ricavi riceve le sole valute.
 - yfinance tiene in memoria fino a mezzanotte UTC le risposte ai bilanci, anche vuote
   (`YfData.cache_get`): una sonda la svuota prima di leggere.
 - `live_quote_service` HA un L2 (`live_quote_l2`, `kind="live_quote"`): una quote
@@ -291,10 +292,12 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   `stock.market_cap` è nella valuta di quotazione (lo screener ordina su
   `stock_service.market_cap_usd_expr`; `risk.py` contava come mega-cap stabili titoli
   che non lo erano).
-- Il ricavo pubblicato e' nella valuta dei rendiconti (`financial_currency`), non in
-  quella di quotazione. EPS e stime di norma anche, ma non sempre (ADR giapponesi,
-  coreani e di Taiwan, VALE): decide `stock_fundamentals_service.valute_trimestrale`
-  (FA-213). Una stima di ricavo a 0 e' una stima che manca.
+- Conti, EPS delle trimestrali e stime di ricavo hanno ciascuno la valuta che DICHIARA
+  Yahoo: `stock_fundamentals_service.valute_scheda` (FA-217). Non si deduce dai numeri e
+  non e' quella di quotazione; `financial_currency` vale per i totali a dodici mesi di
+  `micro` e per il ricavo PUBBLICATO di una trimestrale, che viene da Finnhub (VALE: conti
+  in dollari, pubblicato in reais). Due cifre in valute diverse non si confrontano;
+  ignota = cifra nuda. Una stima di ricavo a 0 e' una stima che manca.
 - Letture del catalogo per ticker:
   `select(Stock).where(Stock.ticker == ticker).limit(1)` + `.scalars().first()`, non
   `scalar_one_or_none()`. I duplicati sono risolti e vietati da
