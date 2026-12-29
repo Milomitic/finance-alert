@@ -68,14 +68,19 @@ def _yahoo_di_oggi(prefisso: str, suffisso: str):
 
 
 def test_ricavi_ed_eps_arrivano_dai_codici_nuovi(monkeypatch) -> None:
+    """⚠️ La rete finta va sulla CLASSE: `YfData` e' un oggetto solo per tutto il
+    processo, e il ripristino di un metodo sostituito sull'oggetto ce ne lascia una
+    copia, che copre le sostituzioni dei test venuti dopo."""
+    def cache_get(risposta):
+        monkeypatch.setattr("yfinance.data.YfData.cache_get", lambda _self, url=None, **k: risposta(url))
+
     t = TickerVero("JPM")
-    dati = t._fundamentals.financials._data
-    monkeypatch.setattr(dati, "fundamentals_use_chunked", False, raising=False)
-    monkeypatch.setattr(dati, "cache_get", _yahoo_di_oggi("annual", "12M"))
+    monkeypatch.setattr(t._data, "fundamentals_use_chunked", False)
+    cache_get(_yahoo_di_oggi("annual", "12M"))
     assert sfs._extract_annual(t.income_stmt) == [
         AnnualPoint(fiscal_year_end="2024-12-31", revenue=177.556e9, net_income=58.5e9, eps=19.75)
     ]
-    monkeypatch.setattr(dati, "cache_get", _yahoo_di_oggi("quarterly", "3M"))
+    cache_get(_yahoo_di_oggi("quarterly", "3M"))
     assert sfs._extract_quarterly(t.quarterly_income_stmt) == [
         QuarterlyPoint(fiscal_quarter_end="2024-12-31", revenue=177.556e9, eps=19.75)
     ]
