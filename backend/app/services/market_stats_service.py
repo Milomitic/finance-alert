@@ -1,6 +1,7 @@
 """Market statistics service: computes per-stock metrics and aggregates them
 into the dashboard market_snapshot payload."""
 import json
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -648,6 +649,25 @@ def build_treemap(metrics: list[StockMetrics]) -> list[dict]:
     ]
 
 
+#: Quanti titoli di una borsa devono avere una data perche' sia la sua seduta.
+_QUOTA_DI_SEDUTA = 0.25
+
+
+def _data_di_seduta(date_ultime: list[date]) -> date:
+    """L'ultima data raggiunta da almeno un quarto dei titoli di una borsa.
+
+    Non il massimo: in un giorno di festa Yahoo rende la barra di qualche
+    titolo, e una sola bastava a togliere la variazione a tutti gli altri
+    (Londra, 28/12/2026: un titolo su un centinaio).
+
+    Due limiti: un giro interrotto che aggiorna meno di un quarto di una borsa
+    lascia il riferimento alla seduta prima, e con quattro titoli o meno il
+    quarto e' un titolo solo, cioe' di nuovo il massimo.
+    """
+    dalla_piu_recente = sorted(date_ultime, reverse=True)
+    return dalla_piu_recente[math.ceil(len(dalla_piu_recente) * _QUOTA_DI_SEDUTA) - 1]
+
+
 def _load_metrics(db: Session) -> tuple[list[StockMetrics], list[tuple[str, str]]]:
     """Load all stocks + their OHLCV history, compute per-stock metrics.
 
@@ -749,30 +769,25 @@ def _load_metrics(db: Session) -> tuple[list[StockMetrics], list[tuple[str, str]
             metrics.append(m)
 
     # Stale-row guard, computed PER EXCHANGE (per market). If a stock's last
-    # bar lags its OWN exchange's freshest available date, null its change_pct
-    # fields so it can't appear in gainers/losers/treemap with a stale
-    # "yesterday's move" misrepresented as today's. Other metrics
-    # (RSI/EMA/52w/vol) survive — they're per-window aggregates where one
-    # missing tail day doesn't meaningfully distort the value.
+    # bar lags its OWN exchange's session date, null its change_pct fields so
+    # it can't appear in gainers/losers/treemap with a stale "yesterday's move"
+    # misrepresented as today's. Other metrics (RSI/EMA/52w/vol) survive —
+    # they're per-window aggregates where one missing tail day doesn't
+    # meaningfully distort the value.
     #
-    # Why per-exchange and NOT a single global max date: markets close at
+    # Why per-exchange and NOT a single global date: markets close at
     # different times. HK (UTC+8) closes ~8h before the US, so on the scan
     # day HKEX bars are dated "today" while perfectly-fresh NYSE/NASDAQ bars
-    # are still "yesterday". A global max would flag EVERY non-HK stock as
+    # are still "yesterday". A global date would flag EVERY non-HK stock as
     # stale and null its change_pct — which left the 1w/1m movers showing
-    # only Hong Kong names. Comparing each stock to its own exchange's
-    # freshest bar keeps the real laggards (e.g. PLUG dropped by a yfinance
-    # batch) dropping while cross-timezone leaders don't nuke each other.
-    freshest_by_exchange: dict[str | None, date] = {}
+    # only Hong Kong names.
+    date_di_borsa: dict[str | None, list[date]] = defaultdict(list)
     for m in metrics:
-        if m.last_bar_date is None:
-            continue
-        cur = freshest_by_exchange.get(m.exchange)
-        if cur is None or m.last_bar_date > cur:
-            freshest_by_exchange[m.exchange] = m.last_bar_date
+        if m.last_bar_date is not None:
+            date_di_borsa[m.exchange].append(m.last_bar_date)
+    seduta = {borsa: _data_di_seduta(giorni) for borsa, giorni in date_di_borsa.items()}
     for m in metrics:
-        fresh = freshest_by_exchange.get(m.exchange)
-        if m.last_bar_date is not None and fresh is not None and m.last_bar_date < fresh:
+        if m.last_bar_date is not None and m.last_bar_date < seduta[m.exchange]:
             m.change_pct = None
             m.change_pct_5d = None
             m.change_pct_20d = None
