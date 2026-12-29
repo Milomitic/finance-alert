@@ -150,6 +150,65 @@ def _orizzonte_concluso(detector: str, barra: date | None, idx_by_date: dict[str
     return trascorse >= barre_per_concludere(detector)
 
 
+# --- Le regole d'emissione che non dipendono dal database -------------------
+# Un proprietario solo: le usano `evaluate_signals` e il replay dello Studio
+# (`replay_segnali_service`, FA-208).
+
+#: La finestra di barre su cui la scansione cerca i segnali.
+BARRE_FINESTRA = 260
+
+
+def passa_forza(m) -> bool:
+    """Emission gate on Forza (strength). `signal_min_confidence` is the
+    min-Forza bar. ⚠️ It controls HOW MANY signals are emitted, not WHICH:
+    the 2026-09-23 study found Forza does not rank outcomes within any
+    detector, so this gate is a volume knob. See the note in config.py."""
+    return m.strength >= settings.signal_min_confidence
+
+
+def passa_trend(m, trend_sign: int) -> bool:
+    """Step 1 -- regime gate: a trend-following signal must agree with the
+    prevailing trend; contradicting it is the dominant false-positive source.
+    Reversal/fundamental detectors are exempt (see the set above)."""
+    return not (
+        settings.signal_require_trend_alignment
+        and m.name in _TREND_FOLLOWING_SIGNALS
+        and ((m.tone == "bull" and trend_sign < 0) or (m.tone == "bear" and trend_sign > 0))
+    )
+
+
+def passa_follow(m, ohlcv: pd.DataFrame, idx_by_date: dict[str, int]) -> bool:
+    """Step 2 -- follow-through: the bar after the trigger must hold the
+    invalidation level. A fresh last-bar trigger is held for a later scan
+    (None); a fakeout is dropped (False)."""
+    return (not settings.signal_require_follow_through
+            or _follow_through_ok(m, ohlcv, idx_by_date))
+
+
+def e_recente(
+    detector: str, sig_date: date | None, ultima_barra: date | None,
+    idx_by_date: dict[str, int], n_barre: int, eta_massima: int,
+) -> bool:
+    """Recency guard: skip setups that completed long before the latest bar
+    (the ~260-bar window holds a year of history; without this the first scan
+    would surface months-old signals as if fresh) ...e non oltre la quota del
+    SUO orizzonte: un segnale a 5 sedute che nasce alla quarta non lascia niente
+    da seguire. Vedi `QUOTA_ORIZZONTE_TRASCORSA`."""
+    if (sig_date is not None and ultima_barra is not None
+            and (ultima_barra - sig_date).days > eta_massima):
+        return False
+    return not troppo_tardi(detector, _sedute_trascorse(sig_date, idx_by_date, n_barre))
+
+
+def catena_scaduta(prima_emissione: date | None, sig_date: date | None) -> bool:
+    """Chain lifetime cap: a persistent condition re-arms the cooldown on every
+    scan, so without a cap the chain would refresh forever and never leave the
+    7-day confluence window. Once the anchor has moved more than
+    `signal_chain_max_age_days` past the ORIGINAL emission, the chain dies."""
+    return (prima_emissione is not None and sig_date is not None
+            and (sig_date - prima_emissione).days > settings.signal_chain_max_age_days)
+
+
 def _ultimi_scartati(db: Session, stock_id: int) -> dict[tuple[str, str], date]:
     """L'ultima data di segnale registrata fra gli scartati, per (detector, verso)."""
     righe = db.execute(
@@ -350,38 +409,14 @@ def evaluate_signals(
         # perche' sapere quale dei tre lo avrebbe fermato da solo e' la domanda
         # che il registro degli scartati esiste per fare. Per chi viene emesso
         # non cambia niente: e' la stessa congiunzione.
-        #
-        # Emission gate on Forza (strength). `signal_min_confidence` is the
-        # min-Forza bar. ⚠️ It controls HOW MANY signals are emitted, not WHICH:
-        # the 2026-09-23 study found Forza does not rank outcomes within any
-        # detector, so this gate is a volume knob. See the note in config.py.
-        passa_forza = m.strength >= settings.signal_min_confidence
-        # Step 1 -- regime gate: a trend-following signal must agree with the
-        # prevailing trend; contradicting it is the dominant false-positive
-        # source. Reversal/fundamental detectors are exempt (see the set above).
-        passa_trend = not (
-            settings.signal_require_trend_alignment
-            and m.name in _TREND_FOLLOWING_SIGNALS
-            and ((m.tone == "bull" and trend_sign < 0) or (m.tone == "bear" and trend_sign > 0))
-        )
-        # Step 2 -- follow-through: the bar after the trigger must hold the
-        # invalidation level. A fresh last-bar trigger is held for a later scan
-        # (None); a fakeout is dropped (False).
-        passa_follow = (not settings.signal_require_follow_through
-                        or _follow_through_ok(m, ohlcv, idx_by_date))
+        ok_forza = passa_forza(m)
+        ok_trend = passa_trend(m, trend_sign)
+        ok_follow = passa_follow(m, ohlcv, idx_by_date)
         sig_date = _to_date(m.signal_date)
-        # Recency guard: skip setups that completed long before the latest bar
-        # (the ~260-bar window holds a year of history; without this the first
-        # scan would surface months-old signals as if fresh).
-        recente = not (sig_date is not None and last_bar_date is not None
-                       and (last_bar_date - sig_date).days > age_limit)
-        # ...e non oltre la quota del SUO orizzonte: un segnale a 5 sedute che
-        # nasce alla quarta non lascia niente da seguire. Vedi
-        # `QUOTA_ORIZZONTE_TRASCORSA`. Come la recenza, non e' un cancello di
-        # qualita': il match non entra fra gli scartati.
-        recente = recente and not troppo_tardi(
-            m.name, _sedute_trascorse(sig_date, idx_by_date, len(ohlcv)))
-        if not (passa_forza and passa_trend and passa_follow):
+        # Come la recenza, la quota di orizzonte non e' un cancello di qualita':
+        # il match non entra fra gli scartati.
+        recente = e_recente(m.name, sig_date, last_bar_date, idx_by_date, len(ohlcv), age_limit)
+        if not (ok_forza and ok_trend and ok_follow):
             # ⚠️ Solo i RECENTI: un match vecchio non e' la decisione di un
             # cancello di qualita', e' una rilevazione che lo scan non
             # emetterebbe comunque.
@@ -392,7 +427,7 @@ def evaluate_signals(
                     contesto_titolo = _contesto_titolo(ohlcv, stock, mercato)
                 _registra_scartato(
                     db, stock.id, m, sig_date, last_bar_date, last_close,
-                    passa_forza, passa_trend, passa_follow, scartati,
+                    ok_forza, ok_trend, ok_follow, scartati,
                     contesto_titolo=contesto_titolo,
                     calcola_ombra=lambda m=m, ctx=contesto_titolo: ombra.punteggi_per_match(
                         db, m, ctx=ctx, atr=_atr, close=last_close),
@@ -470,17 +505,11 @@ def evaluate_signals(
                 _prior_snap = json.loads(prior.snapshot) if prior.snapshot else {}
             except (ValueError, TypeError):
                 _prior_snap = {}
-            # Chain lifetime cap: a persistent condition re-arms the cooldown on
-            # every scan, so without a cap the chain would refresh forever and
-            # never leave the 7-day confluence window. Once the anchor has moved
-            # more than `signal_chain_max_age_days` past the ORIGINAL emission
-            # (snapshot.first_emitted_at, stamped by the amend-provenance
-            # change), let the chain die: no amend AND no new row — a fresh
-            # alert appears only when the detector re-fires outside the cooldown
-            # of the now-frozen anchor.
-            first_emitted_d = _iso_to_date(_prior_snap.get("first_emitted_at"))
-            if first_emitted_d is not None and sig_date is not None \
-                    and (sig_date - first_emitted_d).days > settings.signal_chain_max_age_days:
+            # Vita massima della catena (`catena_scaduta`), contata dalla PRIMA
+            # emissione (snapshot.first_emitted_at). Past it, let the chain die:
+            # no amend AND no new row — a fresh alert appears only when the
+            # detector re-fires outside the cooldown of the now-frozen anchor.
+            if catena_scaduta(_iso_to_date(_prior_snap.get("first_emitted_at")), sig_date):
                 # La catena muore, la RILEVAZIONE resta vera: un setup che la
                 # attendeva converte lo stesso.
                 _convert_setup(db, prior, m.tone, sig_date, last_close)

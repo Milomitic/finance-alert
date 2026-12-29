@@ -13,6 +13,7 @@ from app.core.visibility import visible_country_clause
 from app.models import OhlcvDaily, Stock
 from app.services import ohlcv_service, technical_score_service
 from app.signals.signal_scan_service import (
+    BARRE_FINESTRA,
     effective_max_age_days,
     evaluate_signals,
 )
@@ -26,7 +27,7 @@ class ScanResult:
     states_updated: int = 0
 
 
-def _load_ohlcv(db: Session, stock_id: int, limit: int = 260) -> pd.DataFrame | None:
+def _load_ohlcv(db: Session, stock_id: int, limit: int = BARRE_FINESTRA) -> pd.DataFrame | None:
     # DESC + LIMIT + column projection instead of loading the FULL 10y history
     # as ORM entities and slicing the tail in Python: measured ~14ms → ~1ms per
     # stock (~13s saved per 999-stock scan, no 2.4M-object ORM churn).

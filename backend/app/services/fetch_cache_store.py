@@ -45,6 +45,7 @@ from app.services.stock_fundamentals_service import (
 # create a parallel cache namespace.
 KIND_FUNDAMENTALS = "fundamentals"
 KIND_NEWS = "news"
+KIND_REPLAY_SEGNALI = "replay_segnali"
 
 # Bumps each time we add a non-trivial field to the Fundamentals dataclass
 # tree. Old payloads with a lower version are treated as stale on read so
@@ -288,6 +289,26 @@ def read_news(
     except json.JSONDecodeError:
         return None
     return items if isinstance(items, list) else None
+
+
+# ─── Replay dei segnali (FA-208) ────────────────────────────────────────────
+
+def write_replay_segnali(db: Session, ticker: str, dati: dict[str, Any]) -> None:
+    _upsert(db, ticker, KIND_REPLAY_SEGNALI, json.dumps(dati))
+
+
+def read_replay_segnali(
+    db: Session, ticker: str, max_age_seconds: int
+) -> tuple[dict[str, Any], float] | None:
+    """(risultato, epoch del calcolo), o None se manca, e' vecchio o illeggibile."""
+    row = _read_row(db, ticker, KIND_REPLAY_SEGNALI, max_age_seconds)
+    if row is None:
+        return None
+    try:
+        dati = json.loads(row[0])
+    except json.JSONDecodeError:
+        return None
+    return (dati, row[1].timestamp()) if isinstance(dati, dict) else None
 
 
 def read_fetched_at(db: Session, ticker: str, kind: str) -> float | None:
