@@ -142,7 +142,7 @@ const CATEGORIES: {
     ops: ["earnings"] },
   { key: "macro", label: "Macro", desc: "Serie FRED · consensus calendario",
     Icon: Globe, tint: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60",
-    ops: ["macro", "consensus"] },
+    ops: ["macro", "consensus", "calendar"] },
   { key: "institutional", label: "Istituzionali", desc: "Filing 13F · portafogli superinvestor",
     Icon: Building2, tint: "bg-slate-100 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/60",
     ops: ["filings", "holdings"] },

@@ -127,6 +127,10 @@ KNOWN_SOURCES: list[SourceSpec] = [
                       "breaker su 429/quota → ~6-10 unità/day in uso reale. "
                       "Probe smart-elision: salta se Finnhub copre il caso "
                       "o se ultima call < 4h.")),
+    SourceSpec("nasdaq", "calendar", "Nasdaq — Calendario economico", "scheduled",
+               per_minute=None, per_day=None,
+               notes=("Endpoint non ufficiale api.nasdaq.com (no key): i consensi macro "
+                      "passati. Letto dal job del consenso ogni 6 ore, senza sonda.")),
     SourceSpec("nasdaq", "analyst", "Nasdaq — Analyst consensus", "fallback",
                per_minute=None, per_day=None,
                notes=("Endpoint non ufficiale api.nasdaq.com (no key): "

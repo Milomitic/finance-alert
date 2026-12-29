@@ -26,9 +26,12 @@ andare avanti a vuoto.
 
 ## Disegno
 
-- `nasdaq_consensus.eventi_del_giorno` registra esito e motivo in `data_source_metrics`
-  come fonte `nasdaq`, operazione `calendar`, presente in `source_catalog`.
-- `archivia_nasdaq` scrive nel log il tipo e il testo dell'errore.
+- Il job del consenso registra in `data_source_metrics` un esito per giro, come fonte
+  `nasdaq`, operazione `calendar`, presente in `source_catalog` e fra le fonti «Macro»
+  della Diagnostica. Non lo fa il riempimento: è un processo a parte e riscriverebbe il
+  file dei contatori dell'app coi soli suoi; i suoi fallimenti stanno nel suo log.
+- `archivia_nasdaq` scrive nel log il tipo e il testo dell'errore. In Diagnostica il motivo
+  è nel log e nel suggerimento della riga (al passaggio del mouse).
 - `backfill_consenso_macro` si ferma dopo 10 giorni mancanti di fila e lo dice.
 
 ## Statistica e onestà
@@ -38,7 +41,9 @@ Nessuna stima: il contatore delle varianti non c'entra.
 ## Rischi
 
 - Se il guasto continua, Diagnostica passa a «Servizi degradati» per questa fonte, con
-  l'eventuale avviso di salute. È voluto: oggi è rotta e tace.
+  l'eventuale avviso di salute. È voluto: oggi è rotta e tace. Se invece di non rispondere
+  Nasdaq rispondesse 403, la fonte risulterebbe «Non disponibile» (la regola dei limiti di
+  piano), senza banner né avviso.
 
 ## Criteri di accettazione
 
@@ -58,9 +63,10 @@ Nessuna stima: il contatore delle varianti non c'entra.
 
 ## Piano a fette
 
-- [ ] Fetta 1 — Il guasto si vede: motivo in Diagnostica e nel log, riempimento che si
-  ferma; file: `backend/app/services/nasdaq_consensus.py`,
+- [x] Fetta 1 — Il guasto si vede: motivo in Diagnostica e nel log, riempimento che si
+  ferma; file: `backend/app/scheduler/jobs/archivia_consenso_macro.py`,
   `backend/app/services/source_catalog.py`,
+  `frontend/src/components/health/DataSourcesCard.tsx`,
   `backend/app/services/macro_consenso_service.py`,
   `backend/app/scripts/backfill_consenso_macro.py`; test:
   `backend/tests/test_macro_consenso_nasdaq.py` (successo e fallimento registrati, motivo
