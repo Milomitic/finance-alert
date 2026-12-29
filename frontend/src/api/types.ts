@@ -1067,13 +1067,17 @@ export interface Fundamentals {
    *  and thin-coverage tickers lack them. */
   curr_fy_eps_estimate?: number | null;
   curr_fy_revenue_estimate?: number | null;
-  /** La valuta dei RENDICONTI (`financialCurrency` di yfinance), distinta da
-   *  quella di quotazione: SHEL.L quota in pence e rendiconta in dollari, TSM
-   *  quota in dollari e rendiconta in dollari taiwanesi. Vale per ricavi,
-   *  utile, EPS del conto economico e stime di ricavo. null = ignota, e allora
-   *  il numero si mostra NUDO; opzionale per le risposte in cache scritte
-   *  prima del campo. */
+  /** La valuta dei totali a dodici mesi di `micro` (`financialCurrency` di
+   *  yfinance) e del ricavo pubblicato in `earnings`, distinta da quella di quotazione: SHEL.L quota in pence e
+   *  rendiconta in dollari. null = ignota, e allora il numero si mostra NUDO;
+   *  vale per tutte e quattro. */
   financial_currency?: string | null;
+  /** Ricavi, utile ed EPS di `annual` e `quarterly`. */
+  statement_currency?: string | null;
+  /** Le stime di ricavo: del trimestre, dell'anno e quelle in `earnings`. */
+  revenue_estimate_currency?: string | null;
+  /** L'EPS delle trimestrali, pubblicato e stimato. */
+  eps_currency?: string | null;
   micro: MicroData;
   /** Optional for back-compat with cached pre-V2 API responses. */
   profile?: CompanyProfile;

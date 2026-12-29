@@ -720,6 +720,7 @@ def get_stock_fundamentals(
     next_earnings_when = classify_session_timing(
         f.next_earnings_time_utc, stock.country
     )
+    valute = stock_fundamentals_service.valute_scheda(f, stock.currency)
     return FundamentalsOut(
         ticker=f.ticker,
         annual=[FundamentalsAnnualOut(**a.__dict__) for a in f.annual],
@@ -728,10 +729,14 @@ def get_stock_fundamentals(
         next_earnings_date=f.next_earnings_date,
         next_earnings_when=next_earnings_when,
         next_eps_estimate=f.next_eps_estimate,
-        next_revenue_estimate=f.next_revenue_estimate,
+        # Yahoo scrive 0 dove la stima manca, come nel calendario.
+        next_revenue_estimate=f.next_revenue_estimate or None,
         curr_fy_eps_estimate=f.curr_fy_eps_estimate,
-        curr_fy_revenue_estimate=f.curr_fy_revenue_estimate,
+        curr_fy_revenue_estimate=f.curr_fy_revenue_estimate or None,
         financial_currency=f.financial_currency,
+        statement_currency=valute.conti,
+        revenue_estimate_currency=valute.ricavi_stimati,
+        eps_currency=valute.eps,
         micro=MicroDataOut(**f.micro.__dict__),
         profile=CompanyProfileOut(**f.profile.__dict__),
         insiders=[InsiderTransactionOut(**i.__dict__) for i in f.insiders],

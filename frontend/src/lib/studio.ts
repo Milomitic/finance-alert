@@ -48,8 +48,9 @@ export type ParametriStudio = {
   altri: string[];
   /** FA-198 */
   sogliaCali: number;
-  /** F3 (2026-12-03): solo per le trimestrali. */
-  sorpresa: "tutte" | "battute" | "mancate";
+  /** F3 (2026-12-03): battute o mancate per le trimestrali; FA-204: sopra o
+   *  sotto il consenso per le macro. Si legge con `sorpresaPer`. */
+  sorpresa: "tutte" | "battute" | "mancate" | "sopra" | "sotto";
   /** F4 (2026-12-03) */
   condizione: Condizione;
   /** F5: "" = nessun filtro. */
@@ -145,12 +146,21 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     su: sp.get("su") === "rapporto" ? "rapporto" : "prezzo",
     altri: simboliAltri({ simbolo: sp.get("simbolo") ?? "", altri: (sp.get("altri") ?? "").split(",") }),
     sogliaCali: num(sp.get("soglia_cali"), 10, 2, 90),
-    sorpresa: sp.get("sorpresa") === "battute" ? "battute" : sp.get("sorpresa") === "mancate" ? "mancate" : "tutte",
+    sorpresa: SORPRESE.find((v) => v === sp.get("sorpresa")) ?? "tutte",
     condizione: CONDIZIONI.find((c) => c.id === sp.get("condizione"))?.id ?? "rsi_sotto_30",
     contesto: CONTESTI.find((c) => c.id === sp.get("contesto"))?.id ?? "",
     detector: SIGNAL_NAMES.find((n) => n === sp.get("detector")) ?? "trend_pullback",
     tono: sp.get("tono") === "bull" ? "bull" : sp.get("tono") === "bear" ? "bear" : "",
   };
+}
+
+const SORPRESE = ["battute", "mancate", "sopra", "sotto"] as const;
+
+/** La sorpresa che vale per quel tipo di evento: il valore dell'altro tipo
+ *  (rimasto nel modulo dopo un cambio, o in un link a mano) non conta. */
+export function sorpresaPer(tipo: ParametriStudio["tipo"], s: ParametriStudio["sorpresa"]): ParametriStudio["sorpresa"] {
+  const macro = s === "sopra" || s === "sotto";
+  return s !== "tutte" && macro === (tipo === "macro") ? s : "tutte";
 }
 
 /** L'URL di uno studio dai suoi parametri: solo quelli che la domanda usa. */
@@ -171,7 +181,7 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
     n.set("tipo", p.tipo);
     n.set("orizzonte", String(Math.min(p.orizzonte, 10)));
     if (p.tipo === "macro") n.set("serie", p.serie.trim().toUpperCase());
-    if (p.tipo === "trimestrali" && p.sorpresa !== "tutte") n.set("sorpresa", p.sorpresa);
+    if (sorpresaPer(p.tipo, p.sorpresa) !== "tutte") n.set("sorpresa", p.sorpresa);
   }
   if (p.modello === "primo_passaggio") {
     n.set("lato", p.lato);

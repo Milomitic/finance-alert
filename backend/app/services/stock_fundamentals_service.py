@@ -19,7 +19,6 @@ import pandas as pd
 from loguru import logger
 
 from app.services.currency_units import is_minor_unit, major_unit_currency
-from app.services.fx_service import to_usd_cached
 
 
 @dataclass
@@ -275,11 +274,15 @@ class Fundamentals:
     curr_fy_revenue_estimate: float | None = None
     # La valuta dei RENDICONTI (`info["financialCurrency"]`), che non e' quella
     # di quotazione: SHEL.L quota in pence e rendiconta in dollari, TSM quota
-    # in dollari e rendiconta in dollari taiwanesi. Vale per ricavi, utile e
-    # EPS del conto economico, e per le stime di ricavo. None quando yfinance
-    # non la dichiara, e anche per le righe L2 scritte prima del campo — vedi
-    # `_financial_currency`.
+    # in dollari e rendiconta in dollari taiwanesi. Vale per i totali a dodici
+    # mesi di `micro`; conti, EPS e stime hanno ciascuno la sua, qui sotto. None
+    # quando yfinance non la dichiara, e anche per le righe L2 scritte prima del
+    # campo — vedi `_financial_currency`.
     financial_currency: str | None = None
+    # Come le dichiara Yahoo; chi le mostra passa da `valute_scheda`.
+    valuta_conti: str | None = None
+    valuta_eps: str | None = None
+    valuta_stima_ricavi: str | None = None
     micro: MicroData = field(default_factory=MicroData)
     profile: CompanyProfile = field(default_factory=CompanyProfile)
     insiders: list[InsiderTransaction] = field(default_factory=list)
@@ -847,10 +850,9 @@ def patch_earning_from_finnhub(ticker: str, rec) -> bool:
     return True
 
 
-def innesta_bilanci(
-    ticker: str, annual: list[AnnualPoint], quarterly: list[QuarterlyPoint]
-) -> None:
-    """Sostituisce i soli conti economici della scheda in cache (FA-214).
+def innesta_bilanci(ticker: str, letti: dict[str, Any]) -> None:
+    """Sostituisce nella scheda in cache i soli campi `letti`: i conti economici,
+    le valute, o le sole valute (FA-214, FA-217).
 
     La data della scheda resta la sua, nei due livelli: il resto non e' stato
     riletto, e deve scadere quando doveva.
@@ -861,8 +863,9 @@ def innesta_bilanci(
         # database sopra la copia buona.
         if prima is None or prima.error:
             return
-        f = replace(prima, annual=annual, quarterly=quarterly, micro=replace(prima.micro))
-        _ricalcola_crescite(f)
+        f = replace(prima, **letti, micro=replace(prima.micro))
+        if "annual" in letti:
+            _ricalcola_crescite(f)
         _CACHE[ticker] = f
     try:
         from app.core.db import SessionLocal
@@ -896,9 +899,10 @@ def _financial_currency(info: dict | None) -> str | None:
     ignota si mostra come numero nudo, mai come dollari (CLAUDE.md, «A
     missing currency must never become USD»).
     """
-    if not isinstance(info, dict):
-        return None
-    grezza = info.get("financialCurrency")
+    return _codice_valuta(info.get("financialCurrency")) if isinstance(info, dict) else None
+
+
+def _codice_valuta(grezza: Any) -> str | None:
     if not isinstance(grezza, str):
         return None
     grezza = grezza.strip()
@@ -908,76 +912,81 @@ def _financial_currency(info: dict | None) -> str | None:
     return normalizzata.upper() if normalizzata else None
 
 
-#: Sotto questo rapporto fra le due valute (EUR/USD, GBP/USD, HKD/CNY) la
-#: crescita di utili e ricavi, o due soli rendiconti l'anno, spostano il
-#: confronto quanto il cambio: i dati non decidono.
-_CAMBIO_DISTINGUIBILE = 4.0
+def _valuta_dichiarata(tabella: Any) -> str | None:
+    """La valuta che Yahoo dichiara per una tabella di stime (`earnings_estimate`
+    o `revenue_estimate`): una colonna, uguale su tutte le righe."""
+    if tabella is None or "currency" not in getattr(tabella, "columns", []):
+        return None
+    return next((v for v in map(_codice_valuta, tabella["currency"]) if v), None)
+
+
+def _ascolta_valuta_conti(t: Any) -> dict[str, str]:
+    """{data del conto: valuta}, che si riempie mentre yfinance legge i conti di `t`.
+
+    Yahoo dichiara la valuta di ogni cifra e yfinance la scarta costruendo la
+    tabella: si legge dalla sua stessa risposta, senza una richiesta in piu'.
+    `financialCurrency` non basta: per PBR, VALE e 0981.HK dice reais e yuan, ed
+    e' vero dei totali a dodici mesi, ma i conti arrivano in dollari.
+    """
+    valute: dict[str, str] = {}
+    try:
+        conti = t._fundamentals.financials
+        leggi = conti._fetch_fundamentals_payload
+    except AttributeError:   # nome interno di yfinance: un'etichetta non vale i conti
+        return valute
+
+    def leggi_e_annota(url: str) -> list:
+        voci = leggi(url)
+        for voce in voci:
+            for riga in ("annualNetIncome", "quarterlyNetIncome"):
+                for cifra in voce.get(riga) or []:
+                    if cifra and cifra.get("currencyCode") and cifra.get("asOfDate"):
+                        valute[cifra["asOfDate"]] = cifra["currencyCode"]
+        return voci
+
+    conti._fetch_fundamentals_payload = leggi_e_annota
+    return valute
+
+
+def _valuta_conti(valute: dict[str, str] | None) -> str | None:
+    """Quella del conto piu' recente. Gli anni vecchi possono avere un'altra
+    etichetta (CPG.L, RTO.L), ma i loro valori sono gia' convertiti."""
+    return _codice_valuta(valute[max(valute)]) if valute else None
 
 
 @dataclass(frozen=True)
-class ValuteTrimestrale:
-    """In che valuta sono le cifre di una trimestrale. None = ignota, e chi
-    mostra scrive la cifra nuda."""
-    ricavi: str | None
+class ValuteScheda:
+    """In che valuta sono le cifre di bilancio e delle trimestrali. None =
+    ignota, e chi mostra scrive la cifra nuda."""
+    #: Ricavi, utile ed EPS dei conti.
+    conti: str | None
+    #: Il ricavo pubblicato di una trimestrale: viene da Finnhub, non dai conti
+    #: di Yahoo, e per VALE e' in reais quando quelli sono in dollari.
+    ricavi_pubblicati: str | None
     ricavi_stimati: str | None
-    #: Pubblicato e stimato.
+    #: L'EPS delle trimestrali, pubblicato e stimato: non quello dei conti.
     eps: str | None
 
 
-def _vale_il_cambio(rapporto: float, cambio: float) -> bool:
-    """Il rapporto fra due importi e' piu' vicino al cambio che a uno: i due
-    sono la stessa grandezza scritta in due valute."""
-    return abs(math.log(rapporto / cambio)) < abs(math.log(rapporto))
+def valute_scheda(f: Fundamentals, valuta_quotazione: str | None) -> ValuteScheda:
+    """Le valute che Yahoo dichiara, una per famiglia di cifre (FA-217).
 
+    Non se ne deduce nessuna. TSM ha i ricavi in dollari taiwanesi e gli EPS in
+    dollari, PBR i conti e gli EPS in dollari e il ricavo stimato in reais, GFI
+    il ricavo stimato in rand. Dove la dichiarazione manca, i conti restano in
+    `financial_currency` (sbagliata per tre titoli su mille), stime ed EPS solo se
+    quella e' anche la valuta di quotazione, cioe' se il titolo ne ha una sola.
 
-def valute_trimestrale(f: Fundamentals, valuta_quotazione: str | None) -> ValuteTrimestrale:
-    """Le valute di ricavi, stima dei ricavi ed EPS del calendario utili.
-
-    yfinance dichiara solo quella dei rendiconti, che vale per il ricavo
-    pubblicato e di norma per il resto. Non sempre: gli ADR giapponesi, coreani
-    e di Taiwan pubblicano l'EPS per ADR in dollari, e per VALE e' in dollari
-    tutto il consenso. Misurato il 2026-12-28 su TSM, ASX, TM, SONY, MUFG, SMFG,
-    SHG, PKX, KT, PBR e VALE: li' l'etichetta dei rendiconti sbaglia da 5 a
-    1.300 volte.
-
-    Lo dicono i numeri del titolo. `eps_trailing` e' nella valuta del prezzo: la
-    somma degli ultimi quattro EPS gli e' vicina se e' nella stessa valuta, ne
-    dista quanto il cambio se e' in quella dei rendiconti. `total_revenue` e' in
-    quella dei rendiconti, e una stima dei ricavi che ne dista quanto il cambio
-    e' nell'altra, insieme agli EPS dello stesso consenso. Senza abbastanza
-    dati, o con due valute troppo vicine, resta quella dei rendiconti.
+    Finnhub non dichiara niente: il suo ricavo e' nella valuta dei totali a dodici
+    mesi, verificato su VALE, PDD, SPOT e ASX.
     """
     bilancio = f.financial_currency
-    quotazione = major_unit_currency(valuta_quotazione)
-    if bilancio is None or quotazione == bilancio:
-        return ValuteTrimestrale(bilancio, bilancio, bilancio)
-    quotazione_usd = to_usd_cached(1.0, quotazione)
-    bilancio_usd = to_usd_cached(1.0, bilancio)
-    if not quotazione_usd or not bilancio_usd:
-        # Le valute sono due e non si puo' verificare quale (BGEO.L: sterline e
-        # lari, coi quattro EPS in sterline).
-        return ValuteTrimestrale(bilancio, None, None)
-    cambio = quotazione_usd / bilancio_usd
-    if max(cambio, 1 / cambio) < _CAMBIO_DISTINGUIBILE:
-        return ValuteTrimestrale(bilancio, bilancio, bilancio)
-
-    trimestri = sorted(f.earnings, key=lambda e: e.date, reverse=True)
-    stima = f.next_revenue_estimate or next(
-        (e.revenue_estimate for e in trimestri if e.revenue_estimate), None)
-    annui = f.micro.total_revenue
-    consenso_in_quotazione = bool(
-        stima and stima > 0 and annui and annui > 0
-        and _vale_il_cambio(annui / 4 / stima, cambio))
-
-    ultimi = [e.eps_reported for e in trimestri if e.eps_reported is not None][:4]
-    somma, dodici_mesi = sum(ultimi), f.micro.eps_trailing
-    eps_in_quotazione = consenso_in_quotazione or bool(
-        len(ultimi) == 4 and dodici_mesi and somma / dodici_mesi > 0
-        and not _vale_il_cambio(somma / dodici_mesi, cambio))
-    return ValuteTrimestrale(
-        ricavi=bilancio,
-        ricavi_stimati=quotazione if consenso_in_quotazione else bilancio,
-        eps=quotazione if eps_in_quotazione else bilancio,
+    una_sola = bilancio if major_unit_currency(valuta_quotazione) == bilancio else None
+    return ValuteScheda(
+        conti=f.valuta_conti or bilancio,
+        ricavi_pubblicati=bilancio,
+        ricavi_stimati=f.valuta_stima_ricavi or una_sola,
+        eps=f.valuta_eps or una_sola,
     )
 
 
@@ -1679,8 +1688,10 @@ def _do_yf_call(ticker: str) -> dict:
         "upgrades_downgrades": None,
         "earnings_estimate": None,
         "revenue_estimate": None,
+        "valute_conti": None,
     }
     try:
+        out["valute_conti"] = _ascolta_valuta_conti(t)
         out["income_stmt"] = t.income_stmt
     except Exception as exc:  # noqa: BLE001
         normalized = _normalize_yf_error(exc)
@@ -1862,6 +1873,9 @@ def _fetch_fresh(ticker: str) -> Fundamentals:
         except Exception as e:
             logger.debug(f"[fund] quarterly {ticker}: {e}")
             _maybe_record(e)
+        f.valuta_conti = _valuta_conti(raw.get("valute_conti"))
+        f.valuta_eps = _valuta_dichiarata(raw.get("earnings_estimate"))
+        f.valuta_stima_ricavi = _valuta_dichiarata(raw.get("revenue_estimate"))
         try:
             hist, nxt_date, nxt_est, nxt_rev_est, nxt_time = _extract_earnings(raw.get("earnings_dates"))
             f.earnings = hist

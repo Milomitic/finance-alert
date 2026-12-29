@@ -75,25 +75,24 @@ const SOLO_DA_SM = "hidden sm:table-cell";
    allineata. */
 const EPS = { decimals: 2 } as const;
 
-/* ─── UNA valuta per tutta la scheda: quella dei rendiconti (2026-09-22) ──── *
+/* ─── Una valuta per famiglia di cifre (FA-217) ──────────────────────────── *
  *
- * ⚠️ Ricavi, utile ed EPS sono nella valuta dei RENDICONTI
- * (`financial_currency`), non in quella di quotazione. Misurato sulla cache
- * dei fondamentali: SHEL.L, AZN.L, HSBA.L e BP.L quotano a Londra e
- * rendicontano in dollari; TSM quota in dollari e rendiconta in dollari
- * taiwanesi. Prima ogni ricavo portava un `$` fisso (`fmtBig`) e ogni EPS la
- * valuta del titolo, cioe' giusti per caso sui titoli americani.
+ * Le manda il server (`valute_scheda`): i conti, il ricavo pubblicato di una
+ * trimestrale (un'altra fonte), le stime di ricavo e l'EPS delle trimestrali.
+ * Di solito coincidono; TSM ha i ricavi in dollari taiwanesi e gli EPS in
+ * dollari, VALE tutto in dollari tranne il ricavo pubblicato, in reais. Nessuna
+ * e' quella di quotazione.
  *
- * Anche l'EPS del CALENDARIO utili (EPS adj., Est EPS, le stime) segue la
- * valuta dei rendiconti, per scelta dell'utente sulla misura: per SHEL.L
- * (0,83 nel 4° trimestre 2021), AZN.L, HSBA.L, ASML e Novo e' in quella
- * valuta. ⚠️ L'eccezione nota sono gli ADR che pubblicano l'EPS per ADR in
- * dollari — TSM (1,07) — dove questa etichetta dice dollari taiwanesi su una
- * cifra in dollari. yfinance non dichiara la valuta del consensus, quindi
- * nessuna regola e' giusta per entrambi; questa e' giusta piu' spesso.
+ * ⚠️ Due cifre in valute diverse NON si confrontano: niente crescita, niente
+ * colore, niente asse in comune.
  *
- * `financial_currency` assente — ignota, o riga di cache piu' vecchia del
- * campo — rende le cifre NUDE, mai in dollari. */
+ * null = ignota, e la cifra resta NUDA, mai in dollari. */
+interface Valute {
+  conti: string | null;
+  ricaviPubblicati: string | null;
+  stimeRicavi: string | null;
+  eps: string | null;
+}
 
 interface Props {
   ticker: string;
@@ -205,17 +204,18 @@ function aggregateAnnualEarnings(
 }
 
 function AnnualTabBody({
-  annual, earnings, currFyEpsEstimate, currFyRevenueEstimate, valutaBilancio,
+  annual, earnings, currFyEpsEstimate, currFyRevenueEstimate, valute,
 }: {
   annual: FundamentalsAnnual[];
   earnings: FundamentalsEarnings[];
   /** Consensus full-year EPS/revenue for the FY in progress (yfinance
    *  estimate tables, `0y` avg). Null on thin-coverage tickers. */
   currFyEpsEstimate: number | null;
-  /** Valuta dei rendiconti — vedi la nota sulle valute in cima al file. */
-  valutaBilancio: string | null;
   currFyRevenueEstimate: number | null;
+  /** Vedi la nota sulle valute in cima al file. */
+  valute: Valute;
 }) {
+  const ricaviConfrontabili = valute.stimeRicavi === valute.conti;
   const annualEarnings = useMemo(() => aggregateAnnualEarnings(earnings), [earnings]);
   const hasEstimate =
     Array.from(annualEarnings.values()).some((v) => v.eps_est && v.eps_est > 0) ||
@@ -230,6 +230,10 @@ function AnnualTabBody({
   );
   const annualDesc = useMemo(() => [...annualAsc].reverse(), [annualAsc]);
 
+  // L'asse degli EPS porta UNA valuta, quella dei conti: le stime in un'altra
+  // (TSM, PRU.L) restano nella tabella.
+  const epsConfrontabili = valute.eps === valute.conti;
+
   // Chart points: actuals from `annual`, estimates from aggregated `earnings`
   const chartData: ChartPoint[] = annualAsc.map((a) => {
     const year = a.fiscal_year_end.slice(0, 4);
@@ -237,26 +241,25 @@ function AnnualTabBody({
     return {
       label: shortYear(a.fiscal_year_end),
       revenue: a.revenue,
-      revenue_est: agg?.revenue_est ?? null,
+      revenue_est: ricaviConfrontabili ? agg?.revenue_est ?? null : null,
       eps: a.eps,
-      eps_est: agg?.eps_est ?? null,
+      eps_est: epsConfrontabili ? agg?.eps_est ?? null : null,
     };
   });
   // Extend the chart to the CURRENT fiscal year with the consensus point, so
   // the dashed estimate series reaches the same FY the table's "stima" row
   // shows — table and chart must tell one story.
-  if (
-    annualAsc.length > 0 &&
-    (currFyEpsEstimate != null || currFyRevenueEstimate != null)
-  ) {
+  const epsInCorso = epsConfrontabili ? currFyEpsEstimate : null;
+  const ricaviInCorso = ricaviConfrontabili ? currFyRevenueEstimate : null;
+  if (annualAsc.length > 0 && (epsInCorso != null || ricaviInCorso != null)) {
     const currFy =
       Number(annualAsc[annualAsc.length - 1].fiscal_year_end.slice(0, 4)) + 1;
     chartData.push({
       label: `FY${String(currFy).slice(2, 4)}`,
       revenue: null,
-      revenue_est: currFyRevenueEstimate,
+      revenue_est: ricaviInCorso,
       eps: null,
-      eps_est: currFyEpsEstimate,
+      eps_est: epsInCorso,
     });
   }
 
@@ -272,7 +275,12 @@ function AnnualTabBody({
             <div className="h-full w-full animate-pulse rounded bg-muted/40" />
           }
         >
-          <MiniTrendChart data={chartData} hasEstimate={hasEstimate} currency={valutaBilancio} />
+          <MiniTrendChart
+            data={chartData}
+            hasEstimate={hasEstimate}
+            currency={valute.conti}
+            epsCurrency={valute.conti}
+          />
         </Suspense>
       </div>
       <div className="mt-2 flex-1 min-h-0 overflow-y-auto pr-1 -mr-1">
@@ -311,7 +319,7 @@ function AnnualTabBody({
                 const lastActual = annualDesc[0];
                 const currFy = Number(lastActual.fiscal_year_end.slice(0, 4)) + 1;
                 const yoyEst =
-                  currFyRevenueEstimate != null
+                  currFyRevenueEstimate != null && ricaviConfrontabili
                     ? yoy(currFyRevenueEstimate, lastActual.revenue)
                     : "—";
                 return (
@@ -325,14 +333,14 @@ function AnnualTabBody({
                       </span>
                     </td>
                     <td className="px-1.5 py-1 text-right">
-                      {formatBigMoney(currFyRevenueEstimate, valutaBilancio)}
+                      {formatBigMoney(currFyRevenueEstimate, valute.stimeRicavi)}
                     </td>
                     <td className="px-1.5 py-1 text-right">{yoyEst}</td>
                     <td className="px-1.5 py-1 text-right">—</td>
                     <td className={cn("px-1.5 py-1 text-right", SOLO_DA_SM)}>—</td>
                     <td className="px-1.5 py-1 text-right">—</td>
                     <td className="px-1.5 py-1 text-right font-semibold not-italic">
-                      {formatMoney(currFyEpsEstimate, valutaBilancio, EPS)}
+                      {formatMoney(currFyEpsEstimate, valute.eps, EPS)}
                     </td>
                     <td className="px-1.5 py-1 text-right">—</td>
                   </tr>
@@ -357,22 +365,22 @@ function AnnualTabBody({
               return (
                 <tr key={a.fiscal_year_end} className="border-t border-border/40 hover:bg-muted/30">
                   <td className={cn("px-1.5 py-1 font-mono whitespace-nowrap", PRIMA_CELLA)}>{shortYear(a.fiscal_year_end)}</td>
-                  <td className="px-1.5 py-1 text-right">{formatBigMoney(a.revenue, valutaBilancio)}</td>
+                  <td className="px-1.5 py-1 text-right">{formatBigMoney(a.revenue, valute.conti)}</td>
                   <td className="px-1.5 py-1 text-right text-muted-foreground">
                     {prevYear ? yoy(a.revenue, prevYear.revenue) : "—"}
                   </td>
-                  <td className="px-1.5 py-1 text-right">{formatBigMoney(a.net_income, valutaBilancio)}</td>
+                  <td className="px-1.5 py-1 text-right">{formatBigMoney(a.net_income, valute.conti)}</td>
                   {/* GAAP EPS — neutral/muted: it's the audited legal
                       figure but NOT comparable to the adjusted consensus,
                       so no beat/miss colour claim here. */}
                   <td className={cn("px-1.5 py-1 text-right text-muted-foreground", SOLO_DA_SM)}>
-                    {formatMoney(a.eps, valutaBilancio, EPS)}
+                    {formatMoney(a.eps, valute.conti, EPS)}
                   </td>
                   <td className={cn("px-1.5 py-1 text-right font-semibold", epsAdjTone)}>
-                    {formatMoney(epsAdj, valutaBilancio, EPS)}
+                    {formatMoney(epsAdj, valute.eps, EPS)}
                   </td>
                   <td className="px-1.5 py-1 text-right text-muted-foreground">
-                    {formatMoney(agg?.eps_est ?? null, valutaBilancio, EPS)}
+                    {formatMoney(agg?.eps_est ?? null, valute.eps, EPS)}
                   </td>
                   <td className={cn("px-1.5 py-1 text-right font-semibold", surp.color)}>
                     <span className="inline-flex items-center gap-0.5 justify-end">
@@ -392,7 +400,7 @@ function AnnualTabBody({
 
 function QuarterlyTabBody({
   quarterly, earnings, nextEarningsDate, nextEarningsWhen, nextEpsEstimate, nextRevenueEstimate,
-  valutaBilancio,
+  valute,
 }: {
   quarterly: FundamentalsQuarterly[];
   earnings: FundamentalsEarnings[];
@@ -401,9 +409,11 @@ function QuarterlyTabBody({
   nextEarningsWhen: "pre" | "after" | null;
   nextEpsEstimate: number | null;
   nextRevenueEstimate: number | null;
-  /** Valuta dei rendiconti — vedi la nota sulle valute in cima al file. */
-  valutaBilancio: string | null;
+  /** Vedi la nota sulle valute in cima al file. */
+  valute: Valute;
 }) {
+  // Nel grafico i ricavi sono i soli pubblicati, nella tabella anche dai conti.
+  const stimeNelGrafico = valute.stimeRicavi === valute.ricaviPubblicati;
   // **Dedup earnings by fiscal quarter**, keeping the most recent release per
   // quarter. yfinance occasionally returns two earnings entries that both map
   // to the same fiscal quarter via the `release_date - 45d` heuristic — for
@@ -437,11 +447,11 @@ function QuarterlyTabBody({
     return earningsAsc.map((e) => ({
       label: shortDate(e.date),
       revenue: e.revenue_reported,
-      revenue_est: e.revenue_estimate,
+      revenue_est: stimeNelGrafico ? e.revenue_estimate : null,
       eps: e.eps_reported,
       eps_est: e.eps_estimate,
     }));
-  }, [earningsAsc]);
+  }, [earningsAsc, stimeNelGrafico]);
   const hasEstimate = earningsDedup.some((e) => e.eps_estimate != null);
 
   // Pair up earnings with quarterly history by FISCAL QUARTER (YYYY-Q1..Q4),
@@ -476,7 +486,12 @@ function QuarterlyTabBody({
             <div className="h-full w-full animate-pulse rounded bg-muted/40" />
           }
         >
-          <MiniTrendChart data={chartData} hasEstimate={hasEstimate} currency={valutaBilancio} />
+          <MiniTrendChart
+            data={chartData}
+            hasEstimate={hasEstimate}
+            currency={valute.ricaviPubblicati}
+            epsCurrency={valute.eps}
+          />
         </Suspense>
       </div>
       <div className="mt-2 flex-1 min-h-0 overflow-y-auto pr-1 -mr-1">
@@ -545,13 +560,13 @@ function QuarterlyTabBody({
                 </td>
                 <td className="px-1.5 py-1 text-right text-muted-foreground italic">—</td>
                 <td className="px-1.5 py-1 text-right text-blue-700 dark:text-blue-300 font-semibold">
-                  {formatBigMoney(nextRevenueEstimate, valutaBilancio)}
+                  {formatBigMoney(nextRevenueEstimate, valute.stimeRicavi)}
                 </td>
                 {/* GAAP EPS + adj. EPS — both empty (no actuals yet). */}
                 <td className={cn("px-1.5 py-1 text-right text-muted-foreground italic", SOLO_DA_SM)}>—</td>
                 <td className="px-1.5 py-1 text-right text-muted-foreground italic">—</td>
                 <td className="px-1.5 py-1 text-right text-blue-700 dark:text-blue-300 font-semibold">
-                  {formatMoney(nextEpsEstimate, valutaBilancio, EPS)}
+                  {formatMoney(nextEpsEstimate, valute.eps, EPS)}
                 </td>
                 <td className="px-1.5 py-1 text-right text-muted-foreground italic">—</td>
               </tr>
@@ -561,7 +576,9 @@ function QuarterlyTabBody({
               const beat = e.surprise_pct != null && e.surprise_pct > 0;
               const fq = earningsDateToFiscalQuarter(e.date);
               const revActual = e.revenue_reported ?? revByQuarter.get(fq) ?? null;
-              const revTone = beatTone(revActual, e.revenue_estimate);
+              // Due fonti, e due valute: vedi la nota in cima al file.
+              const revValuta = e.revenue_reported != null ? valute.ricaviPubblicati : valute.conti;
+              const revTone = revValuta === valute.stimeRicavi ? beatTone(revActual, e.revenue_estimate) : "";
               const epsTone = beatTone(e.eps_reported, e.eps_estimate);
               return (
                 <tr key={e.date} className="border-t border-border/40 hover:bg-muted/30">
@@ -578,10 +595,10 @@ function QuarterlyTabBody({
                     </span>
                   </td>
                   <td className={cn("px-1.5 py-1 text-right font-semibold", revTone)}>
-                    {formatBigMoney(revActual, valutaBilancio)}
+                    {formatBigMoney(revActual, revValuta)}
                   </td>
                   <td className="px-1.5 py-1 text-right text-muted-foreground">
-                    {formatBigMoney(e.revenue_estimate, valutaBilancio)}
+                    {formatBigMoney(e.revenue_estimate, valute.stimeRicavi)}
                   </td>
                   {/* GAAP EPS for the quarter (from the income
                       statement) — muted, no beat/miss claim (not
@@ -590,14 +607,14 @@ function QuarterlyTabBody({
                   <td className={cn("px-1.5 py-1 text-right text-muted-foreground", SOLO_DA_SM)}>
                     {(() => {
                       const g = epsGaapByQuarter.get(fq);
-                      return formatMoney(g, valutaBilancio, EPS);
+                      return formatMoney(g, valute.conti, EPS);
                     })()}
                   </td>
                   <td className={cn("px-1.5 py-1 text-right font-semibold", epsTone)}>
-                    {formatMoney(e.eps_reported, valutaBilancio, EPS)}
+                    {formatMoney(e.eps_reported, valute.eps, EPS)}
                   </td>
                   <td className="px-1.5 py-1 text-right text-muted-foreground">
-                    {formatMoney(e.eps_estimate, valutaBilancio, EPS)}
+                    {formatMoney(e.eps_estimate, valute.eps, EPS)}
                   </td>
                   <td className={cn("px-1.5 py-1 text-right font-semibold", surp.color)}>
                     <span className="inline-flex items-center gap-0.5 justify-end">
@@ -678,6 +695,12 @@ export function FundamentalsCard({ ticker }: Props) {
   const confidenzaBassa =
     completezza != null && completezza.valore < CONFIDENZA_BASSA_FONDAMENTALI ? completezza : null;
 
+  const valute: Valute = {
+    conti: f.statement_currency ?? null,
+    ricaviPubblicati: f.financial_currency ?? null,
+    stimeRicavi: f.revenue_estimate_currency ?? null,
+    eps: f.eps_currency ?? null,
+  };
   const hasAnnual = f.annual.length > 0;
   const hasQuarterly = f.quarterly.length > 0 || f.earnings.length > 0;
   // Effective tab — fall back if user-selected tab has no data
@@ -742,14 +765,14 @@ export function FundamentalsCard({ ticker }: Props) {
               {f.next_earnings_date ? (
                 <span
                   className="inline-flex items-center gap-1 text-sm px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-blue-700 dark:text-blue-300"
-                  title={`Prossima earnings — EPS atteso: ${formatMoney(f.next_eps_estimate, f.financial_currency, EPS)}`}
+                  title={`Prossima earnings — EPS atteso: ${formatMoney(f.next_eps_estimate, valute.eps, EPS)}`}
                 >
                   <CalendarClock className="h-3 w-3" />
                   {shortDate(f.next_earnings_date)}
                   {/* ⚠️ Era `est ${...}` in JSX, cioe' un DOLLARO letterale
                       davanti alla cifra: un titolo in euro leggeva «est $1.23».
                       Il simbolo viene da `formatMoney`, mai scritto a mano. */}
-                  {f.next_eps_estimate != null && <> · est {formatMoney(f.next_eps_estimate, f.financial_currency, EPS)}</>}
+                  {f.next_eps_estimate != null && <> · est {formatMoney(f.next_eps_estimate, valute.eps, EPS)}</>}
                 </span>
               ) : null}
               <CardUpdatedAt updatedAt={q.data?.fetched_at} />
@@ -801,7 +824,7 @@ export function FundamentalsCard({ ticker }: Props) {
             <div className="flex-1 min-h-0 flex flex-col">
               {effective === "annual" && hasAnnual && (
                 <AnnualTabBody
-                  valutaBilancio={f.financial_currency ?? null}
+                  valute={valute}
                   annual={f.annual}
                   earnings={f.earnings}
                   currFyEpsEstimate={f.curr_fy_eps_estimate ?? null}
@@ -810,7 +833,7 @@ export function FundamentalsCard({ ticker }: Props) {
               )}
               {effective === "quarterly" && hasQuarterly && (
                 <QuarterlyTabBody
-                  valutaBilancio={f.financial_currency ?? null}
+                  valute={valute}
                   quarterly={f.quarterly}
                   earnings={f.earnings}
                   nextEarningsDate={f.next_earnings_date}

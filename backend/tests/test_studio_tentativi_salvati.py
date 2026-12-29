@@ -127,8 +127,9 @@ def test_tutti_i_modelli_registrano_e_la_sensibilita_no(client, db):
 
 
 def test_l_evento_macro_normalizza_la_serie_e_ignora_la_sorpresa(client):
-    """L'impronta piu' delicata: `serie_macro` passa in maiuscolo, e la
-    sorpresa (che vale solo per le trimestrali) non distingue due rilasci."""
+    """L'impronta piu' delicata: `serie_macro` passa in maiuscolo, e un valore
+    delle trimestrali («battute») su una macro non distingue due domande.
+    «sopra» e «sotto» invece si': `test_studio_sorpresa_macro.py` (FA-204)."""
     for extra in ({"serie_macro": "cpix"}, {"serie_macro": "CPIX"}, {"serie_macro": "CPIX", "sorpresa": "battute"}):
         r = client.get("/api/studio/evento", params={"simbolo": "STU", "tipo": "macro", "orizzonte": 3, **extra})
         assert r.status_code == 200, extra

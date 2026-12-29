@@ -169,9 +169,8 @@ si' (`valute_trimestrale`): `eps_trailing` e' nella valuta del prezzo e
 `total_revenue` in quella dei rendiconti, quindi il rapporto con gli EPS e con la
 stima vale circa uno o circa il cambio. Solo se le due valute distano almeno 4
 volte: con EUR/USD la crescita degli utili sposta il rapporto piu' del cambio, e
-li' la regola si astiene. Senza un cambio (BGEO.L, lari) stima ed EPS restano
-cifre nude. Applicata alla produzione tocca 13 titoli su 1.016, tutti giusti. La
-scheda Fondamentali usa ancora la valuta dei rendiconti anche per questi.
+li' la regola si astiene. ⚠️ Superata il giorno dopo da FA-217: la fonte la
+dichiara, e la deduzione sbagliava altri titoli (`docs/lezioni/backend.md`).
 
 **Accendere un dato accende il codice che lo aspettava.** Il ricavo pubblicato
 non era mai arrivato, quindi nessuno aveva visto che la settimana lo colorava con

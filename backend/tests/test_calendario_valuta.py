@@ -2,9 +2,8 @@
 
 `Stock.market_cap` e' nella valuta di quotazione. Il calendario la ordinava
 grezza e la scriveva col «$»: in un giorno con Samsung e Apple i mille miliardi
-di won stavano davanti ai mille miliardi di dollari. EPS e ricavi hanno una
-valuta loro, quella dei rendiconti, con l'eccezione degli ADR che pubblicano
-l'EPS in dollari.
+di won stavano davanti ai mille miliardi di dollari. EPS, ricavi e stime hanno
+ciascuno la valuta che dichiara la fonte (`valute_scheda`, FA-217).
 """
 from __future__ import annotations
 
@@ -26,9 +25,6 @@ from app.services.calendar_service import EarningsEvent
 from app.services.stock_fundamentals_service import (
     EarningsPoint,
     Fundamentals,
-    MicroData,
-    ValuteTrimestrale,
-    valute_trimestrale,
 )
 
 GIORNO = date(2027, 1, 28)
@@ -95,26 +91,10 @@ def test_una_valuta_ignota_va_in_fondo_e_non_vale_dollari(db: Session, valuta):
 # ─── ricavi ed EPS ──────────────────────────────────────────────────────
 
 
-def _quattro(eps: float) -> list[EarningsPoint]:
-    return [
-        EarningsPoint(date=d, eps_estimate=eps, eps_reported=eps, surprise_pct=0.0)
-        for d in ("2026-01-15", "2026-04-15", "2026-07-15", "2026-10-15")
-    ]
-
-
-def _f(bilancio: str | None, *, trimestre: float | None = None, ttm: float | None = None,
-       earnings: list[EarningsPoint] | None = None) -> Fundamentals:
-    return Fundamentals(
-        ticker="X", financial_currency=bilancio,
-        earnings=earnings if earnings is not None else (_quattro(trimestre) if trimestre else []),
-        micro=MicroData(eps_trailing=ttm),
-    )
-
-
 def test_ricavi_ed_eps_hanno_ciascuno_la_sua_valuta(db: Session):
     _titolo(db, "TSM", "USD", 1_800_000_000_000, financial_currency="TWD",
             next_revenue_estimate=1_250_000_000_000.0,
-            earnings=_quattro(3.9), micro=MicroData(eps_trailing=15.4))
+            valuta_conti="TWD", valuta_stima_ricavi="TWD", valuta_eps="USD")
     _titolo(db, "SENZA", "USD", 1_000_000, next_revenue_estimate=5e9)
     ev = {e.ticker: e for e in _eventi(db)}
     tsm = ev["TSM"]
@@ -128,8 +108,10 @@ def test_ricavi_ed_eps_hanno_ciascuno_la_sua_valuta(db: Session):
 
 
 def test_l_evento_tiene_distinte_stima_e_pubblicato(db: Session):
-    _titolo(db, "VALE", "USD", 60_000_000_000, financial_currency="BRL",
-            next_revenue_estimate=10.3e9, micro=MicroData(total_revenue=218e9))
+    """VALE: Yahoo ha tutto in dollari, ma il ricavo pubblicato viene da Finnhub ed
+    e' in reais. Etichettato coi conti, 53 miliardi battevano una stima di 11."""
+    _titolo(db, "VALE", "USD", 60_000_000_000, financial_currency="BRL", next_revenue_estimate=10.3e9,
+            valuta_conti="USD", valuta_stima_ricavi="USD", valuta_eps="USD")
     (e,) = _eventi(db)
     assert (e.revenue_currency, e.revenue_estimate_currency, e.eps_currency) == ("BRL", "USD", "USD")
 
@@ -145,99 +127,6 @@ def test_una_stima_di_ricavo_a_zero_e_una_stima_che_manca(db: Session):
     _titolo(db, "LONDRA", "GBP", 2_000_000, financial_currency="GBP", next_revenue_estimate=0.0)
     _titolo(db, "USA", "USD", 1_000_000, financial_currency="USD", next_revenue_estimate=5e9)
     assert {e.ticker: e.revenue_estimate for e in _eventi(db)} == {"LONDRA": None, "USA": 5e9}
-
-
-@pytest.mark.parametrize(
-    ("caso", "quotazione", "bilancio", "trimestre", "ttm", "attesa"),
-    [
-        # Stessa valuta: nessuna domanda da fare.
-        ("USA", "USD", "USD", 2.0, 8.0, "USD"),
-        # ADR che pubblica l'EPS in dollari: la somma dei quattro e' l'EPS a
-        # dodici mesi, che sta nella valuta del prezzo.
-        ("TSM", "USD", "TWD", 3.9, 15.4, "USD"),
-        ("TM", "USD", "JPY", 5.0, 20.0, "USD"),
-        # In perdita il rapporto dice la stessa cosa.
-        ("PERDITA", "USD", "JPY", -5.0, -20.0, "USD"),
-        # ADR con l'EPS nella valuta di bilancio: la somma vale il cambio volte
-        # quello a dodici mesi.
-        ("PDD", "USD", "CNY", 20.0, 11.4, "CNY"),
-        ("KB", "USD", "KRW", 2600.0, 8.0, "KRW"),
-        ("HSBC", "HKD", "USD", 0.32, 9.9, "USD"),
-        # Cambio vicino a uno: gli utili che crescono spostano il rapporto piu'
-        # del cambio, quindi i dati non decidono e resta la regola generale.
-        ("ASML", "USD", "EUR", 7.0, 28.0, "EUR"),
-        ("SHEL", "GBP", "USD", 1.0, 4.0, "USD"),
-        # Un titolo di Londra in pence quota comunque in sterline.
-        ("PENCE", "GBp", "GBP", 0.1, 0.4, "GBP"),
-    ],
-)
-def test_la_valuta_dell_eps_la_dicono_i_numeri_del_titolo(
-    caso, quotazione, bilancio, trimestre, ttm, attesa,
-):
-    f = _f(bilancio, trimestre=trimestre, ttm=ttm)
-    assert valute_trimestrale(f, quotazione).eps == attesa, caso
-
-
-def test_senza_prove_vale_la_valuta_dei_rendiconti():
-    """Ogni ramo in cui il confronto non si puo' fare: mai un'ipotesi nuova."""
-    tre = _quattro(5.0)[:3]
-    perdite = _quattro(-5.0)
-    for f in (
-        _f("JPY"),                                  # nessun trimestre
-        _f("JPY", ttm=20.0, earnings=tre),          # meno di un anno
-        _f("JPY", trimestre=5.0),                   # nessun EPS a dodici mesi
-        _f("JPY", trimestre=5.0, ttm=-20.0),        # in perdita
-        _f("JPY", ttm=20.0, earnings=perdite),
-    ):
-        assert valute_trimestrale(f, "USD") == ValuteTrimestrale("JPY", "JPY", "JPY")
-
-
-@pytest.mark.parametrize(("bilancio", "quotazione"), [("GEL", "GBP"), ("JPY", None), ("JPY", "ZZZ")])
-def test_due_valute_senza_cambio_non_si_affermano(bilancio, quotazione):
-    """BGEO.L: rendiconti in lari, EPS in sterline, e nessun cambio per il lari
-    con cui accorgersene. Il ricavo pubblicato resta quello dei rendiconti."""
-    f = _f(bilancio, trimestre=4.0, ttm=15.7)
-    assert valute_trimestrale(f, quotazione) == ValuteTrimestrale(bilancio, None, None)
-
-
-@pytest.mark.parametrize("fra_i_trimestri", [False, True])
-def test_vale_stima_in_dollari_e_pubblicato_in_reais(fra_i_trimestri):
-    """Il consenso di VALE e' tutto in dollari: gli EPS da soli non lo dicono,
-    perche' l'EPS a dodici mesi e' schiacciato dalle svalutazioni."""
-    trimestri = _quattro(0.36)
-    if fra_i_trimestri:
-        trimestri[-1].revenue_estimate = 10.3e9
-    f = Fundamentals(
-        ticker="VALE", financial_currency="BRL", earnings=trimestri,
-        next_revenue_estimate=None if fra_i_trimestri else 10.3e9,
-        micro=MicroData(eps_trailing=0.16, total_revenue=218e9),
-    )
-    assert valute_trimestrale(f, "USD") == ValuteTrimestrale("BRL", "USD", "USD")
-
-
-def test_una_stima_nella_valuta_dei_rendiconti_non_dice_niente_sugli_eps():
-    """TSM: ricavi stimati in dollari taiwanesi, EPS in dollari."""
-    f = _f("TWD", trimestre=3.9, ttm=15.4)
-    f.next_revenue_estimate, f.micro.total_revenue = 1.25e12, 3.6e12
-    assert valute_trimestrale(f, "USD") == ValuteTrimestrale("TWD", "TWD", "USD")
-
-
-def test_la_stima_e_di_un_trimestre_e_i_ricavi_di_un_anno():
-    """PBR: col cambio a 5, confrontare un trimestre con l'anno intero
-    basterebbe a scambiare i reais per dollari."""
-    f = Fundamentals(ticker="PBR", financial_currency="BRL", next_revenue_estimate=1.36e11,
-                     micro=MicroData(total_revenue=4.0e11))
-    assert valute_trimestrale(f, "USD") == ValuteTrimestrale("BRL", "BRL", "BRL")
-
-
-def test_contano_gli_ultimi_quattro_trimestri_non_i_primi():
-    """Lo storico tiene anni: la somma di tutti direbbe un'altra valuta."""
-    vecchi = [
-        EarningsPoint(date=f"20{a}-01-15", eps_estimate=0.0, eps_reported=300.0, surprise_pct=0.0)
-        for a in range(18, 26)
-    ]
-    f = _f("TWD", ttm=20.0, earnings=[*vecchi, *_quattro(5.0)])
-    assert valute_trimestrale(f, "USD").eps == "USD"
 
 
 # ─── dall'evento alla risposta ──────────────────────────────────────────

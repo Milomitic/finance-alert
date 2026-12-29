@@ -60,27 +60,27 @@ function Segno({ voce }: { voce: Voce }) {
 }
 
 export default function MiniTrendChart({
-  data, hasEstimate, currency = null,
+  data, hasEstimate, currency = null, epsCurrency = null,
 }: {
   data: ChartPoint[];
   hasEstimate: boolean;
-  /** La valuta dei RENDICONTI (`financial_currency`), per tutte le serie. */
+  /** La valuta dei ricavi; ignota = nessun simbolo. Mai quella di quotazione. */
   currency?: string | null;
+  /** Quella dell'EPS, che ha il suo asse e puo' essere un'altra (TSM). */
+  epsCurrency?: string | null;
 }) {
-  // ⚠️ Questo commento diceva che la valuta dei rendiconti «per una quotata e'
-  // la sua valuta di quotazione». Non lo e': SHEL.L quota in pence e
-  // rendiconta in dollari, TSM quota in dollari e rendiconta in dollari
-  // taiwanesi. La scheda passa quella dei rendiconti; ignota = nessun simbolo.
   const unit = currencySymbol(currency) ?? "";
+  const epsUnit = currencySymbol(epsCurrency) ?? "";
   if (data.length === 0) {
     return <div className={STATO_VUOTO}>Nessun dato per il grafico</div>;
   }
-  // Revenue is huge ($B) — scale into billions for the bar values; Y-axis label
-  // says "$B". EPS stays in dollars on the right axis.
+  // I ricavi in miliardi sull'asse sinistro («B», senza valuta: sta nel riquadro),
+  // l'EPS su quello destro nella sua. Una stima di ricavo a 0 e' la somma di
+  // nessuna stima.
   const scaled = data.map((p) => ({
     ...p,
     revenue: p.revenue != null ? p.revenue / 1e9 : null,
-    revenue_est: p.revenue_est != null ? p.revenue_est / 1e9 : null,
+    revenue_est: p.revenue_est ? p.revenue_est / 1e9 : null,
   }));
   // Detect EPS sign range so we draw the zero reference line only when needed
   const epsValues = scaled.flatMap((p) => [p.eps, p.eps_est]).filter((v): v is number => v != null);
@@ -88,26 +88,30 @@ export default function MiniTrendChart({
   const hasPositiveEps = epsValues.some((v) => v > 0);
   const showZeroLine = hasNegativeEps && hasPositiveEps;
 
+  const haRicavi = scaled.some((p) => p.revenue != null);
+  const haRicaviStimati = hasEstimate && scaled.some((p) => p.revenue_est != null);
+  const haEpsStimati = hasEstimate && scaled.some((p) => p.eps_est != null);
+
   /* ⚠️ Le voci si costruiscono dalle STESSE costanti che disegnano le serie,
-   * e le due stime compaiono solo quando esistono: una legenda che nomina una
+   * e ricavi e stime compaiono solo quando esistono: una legenda che nomina una
    * serie assente dal grafico manda a cercare qualcosa che non c'e'. */
   const voci: Voce[] = [
     { nome: "EPS", colore: C_EPS, forma: "linea" },
-    ...(hasEstimate
+    ...(haEpsStimati
       ? [{ nome: "EPS est", colore: C_EPS_EST, forma: "tratteggio" } as Voce]
       : []),
-    { nome: "Revenue", colore: C_REV, forma: "barra" },
-    ...(hasEstimate
+    ...(haRicavi ? [{ nome: "Revenue", colore: C_REV, forma: "barra" } as Voce] : []),
+    ...(haRicaviStimati
       ? [{ nome: "Revenue est", colore: C_REV_EST, forma: "barra" } as Voce]
       : []),
   ];
 
   type Riga = (typeof scaled)[number];
   const serie: SerieGrafico<Riga>[] = [
-    ...(hasEstimate ? [{ chiave: "revenue_est", nome: "Revenue est", valore: (p: Riga) => p.revenue_est,
+    ...(haRicaviStimati ? [{ chiave: "revenue_est", nome: "Revenue est", valore: (p: Riga) => p.revenue_est,
       colore: C_REV_EST, tipo: "barre" as const, opacita: 0.45 }] : []),
     { chiave: "revenue", nome: "Revenue", valore: (p) => p.revenue, colore: C_REV, tipo: "barre" },
-    ...(hasEstimate ? [{ chiave: "eps_est", nome: "EPS est", valore: (p: Riga) => p.eps_est, colore: C_EPS_EST,
+    ...(haEpsStimati ? [{ chiave: "eps_est", nome: "EPS est", valore: (p: Riga) => p.eps_est, colore: C_EPS_EST,
       asse: "dx" as const, tratteggio: "4 3", punti: true }] : []),
     { chiave: "eps", nome: "EPS", valore: (p) => p.eps, colore: C_EPS, asse: "dx", spessore: 2.5, punti: true },
   ];
@@ -140,7 +144,7 @@ export default function MiniTrendChart({
         dati={scaled}
         x={(p) => p.label}
         formatoY={(v) => `${v.toFixed(0)}B`}
-        formatoYDx={(v) => `${unit}${v.toFixed(1)}`}
+        formatoYDx={(v) => `${epsUnit}${v.toFixed(1)}`}
         riferimenti={showZeroLine ? [{ y: 0, asse: "dx", tratteggio: "2 2", colore: "#64748b" }] : []}
         etichetta="Ricavi in miliardi e utile per azione, per periodo"
         serie={serie}
@@ -153,7 +157,7 @@ export default function MiniTrendChart({
               const ricavi = s.asse !== "dx";
               return (
                 <div key={s.chiave} className="tabular-nums">
-                  {s.nome}: {unit}{ricavi ? `${v.toFixed(1)}B` : v.toFixed(2)}
+                  {s.nome}: {ricavi ? `${unit}${v.toFixed(1)}B` : `${epsUnit}${v.toFixed(2)}`}
                 </div>
               );
             })}
