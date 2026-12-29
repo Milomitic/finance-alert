@@ -14,9 +14,8 @@ observations to enrich each event with:
   - `history`: a small array of (date, value) for the last ~12
     observations so the calendar detail can render a sparkline.
 
-Falls back to `calendar_macros._MACRO_EVENTS` when FRED tables are
-empty or for regions FRED doesn't cover well (BoE, BoJ, KR/CN/HK
-indicators we surface from the hardcoded list).
+The central-bank rate decisions are not FRED releases: they come from
+the hand list in `calendar_macros`.
 """
 from __future__ import annotations
 

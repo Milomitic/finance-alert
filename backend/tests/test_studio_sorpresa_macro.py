@@ -12,7 +12,7 @@ from app.services import macro_consenso_service as mc
 
 D0 = date(2024, 1, 1)
 ADESSO = datetime(2026, 12, 1, tzinfo=UTC)
-CPI, HICP = "US CPI release", "Eurozone HICP flash"
+CPI, HICP = "US CPI release", "Eurozone HICP"
 #: Sei rilasci dentro la storia dei prezzi, uno per caso.
 RILASCI = [D0 + timedelta(days=30 + 20 * i) for i in range(6)]
 
@@ -105,7 +105,7 @@ def test_il_filtro_cambia_l_impronta_e_tutte_no(client, db):
 
 
 def test_per_l_hicp_decide_la_misura_annua(db):
-    """La misura principale dell'HICP flash e' «anno»: la stima e il dato stanno
+    """La misura principale dell'HICP e' «anno»: la stima e il dato stanno
     nelle colonne principali, e `esiti` li rende in seconda posizione."""
     _serie(db, "HICPX", HICP)
     db.add_all([_riga(HICP, RILASCI[0], 2.0, 2.2), _riga(HICP, RILASCI[1], 2.0, 1.9)])

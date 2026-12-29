@@ -281,3 +281,20 @@ def db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     finally:
         session.close()
         engine.dispose()
+
+
+@pytest.fixture
+def elenco_macro_finto(monkeypatch):
+    """Un elenco a mano FISSO per i test su come il calendario fonde, ordina e
+    arricchisce le voci: quello vero cambia a ogni rinnovo (FA-216)."""
+    from datetime import date
+
+    from app.services import calendar_macros
+    from app.services.calendar_macros import MacroEvent
+
+    voci = (
+        MacroEvent(date(2026, 5, 14), "FOMC rate decision", "high", "US"),
+        MacroEvent(date(2026, 5, 14), "US PPI release", "medium", "US"),
+        MacroEvent(date(2026, 7, 24), "ECB rate decision", "high", "EU"),
+    )
+    monkeypatch.setattr(calendar_macros, "_MACRO_EVENTS", voci)

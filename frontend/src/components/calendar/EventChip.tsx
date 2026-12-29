@@ -212,19 +212,26 @@ function MacroChip({
 }) {
   const tone = IMPORTANCE_BG[event.importance];
   const flagAsset = regionFlagAsset(event.region);
+  // Nella casella del mese (`tabIndex` negativo) e' testo, non un controllo: la
+  // casella e' gia' un bottone e la pastiglia macro non porta altrove, il clic
+  // sale a lei. Un bottone li' dentro e' un `nested-interactive` per ogni
+  // giorno con un evento. Nell'agenda, fuori da altri controlli, resta un
+  // bottone: da tastiera e' l'unico modo di aprire la spiegazione.
+  const inCasella = (tabIndex ?? 0) < 0;
+  const Involucro = inCasella ? "span" : "button";
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={(e) => {
-            // Macro chips don't navigate — let the click bubble up to the
-            // day-cell which opens the detail panel. We just stop the
-            // default focus shift by not calling preventDefault.
-            onClick?.(e);
-          }}
-          tabIndex={tabIndex}
+        <Involucro
+          {...(inCasella
+            ? {}
+            : {
+                type: "button" as const,
+                tabIndex,
+                "aria-label": `${event.label} (importanza ${IMPORTANCE_LABEL[event.importance].toLowerCase()})`,
+              })}
+          onClick={onClick}
           className={cn(
             // Stamp silhouette: sharper corners (rounded-sm), fixed height.
             // The previous left-ribbon was replaced with leading importance
@@ -236,7 +243,6 @@ function MacroChip({
             "transition-shadow duration-150 hover:shadow-sm",
             "max-w-full",
           )}
-          aria-label={`${event.label} (importanza ${IMPORTANCE_LABEL[event.importance].toLowerCase()})`}
         >
           {/* Importance dots — replaces the old saturated ribbon. 1/2/3 dots
               filled tells the user the tier without color literacy. */}
@@ -264,7 +270,7 @@ function MacroChip({
           <span className="text-[0.8235rem] font-medium leading-none truncate">
             {event.label}
           </span>
-        </button>
+        </Involucro>
       </TooltipTrigger>
       <TooltipContent side="top" className="space-y-1">
         <div className="flex items-baseline gap-2">
