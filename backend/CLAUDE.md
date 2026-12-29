@@ -143,6 +143,10 @@ Storia: docs/lezioni/backend.md § «BackgroundScheduler(timezone=...)», § «U
   in un processo nuovo (`subprocess.run([sys.executable, "-c", ...])`) o sulla
   sorgente: dentro pytest `sqlalchemy` è già caricato dal conftest. Verifica inversa:
   rimetti la dipendenza su una copia e pretendi il rosso.
+- yfinance si sostituisce sulla CLASSE (`"yfinance.data.YfData.cache_get"`), mai su
+  `t._data`: e' un oggetto solo per tutto il processo, e il ripristino di pytest ci lascia
+  una copia del metodo che copre le sostituzioni dei test dopo. Verde da soli, rosso in CI
+  (FA-217): prima del push la suite si prova con `-n 8`, non divisa a mano.
 - Con `-n auto` (pytest-xdist, come in CI) un test che conta su ciò che un ALTRO
   test ha fatto nello stesso processo diventa una lotteria (il censimento degli
   istogrammi saltava in silenzio un tetto): confronta i SALTATI, non solo i superati.
