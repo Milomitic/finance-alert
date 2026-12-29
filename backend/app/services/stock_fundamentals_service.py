@@ -1053,9 +1053,9 @@ def _quote_di_terzi(m: MicroData) -> float:
 def _valuta_quotazione(f: Fundamentals, valuta_catalogo: str | None) -> str | None:
     """Quella che Yahoo dichiara nella stessa lettura, il catalogo dove manca.
 
-    CPG.L, IHG.L e MTLN.L a catalogo sono in sterline e quotano in dollari e in
-    euro. Nelle schede lette prima che il campo ci fosse li tradisce il prezzo:
-    Yahoo lo mette in pence, cento volte tanto, solo per chi quota in sterline.
+    Il catalogo la eredita dall'indice, e non tutta Londra quota in sterline (CPG.L,
+    IHG.L e MTLN.L fino a FA-220). Nelle schede lette prima che il campo ci fosse un
+    titolo cosi' lo tradisce il prezzo: Yahoo lo mette in pence, cento volte tanto, solo per chi quota in sterline.
     Li' la valuta resta ignota fino alla prossima lettura.
     """
     if f.valuta_quotazione:

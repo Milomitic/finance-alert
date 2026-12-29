@@ -556,7 +556,7 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
 
   const f = q.data;
   const pt = f?.price_target ?? null;
-  // Il catalogo sbaglia per tre titoli di Londra (IHG.L): vale quella di Yahoo.
+  // Il catalogo la eredita dall'indice e puo' sbagliare: vale quella di Yahoo.
   const quotazione = f?.currency ?? currency;
   const ratings = f?.analyst_ratings ?? [];
   const actions = f?.analyst_actions ?? [];

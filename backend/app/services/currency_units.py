@@ -23,9 +23,9 @@ from loguru import logger
 
 from app.services.yf_fast_info import fast_info
 
-# yfinance's spellings for London pence. 'GBP' (uppercase) is POUNDS — a few
-# LSE mainboard names (CPG.L, IHG.L, MTLN.L per audit) quote directly in
-# pounds and must NOT be scaled.
+# yfinance's spellings for London pence. 'GBP' (uppercase) is POUNDS and must
+# NOT be scaled — nor must the few LSE names that quote in another currency
+# (CPG.L and IHG.L in dollars, MTLN.L in euros, FA-220).
 MINOR_UNIT_CURRENCIES = ("GBp", "GBX")
 
 

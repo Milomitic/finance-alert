@@ -138,7 +138,7 @@ def get_analyst_actions(
         ).all()
         if c is not None
     }
-    # Quella che dichiara Yahoo: IHG.L a catalogo e' in sterline e quota in dollari.
+    # Quella che dichiara Yahoo: il catalogo la eredita dall'indice (IHG.L, FA-220).
     valute = {t: valuta_quotazione(t, v) for t, (_, v) in anagrafica.items()}
     return [
         AnalystActionOut(

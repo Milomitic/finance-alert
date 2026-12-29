@@ -310,7 +310,8 @@ Storia: docs/lezioni/frontend.md § «Money on screen», § «`Stock.currency` h
   le due e non hanno valuta; a Londra `price_eps_current_year` e' in pence. Allo schermo va
   `micro_da_mostrare`; il punteggio legge `f.micro` grezzo, e cambiarlo sposta i voti.
   La quotazione e' quella che dichiara Yahoo (`valute_scheda().quotazione`), non
-  `stock.currency`: CPG.L, IHG.L e MTLN.L a catalogo sono in sterline e non lo sono.
+  `stock.currency`, che nasce dall'indice: un titolo di Londra che quota in dollari entra
+  come GBP (CPG.L, IHG.L e MTLN.L, corretti da FA-220). Un ingresso nuovo va controllato.
 - I target dei SINGOLI analisti (`analyst_actions`) sono in dollari per ogni titolo: Yahoo
   rende le righe della quotazione americana, e dalle notizie si leggono solo «$» e «US$». Il
   consenso (`price_target`) e' nella valuta di quotazione, gia' in sterline per Londra. Un
