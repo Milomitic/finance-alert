@@ -128,3 +128,15 @@ def test_ogni_arretrato_porta_il_suo_denominatore():
                 f"{nome}: {a.conteggio} su {a.totale} — il numeratore supera il totale"
             )
         assert a.perche, f"{nome}: un arretrato senza ragione scritta e' una lista di difetti"
+
+
+@pytest.mark.parametrize(("dati", "atteso"), [
+    # Un modulo senza il suo conteggio non ne aggiunge uno.
+    ({"per_modulo": {"a": {"mutanti": 5}, "b": {}}}, 5),
+    # Conteggi per modulo vuoti: vale ancora il totale del formato precedente.
+    ({"per_modulo": {}, "totale_mutanti": 7}, 7),
+])
+def test_il_denominatore_non_si_inventa_e_non_si_perde(dati, atteso):
+    from app.services import verification_posture as vp
+
+    assert vp._totale_mutanti(dati) == atteso

@@ -86,6 +86,29 @@ def _ensure_secret_key() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _guardia_yfdata_singleton() -> Iterator[None]:
+    """`yfinance.data.YfData` e' un singleton: un `monkeypatch.setattr` su un suo
+    metodo fatto sull'ISTANZA lascia li' un attributo che copre le patch sulla
+    classe di tutti i test successivi. Fallisce il test che lo lascia, non chi
+    lo subisce (guasto della CI del 2026-12-29).
+
+    ⚠️ Il nome conta: pytest istanzia le fixture automatiche in ordine di nome, e
+    questa deve nascere prima di `monkeypatch` per smontare DOPO il suo
+    annullamento (e quelle che la precedono per nome non devono chiedere
+    `monkeypatch`)."""
+    yield
+    from yfinance.data import SingletonMeta, YfData
+
+    istanza = SingletonMeta._instances.get(YfData)
+    if istanza is None:
+        return
+    lasciati = [n for n in vars(istanza) if callable(getattr(YfData, n, None))]
+    for nome in lasciati:
+        delattr(istanza, nome)
+    assert not lasciati, f"metodi sostituiti sull'istanza di YfData invece che sulla classe: {lasciati}"
+
+
+@pytest.fixture(autouse=True)
 def _clear_process_memos() -> Iterator[None]:
     """Reset process-global in-memory caches between tests. Each test gets a
     fresh in-memory engine, so a module-level memo (e.g. rule_performance's
