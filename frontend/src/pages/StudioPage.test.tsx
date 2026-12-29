@@ -708,6 +708,40 @@ describe("FA-203: il confronto fra simboli nella pagina", () => {
   });
 });
 
+describe("StudioPage: legame col mercato (FA-215)", () => {
+  const legame = {
+    simbolo: "AAPL", contro: "^GSPC", finestra: 120, dal: "2020-01-02", al: "2026-12-18", sedute_comuni: 1700,
+    oggi: { beta: 1.2, errore_standard: 0.1, correlazione: 0.7, rendimenti: 120, dal: "2026-06-01", al: "2026-12-18" },
+    storia: [], finestre: { numero: 13, piu_basse: 5, p10: null, p50: null, p90: null },
+    versi: { giu: { sedute: 800, beta: 1.3 }, su: { sedute: 899, beta: 1.1 } },
+  };
+
+  it("senza «Contro» chiede l'S&P 500 con la finestra dell'URL, e ha la sua frase delle varianti", async () => {
+    risposte["/api/studio/legame"] = legame;
+    risposte["/api/studio/tentativi"] = { simbolo: "AAPL", modello: "legame", giorni: 30, varianti: 3, probabilita_falso: 0.14 };
+    chieste.length = 0;
+    monta("/studio?simbolo=AAPL&modello=legame&finestra=120");
+    expect(await screen.findByText(/combinazioni di riferimento e finestra su AAPL/)).toBeInTheDocument();
+    expect(screen.queryByText(/0,95/)).toBeNull();
+    expect(chieste).toContain("/api/studio/legame?simbolo=AAPL&contro=%5EGSPC&finestra=120");
+    expect(screen.getByRole("heading", { name: "AAPL · Legame col mercato" })).toBeInTheDocument();
+  });
+
+  it("un 404 dice la ragione del server, senza il codice HTTP", async () => {
+    risposte["/api/studio/legame"] = "mercato";
+    monta("/studio?simbolo=XYZ&modello=legame");
+    expect(await screen.findByText("^GSPC non e' un titolo del catalogo.")).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 404/)).toBeNull();
+  });
+
+  it("il riferimento contro se stesso non parte, e lo dice", async () => {
+    chieste.length = 0;
+    monta("/studio?simbolo=%5EGSPC&modello=legame");
+    expect(await screen.findByText(/contro se stesso non dice niente/)).toBeInTheDocument();
+    expect(chieste.filter((u) => u.startsWith("/api/studio/legame"))).toEqual([]);
+  });
+});
+
 describe("StudioPage: aprire «sulla storia» (FA-208)", () => {
   it("non cancella la domanda scritta e non ancora calcolata", async () => {
     risposte["/api/studio/dopo_segnale"] = {

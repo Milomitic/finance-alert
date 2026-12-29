@@ -3,7 +3,7 @@ import { Check, FlaskConical, History, Link2, LineChart, PanelLeftClose, PanelLe
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { type Cali, type Cono, type DopoLivello, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
+import { type Cali, type Cono, type DopoLivello, type Legame, type DopoMovimento, type Evento, type Misura, type PrimoPassaggio, type Stagionalita, studio } from "@/api/studio";
 import { ApiError } from "@/api/client";
 import type { DopoSegnaleOut, MultipliOut } from "@/api/schema.gen";
 import { useIsPhone } from "@/hooks/useMediaQuery";
@@ -12,7 +12,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
-import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, parametriDaUrl, type ParametriStudio, pct, RIFERIMENTI, simboliAltri, sogliaInFrase, sorpresaPer, urlDaParametri, usaMultipli, usaRapporto } from "@/lib/studio";
+import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, nomeRiferimento, parametriDaUrl, type ParametriStudio, pct, riferimentoLegame, simboliAltri, sogliaInFrase, sorpresaPer, urlDaParametri, usaMultipli, usaRapporto } from "@/lib/studio";
 import { ricordaStudio, type StudioRecente, studiRecenti, unisci } from "@/lib/studiRecenti";
 import { compattaSalvata, ICONA_COLONNA, salvaCompatta, TESTATA_COLONNA } from "@/lib/stileScheda";
 import { GIU, NEUTRO, SU } from "@/lib/coloriGrafico";
@@ -25,6 +25,7 @@ import { RisultatoCali, RisultatoPrimoPassaggio } from "@/components/studio/Risu
 import { GrigliaSensibilita } from "@/components/studio/Sensibilita";
 import { RisultatoCono } from "@/components/studio/RisultatoCono";
 import { RisultatoDopoSegnale } from "@/components/studio/RisultatoDopoSegnale";
+import { RisultatoLegame } from "@/components/studio/RisultatoLegame";
 import { RisultatoMultipli } from "@/components/studio/RisultatoMultipli";
 import { getAlertKindMeta } from "@/lib/alertMeta";
 import { Escursioni, GraficoPercorso, LegendaPercorso } from "@/components/studio/GraficoPercorso";
@@ -134,9 +135,10 @@ function Risultato({ p, onEsempio }: {
   // FA-203: chiesto il rapporto di un simbolo con se stesso (link a mano). Senza
   // questo la pagina risponderebbe in silenzio a un'altra domanda, sul prezzo.
   const rapportoImpossibile = p.su === "rapporto" && CON_RAPPORTO.includes(p.modello) && controSeStesso(p);
-  const q = useQuery<DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut | MultipliOut>({
+  const legameImpossibile = p.modello === "legame" && controSeStesso(p);
+  const q = useQuery<Legame | DopoMovimento | DopoLivello | Stagionalita | Evento | PrimoPassaggio | Cali | Cono | DopoSegnaleOut | MultipliOut>({
     queryKey: ["studio", p.modello, p.simbolo, p.sedute, p.soglia, p.orizzonte, p.tipo, p.serie, p.sorpresa, p.condizione, p.contesto,
-      p.lato, p.target, p.stop, p.netto, p.sogliaCali, p.detector, p.tono, usaRapporto(p), usaMultipli(p) ? simboliAltri(p).join(",") : ""],
+      p.lato, p.target, p.stop, p.netto, p.finestra, p.sogliaCali, p.detector, p.tono, usaRapporto(p), usaMultipli(p) ? simboliAltri(p).join(",") : ""],
     queryFn: ({ signal }) => {
       const netto = p.netto || undefined;
       if (p.modello === "stagionalita") return studio.stagionalita(p.simbolo, signal, netto);
@@ -150,6 +152,9 @@ function Risultato({ p, onEsempio }: {
       }
       if (p.modello === "dopo_segnale") {
         return studio.dopoSegnale({ simbolo: p.simbolo, detector: p.detector, tono: p.tono || undefined }, signal);
+      }
+      if (p.modello === "legame") {
+        return studio.legame({ simbolo: p.simbolo, contro: riferimentoLegame(p), finestra: p.finestra }, signal);
       }
       if (p.modello === "cali") return studio.cali({ simbolo: p.simbolo, soglia_pct: p.sogliaCali }, signal);
       if (p.modello === "cono") return studio.cono({ simbolo: p.simbolo, orizzonte: p.orizzonte }, signal);
@@ -166,7 +171,7 @@ function Risultato({ p, onEsempio }: {
       return studio.dopoMovimento({ simbolo: p.simbolo, sedute: p.sedute, soglia_pct: p.soglia,
         orizzonte: p.orizzonte, netto, su, contesto }, signal);
     },
-    enabled: p.simbolo !== "" && !rapportoImpossibile && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
+    enabled: p.simbolo !== "" && !rapportoImpossibile && !legameImpossibile && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
     staleTime: 10 * 60_000,
   });
   if (p.simbolo === "") return <Esempi onScegli={onEsempio} />;
@@ -177,11 +182,20 @@ function Risultato({ p, onEsempio }: {
       </p>
     );
   }
+  if (legameImpossibile) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {p.simbolo} contro se stesso non dice niente: scegli un simbolo diverso in «Contro».
+      </p>
+    );
+  }
   if (q.isError && q.error instanceof ApiError && q.error.status === 404) {
     // D-82: un simbolo sconosciuto non e' un guasto del server.
     return (
       <p className="text-sm text-muted-foreground">
-        {p.modello === "dopo_segnale"
+        {p.modello === "legame"
+          ? `${q.error.detail}.`
+          : p.modello === "dopo_segnale"
           // FA-202: un mercato esiste, ma non ha segnali.
           ? `«${p.simbolo}» non è un titolo del catalogo: solo i titoli hanno segnali, i mercati no.`
           : p.netto && q.error.message.includes(p.netto)
@@ -222,6 +236,14 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={q.data as PrimoPassaggio} orizzonte={p.orizzonte} />;
   if (p.modello === "cali") return <RisultatoCali r={q.data as Cali} />;
   if (p.modello === "cono") return <RisultatoCono r={q.data as Cono} />;
+  if (p.modello === "legame") {
+    return (
+      <div className="space-y-4">
+        <RisultatoLegame r={q.data as Legame} />
+        <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
+      </div>
+    );
+  }
   if (p.modello === "dopo_segnale") {
     return (
       <div className="space-y-4">
@@ -553,10 +575,6 @@ function giorno(iso: string): string {
   return `${Number(g)}/${Number(m)}/${a}`;
 }
 
-function nomeRiferimento(s: string): string {
-  return RIFERIMENTI.find((r) => r.id === s)?.label ?? s;
-}
-
 /** La domanda in una riga (modulo chiuso, recenti, nome dello studio salvato):
  *  il riferimento ne fa parte, o due domande diverse avrebbero lo stesso nome. */
 function riassunto(p: ReturnType<typeof parametriDaUrl>): string {
@@ -578,6 +596,7 @@ function domanda(p: ReturnType<typeof parametriDaUrl>): string {
   if (p.modello === "primo_passaggio") return `${p.simbolo} · +${p.target}% / −${p.stop}% · ${p.orizzonte} sedute`;
   if (p.modello === "cali") return `${p.simbolo} · cali oltre il ${p.sogliaCali}%`;
   if (p.modello === "cono") return `${p.simbolo} · cono a ${p.orizzonte} sedute`;
+  if (p.modello === "legame") return `${p.simbolo} · legame con ${nomeRiferimento(riferimentoLegame(p))} · ${p.finestra} sedute`;
   if (p.modello === "dopo_segnale") {
     const verso = p.tono === "bull" ? "rialzisti" : p.tono === "bear" ? "ribassisti" : "nei due versi";
     return `${p.simbolo} · dopo ${getAlertKindMeta(`signal:${p.detector}`).label} · ${verso}`;

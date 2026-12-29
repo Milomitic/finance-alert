@@ -36,3 +36,11 @@ export function fraseVariantiSegnali(c: Pick<ConteggioVarianti, "simbolo" | "var
   return `Hai guardato ${c.varianti} combinazioni di detector e verso su ${c.simbolo} in ${c.giorni} giorni: ` +
     `la migliore di ${c.varianti} è scelta dopo aver visto i numeri.`;
 }
+
+/** FA-215: il legame col mercato non ha ne' una base ne' un verdetto: si dice
+ *  quante combinazioni sono state guardate, senza probabilita'. */
+export function fraseVariantiLegame(c: Pick<ConteggioVarianti, "simbolo" | "varianti" | "giorni">): string | null {
+  if (c.varianti < 2) return null;
+  return `Hai guardato ${c.varianti} combinazioni di riferimento e finestra su ${c.simbolo} in ${c.giorni} giorni: ` +
+    `il numero che colpisce di più è scelto dopo averli visti.`;
+}

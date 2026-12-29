@@ -37,14 +37,19 @@ describe("sogliaInFrase (FA-192)", () => {
 });
 
 describe("domandePronte (FA-199)", () => {
-  it("tre domande con l'URL dello Studio, e l'evento giusto per titolo o mercato", async () => {
+  it("le domande con l'URL dello Studio, e l'evento giusto per titolo o mercato", async () => {
     const { domandePronte, parametriDaUrl } = await import("./studio");
     const t = domandePronte("AAPL", "titolo");
-    expect(t).toHaveLength(3);
+    expect(t).toHaveLength(4);
+    expect(parametriDaUrl(new URLSearchParams(t[3].url.split("?")[1]))).toMatchObject({ simbolo: "AAPL", modello: "legame" });
     const p = parametriDaUrl(new URLSearchParams(t[0].url.split("?")[1]));
     expect(p).toMatchObject({ simbolo: "AAPL", modello: "dopo_movimento", soglia: -5, sedute: 5, orizzonte: 21 });
     expect(t[2].url).toContain("tipo=trimestrali");
     const m = domandePronte("^GSPC", "mercato");
+    // L'S&P 500 e' il riferimento predefinito: contro se stesso non si chiede.
+    expect(m).toHaveLength(3);
+    // Un altro mercato la domanda sul legame ce l'ha.
+    expect(domandePronte("^N225", "mercato")).toHaveLength(4);
     expect(parametriDaUrl(new URLSearchParams(m[2].url.split("?")[1]))).toMatchObject({ simbolo: "^GSPC", tipo: "macro", serie: "CPIAUCSL" });
   });
 });
@@ -153,5 +158,14 @@ describe("FA-203: i simboli messi a confronto nell'URL", () => {
     }
     const livello = parametriDaUrl(new URLSearchParams("simbolo=AAPL&modello=dopo_livello&altri=TSM"));
     expect(urlDaParametri(livello).get("altri")).toBe("TSM");
+  });
+});
+
+describe("legame col mercato (FA-215)", () => {
+  it("l'URL porta finestra e riferimento, e una finestra ignota torna a 60", () => {
+    const p = parametriDaUrl(new URLSearchParams("simbolo=aapl&modello=legame&netto=tsm&finestra=252"));
+    expect([p.modello, p.netto, p.finestra]).toEqual(["legame", "TSM", 252]);
+    expect(urlDaParametri(p).toString()).toBe("simbolo=AAPL&modello=legame&finestra=252&netto=TSM");
+    expect(parametriDaUrl(new URLSearchParams("simbolo=AAPL&modello=legame&finestra=90")).finestra).toBe(60);
   });
 });

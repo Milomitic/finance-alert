@@ -96,4 +96,8 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
    * renderebbe circa la meta'. */
   { path: "/studio?simbolo=AAPL&modello=dopo_movimento&soglia=-2&sedute=5&orizzonte=5&altri=TSM,HPE",
     nome: "Studio confronto", minChars: 1400 },
+  /* FA-215: il legame fra due titoli del seme (i mercati non hanno barre). La
+   * soglia sta sopra il modulo senza risultato. */
+  { path: "/studio?simbolo=AAPL&modello=legame&netto=TSM&finestra=60",
+    nome: "Studio legame", minChars: 1500 },
 ];

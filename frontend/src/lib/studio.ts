@@ -3,7 +3,7 @@ import { SIGNAL_NAMES } from "@/lib/alertMeta";
 
 /* Formati e lettura dei parametri della pagina Studio (FA-157). */
 
-export type Modello = "dopo_movimento" | "dopo_livello" | "stagionalita" | "evento" | "primo_passaggio" | "cali" | "cono" | "dopo_segnale";
+export type Modello = "dopo_movimento" | "dopo_livello" | "stagionalita" | "evento" | "primo_passaggio" | "cali" | "cono" | "dopo_segnale" | "legame";
 
 export const MODELLI: { id: Modello; label: string }[] = [
   { id: "dopo_movimento", label: "Dopo un movimento" },
@@ -14,6 +14,7 @@ export const MODELLI: { id: Modello; label: string }[] = [
   { id: "cali", label: "Cali e recuperi" },
   { id: "cono", label: "Cono dei movimenti" },
   { id: "dopo_segnale", label: "Dopo un segnale" },
+  { id: "legame", label: "Legame col mercato" },
 ];
 
 /** FA-197: i riferimenti per «al netto di». */
@@ -24,6 +25,19 @@ export const RIFERIMENTI: { id: string; label: string }[] = [
   { id: "FTSEMIB.MI", label: "FTSE MIB" },
   { id: "^N225", label: "Nikkei 225" },
 ];
+
+/** Il nome a schermo di un riferimento, o il suo simbolo. */
+export function nomeRiferimento(s: string): string {
+  return RIFERIMENTI.find((r) => r.id === s)?.label ?? s;
+}
+
+/** FA-215: le finestre di «legame col mercato», e il riferimento se non se ne
+ *  sceglie uno (il campo e' `netto`, lo stesso di «al netto di»). */
+export const FINESTRE_LEGAME = [60, 120, 252] as const;
+export const RIFERIMENTO_LEGAME = "^GSPC";
+export function riferimentoLegame(p: Pick<ParametriStudio, "netto">): string {
+  return p.netto.trim().toUpperCase() || RIFERIMENTO_LEGAME;
+}
 
 /** Le domande che accettano «al netto di». */
 export const CON_NETTO: readonly Modello[] = ["dopo_movimento", "dopo_livello", "stagionalita", "evento"];
@@ -58,6 +72,8 @@ export type ParametriStudio = {
   /** FA-202: il detector del motore e il verso ("" = i due insieme). */
   detector: string;
   tono: "" | "bull" | "bear";
+  /** FA-215: le sedute della finestra del beta. */
+  finestra: (typeof FINESTRE_LEGAME)[number];
 };
 
 /** FA-202: i detector che il motore non emette piu' (`registry.NON_EMESSI`).
@@ -112,6 +128,7 @@ export function usaMultipli(p: ParametriStudio): boolean {
 /** «Contro» uguale al simbolo: il rapporto sarebbe costante e il server
  *  rifiuta (422). */
 export function controSeStesso(p: ParametriStudio): boolean {
+  if (p.modello === "legame") return p.simbolo.trim() !== "" && riferimentoLegame(p) === p.simbolo.trim().toUpperCase();
   return CON_NETTO.includes(p.modello) && p.netto.trim() !== "" && p.netto.trim().toUpperCase() === p.simbolo.trim().toUpperCase();
 }
 
@@ -151,6 +168,7 @@ export function parametriDaUrl(sp: URLSearchParams): ParametriStudio {
     contesto: CONTESTI.find((c) => c.id === sp.get("contesto"))?.id ?? "",
     detector: SIGNAL_NAMES.find((n) => n === sp.get("detector")) ?? "trend_pullback",
     tono: sp.get("tono") === "bull" ? "bull" : sp.get("tono") === "bear" ? "bear" : "",
+    finestra: FINESTRE_LEGAME.find((v) => String(v) === sp.get("finestra")) ?? 60,
   };
 }
 
@@ -190,6 +208,10 @@ export function urlDaParametri(p: ParametriStudio): URLSearchParams {
     n.set("orizzonte", String(p.orizzonte));
   }
   if (p.modello === "cali") n.set("soglia_cali", String(p.sogliaCali));
+  if (p.modello === "legame") {
+    n.set("finestra", String(p.finestra));
+    if (p.netto.trim()) n.set("netto", p.netto.trim());
+  }
   if (p.modello === "dopo_livello") {
     n.set("condizione", p.condizione);
     n.set("orizzonte", String(p.orizzonte));
@@ -261,7 +283,7 @@ export function urlDopoSegnale(a: {
   }).toString()}`;
 }
 
-/** FA-199 (F15): tre domande pronte su un simbolo, con l'URL dello Studio. */
+/** FA-199 (F15): le domande pronte su un simbolo, con l'URL dello Studio. */
 export function domandePronte(simbolo: string, tipo: "titolo" | "mercato"): { testo: string; url: string }[] {
   const url = (p: Record<string, string>) => `/studio?${new URLSearchParams({ simbolo, ...p }).toString()}`;
   return [
@@ -272,5 +294,9 @@ export function domandePronte(simbolo: string, tipo: "titolo" | "mercato"): { te
       ? { testo: "Cosa fa attorno alle trimestrali?", url: url({ modello: "evento", tipo: "trimestrali", orizzonte: "5" }) }
       : { testo: "Cosa fa attorno ai dati sull'inflazione USA?",
           url: url({ modello: "evento", tipo: "macro", serie: "CPIAUCSL", orizzonte: "5" }) },
+    // FA-215: il riferimento contro se stesso non e' una domanda.
+    ...(simbolo.toUpperCase() === RIFERIMENTO_LEGAME
+      ? []
+      : [{ testo: "Quanto si muove col mercato, e se è cambiato?", url: url({ modello: "legame" }) }]),
   ];
 }

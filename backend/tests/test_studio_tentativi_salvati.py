@@ -66,11 +66,14 @@ def test_una_scrittura_fallita_non_solleva_e_lascia_la_sessione_usabile(db):
 def client(db):
     u = User(username="st", password_hash="x")
     s = Stock(ticker="STU", exchange="X", name="Stu")
-    db.add_all([u, s])
+    rif = Stock(ticker="STU2", exchange="X", name="Stu2")
+    db.add_all([u, s, rif])
     db.flush()
     for i in range(200):
         db.add(OhlcvDaily(stock_id=s.id, date=D0 + timedelta(days=i), open=1, high=1, low=1,
                           close=100.0 + (i % 17), volume=1))
+        db.add(OhlcvDaily(stock_id=rif.id, date=D0 + timedelta(days=i), open=1, high=1, low=1,
+                          close=200.0 + (i % 13), volume=1))
     serie = MacroSeries(fred_series_id="CPIX", label="CPI", region="US", importance="high")
     db.add(serie)
     db.flush()
@@ -112,6 +115,7 @@ def test_tutti_i_modelli_registrano_e_la_sensibilita_no(client, db):
         ("cali", {}),
         ("evento", {"tipo": "macro", "serie_macro": "CPIX", "orizzonte": 3}),
         ("dopo_segnale", {"detector": "trend_pullback"}),
+        ("legame", {"contro": "STU2"}),
     ]
     # Un modello nuovo senza la sua riga qui sopra non conterebbe i tentativi in silenzio.
     assert {m for m, _ in chiamate} == set(MODELLI)

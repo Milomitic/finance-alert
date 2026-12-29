@@ -142,7 +142,7 @@ export function ConfrontiTitoloCard({ ticker }: { ticker: string }) {
         <div className="space-y-2">
           <SectionTitle icon={CalendarClock} label="Reazioni alle trimestrali" />
           <Reazioni ticker={ticker} />
-          {/* FA-199: tre domande pronte, invece di un link solo. */}
+          {/* FA-199: le domande pronte, invece di un link solo. */}
           <DomandePronte simbolo={ticker} tipo="titolo" />
         </div>
       </CardContent>
