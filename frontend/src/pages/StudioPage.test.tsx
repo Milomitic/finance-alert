@@ -707,3 +707,20 @@ describe("FA-203: il confronto fra simboli nella pagina", () => {
       condizione: "sopra_ema200", orizzonte: "10" });
   });
 });
+
+describe("StudioPage: aprire «sulla storia» (FA-208)", () => {
+  it("non cancella la domanda scritta e non ancora calcolata", async () => {
+    risposte["/api/studio/dopo_segnale"] = {
+      simbolo: "ENI.MI", detector: "trend_pullback", tono: "bull", settore: null, orizzonte_proprio: 63,
+      dal: "2026-05-15", al: "2026-12-18", in_attesa: 0, ambiti: [{ ambito: "universo", celle: [] }], casi: [],
+    };
+    risposte["/api/studio/storia_segnali"] = { simbolo: "ENI.MI", stato: "in_preparazione", celle: [] };
+    monta("/studio?simbolo=ENI.MI&modello=dopo_segnale&detector=trend_pullback&tono=bull");
+    const apri = await screen.findByRole("button", { name: /Rileggi la storia lunga/ });
+    const campo = screen.getByLabelText("Simbolo: un titolo o un mercato");
+    fireEvent.change(campo, { target: { value: "MSFT" } });
+    fireEvent.click(apri);
+    expect(await screen.findByText(/servono alcuni minuti/)).toBeInTheDocument();
+    expect(campo).toHaveValue("MSFT");
+  });
+});

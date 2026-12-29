@@ -52,7 +52,7 @@ class DopoSegnaleOut(BaseModel):
     in_attesa: int
 
 
-class MisuraOut(BaseModel):
+class MisuraStoriaOut(BaseModel):
     """I rendimenti di un insieme di giorni a un orizzonte (`studio_service._misura`)."""
     casi: int
     finestre: int
@@ -70,8 +70,8 @@ class CellaStoriaOut(BaseModel):
     """Casi contro la storia dello stesso titolo, a un orizzonte. Il rendimento
     e' quello del prezzo, senza segno invertito."""
     orizzonte: int
-    condizione: MisuraOut
-    base: MisuraOut
+    condizione: MisuraStoriaOut
+    base: MisuraStoriaOut
     differenza: float | None
     intervallo_differenza: list[float] | None
     #: Solo sull'orizzonte proprio del detector.

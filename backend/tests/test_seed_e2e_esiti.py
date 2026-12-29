@@ -16,7 +16,7 @@ from app.models.ohlcv import OhlcvDaily
 from app.models.stock import Stock
 from app.scripts import seed_e2e
 from app.scripts.seed_e2e import BARRE, CATALOGO, _giorni_feriali, semina_esiti_orizzonti
-from app.services import studio_segnali_service
+from app.services import replay_segnali_service, studio_segnali_service, studio_service
 
 #: Un lunedi', un sabato e una domenica: i giorni che spostavano il conto dei feriali.
 GIORNI = [date(2026, 12, 21), date(2026, 12, 19), date(2026, 12, 20)]
@@ -130,3 +130,28 @@ def test_main_semina_gli_esiti_dopo_la_valutazione():
     corpo = inspect.getsource(seed_e2e.main)
     assert "semina_esiti_orizzonti(db, stocks, oggi)" in corpo
     assert corpo.index("valuta_senza_rete(db)") < corpo.index("semina_esiti_orizzonti(db, stocks, oggi)")
+
+
+@pytest.mark.parametrize("oggi", GIORNI)
+def test_lo_studio_trova_la_storia_lunga_gia_calcolata(db, oggi, monkeypatch):
+    """FA-208: senza la riga di cache (o con un'impronta vecchia) la rotta
+    lancerebbe il calcolo e il gate misurerebbe «sto rileggendo»."""
+    stocks = _catalogo_con_barre(db, oggi)
+    lanci: list[str] = []
+    monkeypatch.setattr(replay_segnali_service, "_lancia", lanci.append)
+    assert seed_e2e.semina_replay_segnali(db, stocks[0], oggi) > 20
+
+    out = replay_segnali_service.storia_segnali(
+        db, stocks[0].ticker, studio_service.serie_di(db, stocks[0].ticker),
+        detector=seed_e2e.DETECTOR_PASSATO, tono="bull", puo_avviare=True)
+
+    assert out["stato"] == "pronto" and lanci == []
+    # Pavimento: celle piene a ogni orizzonte, 63 sedute comprese.
+    assert [c["orizzonte"] for c in out["celle"]] == [1, 5, 21, 63]
+    assert all(c["condizione"]["casi"] >= 15 and c["base"]["casi"] > 100 for c in out["celle"])
+
+
+def test_main_semina_la_storia_lunga():
+    import inspect
+
+    assert "semina_replay_segnali(db, stocks[0], oggi)" in inspect.getsource(seed_e2e.main)

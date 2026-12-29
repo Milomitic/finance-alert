@@ -289,8 +289,8 @@ export interface CatalogoOut {
 
 export interface CellaStoriaOut {
   orizzonte: number;
-  condizione: MisuraOut;
-  base: MisuraOut;
+  condizione: MisuraStoriaOut;
+  base: MisuraStoriaOut;
   differenza: number | null;
   intervallo_differenza: number[] | null;
   verdetto: "non_concludente" | "compatibile_con_zero" | "instabile" | "diversa_dalla_base" | null;
@@ -1534,7 +1534,7 @@ export interface MicroDataOut {
   overall_risk?: number | null;
 }
 
-export interface MisuraOut {
+export interface MisuraStoriaOut {
   casi: number;
   finestre: number;
   media: number | null;
