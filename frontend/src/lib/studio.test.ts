@@ -37,14 +37,19 @@ describe("sogliaInFrase (FA-192)", () => {
 });
 
 describe("domandePronte (FA-199)", () => {
-  it("tre domande con l'URL dello Studio, e l'evento giusto per titolo o mercato", async () => {
+  it("le domande con l'URL dello Studio, e l'evento giusto per titolo o mercato", async () => {
     const { domandePronte, parametriDaUrl } = await import("./studio");
     const t = domandePronte("AAPL", "titolo");
-    expect(t).toHaveLength(3);
+    expect(t).toHaveLength(4);
+    expect(parametriDaUrl(new URLSearchParams(t[3].url.split("?")[1]))).toMatchObject({ simbolo: "AAPL", modello: "legame" });
     const p = parametriDaUrl(new URLSearchParams(t[0].url.split("?")[1]));
     expect(p).toMatchObject({ simbolo: "AAPL", modello: "dopo_movimento", soglia: -5, sedute: 5, orizzonte: 21 });
     expect(t[2].url).toContain("tipo=trimestrali");
     const m = domandePronte("^GSPC", "mercato");
+    // L'S&P 500 e' il riferimento predefinito: contro se stesso non si chiede.
+    expect(m).toHaveLength(3);
+    // Un altro mercato la domanda sul legame ce l'ha.
+    expect(domandePronte("^N225", "mercato")).toHaveLength(4);
     expect(parametriDaUrl(new URLSearchParams(m[2].url.split("?")[1]))).toMatchObject({ simbolo: "^GSPC", tipo: "macro", serie: "CPIAUCSL" });
   });
 });

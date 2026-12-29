@@ -243,6 +243,22 @@ def test_studio_contro_un_riferimento_e_sul_rapporto(monkeypatch) -> None:
     assert len(chiamate) == fatte
 
 
+def test_studio_legame_chiede_la_sua_rotta_e_toglie_la_storia(monkeypatch) -> None:
+    chiamate: list = []
+
+    def finta(path, params=None):
+        chiamate.append((path, params))
+        return {"oggi": {"beta": 2.0}, "storia": [{"data": "2026-01-02"}]}
+
+    monkeypatch.setattr(srv, "chiama", finta)
+    assert srv.studio("legame", " aapl ", contro=" tsm ", finestra=120) == {"oggi": {"beta": 2.0}}
+    assert chiamate[-1] == ("/api/studio/legame", {"simbolo": "AAPL", "contro": "TSM", "finestra": 120})
+    srv.studio("legame", "AAPL")
+    assert chiamate[-1][1] == {"simbolo": "AAPL", "contro": None, "finestra": 60}
+    assert "errore" in srv.studio("legame", "AAPL", su="rapporto")
+    assert len(chiamate) == 2
+
+
 def test_studio_multipli_chiede_il_confronto_e_sfoltisce_le_voci(monkeypatch) -> None:
     chiamate = []
     pesante = {"condizione": {"casi": 12}, "base": {"casi": 90}, "elenco_casi": [{}] * 3,

@@ -283,7 +283,7 @@ export function urlDopoSegnale(a: {
   }).toString()}`;
 }
 
-/** FA-199 (F15): tre domande pronte su un simbolo, con l'URL dello Studio. */
+/** FA-199 (F15): le domande pronte su un simbolo, con l'URL dello Studio. */
 export function domandePronte(simbolo: string, tipo: "titolo" | "mercato"): { testo: string; url: string }[] {
   const url = (p: Record<string, string>) => `/studio?${new URLSearchParams({ simbolo, ...p }).toString()}`;
   return [
@@ -294,5 +294,9 @@ export function domandePronte(simbolo: string, tipo: "titolo" | "mercato"): { te
       ? { testo: "Cosa fa attorno alle trimestrali?", url: url({ modello: "evento", tipo: "trimestrali", orizzonte: "5" }) }
       : { testo: "Cosa fa attorno ai dati sull'inflazione USA?",
           url: url({ modello: "evento", tipo: "macro", serie: "CPIAUCSL", orizzonte: "5" }) },
+    // FA-215: il riferimento contro se stesso non e' una domanda.
+    ...(simbolo.toUpperCase() === RIFERIMENTO_LEGAME
+      ? []
+      : [{ testo: "Quanto si muove col mercato, e se è cambiato?", url: url({ modello: "legame" }) }]),
   ];
 }

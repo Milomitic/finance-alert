@@ -320,7 +320,7 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
            orizzonte: int = 21, tipo: str = "trimestrali", serie_macro: str | None = None,
            sorpresa: str = "tutte", condizione: str | None = None, contesto: str | None = None,
            detector: str | None = None, tono: str | None = None,
-           contro: str | None = None, su: str = "prezzo") -> Any:
+           contro: str | None = None, su: str = "prezzo", finestra: int = 60) -> Any:
     """Statistica storica di un simbolo (pagina Studio). modello:
     - "dopo_movimento": le `orizzonte` sedute dopo ogni variazione di almeno
       `soglia_pct`% in `sedute` sedute (negativa = un calo); la risposta dice
@@ -353,6 +353,16 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
       Ogni cella porta esiti (`n`), finestre indipendenti (`effective_n`) e
       intervallo: con `n_controllo` sotto 20 si cita la frazione
       (`colpi_controllo` su `n_controllo`), mai la percentuale.
+    - "legame": quanto il simbolo si muove col riferimento `contro` (qui e' il
+      riferimento del beta, S&P 500 se assente; `su` non vale): `oggi` porta
+      beta ± errore standard e correlazione delle ultime `finestra` sedute (60,
+      120 o 252); `finestre` dice quante finestre passate disgiunte avevano un
+      beta piu' basso (p10/p50/p90 nulli sotto 20 finestre); `versi` il beta
+      nelle sedute in cui il riferimento e' sceso o salito, calcolato
+      sull'INTERA storia comune (`dal`-`al`) e non sulla finestra, con le sue
+      `sedute` (nullo sotto 120). Non ha un caso base ne' un verdetto: descrive,
+      non prevede; con correlazione bassa il beta dice poco. La storia mobile
+      non viene riportata.
     `contesto` (solo dopo_movimento e dopo_livello) restringe i casi a un
     contesto macro letto il giorno prima: vix_alto, vix_basso,
     curva_invertita, curva_positiva; la risposta porta anche `base_contesto`.
@@ -362,8 +372,8 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     massimo, calo_prima_p10 = un caso brutto) e `escursioni_base` (le stesse
     mediane su tutte le finestre); ogni voce di `elenco_casi` ha `mae`, `mfe`
     e `calo_prima_del_massimo`.
-    Negli altri modelli c'e' anche il caso base, con casi, finestre indipendenti
-    e intervallo: confrontare sempre con la base.
+    Negli altri modelli, "legame" escluso, c'e' anche il caso base, con casi,
+    finestre indipendenti e intervallo: confrontare sempre con la base.
     `contro` e' un simbolo di riferimento (dopo_movimento, sensibilita,
     dopo_livello, stagionalita, evento). Con `su="prezzo"` la condizione resta
     sul prezzo del simbolo e l'ESITO e' in eccesso sul riferimento; con
@@ -373,6 +383,12 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
     riferimento, non che e' salito."""
     s = simbolo.strip().upper()
     netto = contro.strip().upper() if contro else None
+    if modello == "legame":
+        if su != "prezzo":
+            return {"errore": "«su» non vale per legame"}
+        out = chiama("/api/studio/legame", {"simbolo": s, "contro": netto, "finestra": finestra})
+        # La storia mobile sono centinaia di punti, per il grafico della pagina.
+        return {k: v for k, v in out.items() if k != "storia"}
     if netto and modello not in _CON_CONTRO:
         return {"errore": f"«contro» non vale per {modello}", "modelli": list(_CON_CONTRO)}
     if su not in _SU:
@@ -408,7 +424,7 @@ def studio(modello: str, simbolo: str, sedute: int = 5, soglia_pct: float = -10.
                                              "sorpresa": sorpresa, "orizzonte": min(orizzonte, 10), **rif})
     return {"errore": f"modello sconosciuto: {modello}",
             "modelli": ["dopo_movimento", "sensibilita", "stagionalita", "evento", "dopo_livello", "cono",
-                        "dopo_segnale"]}
+                        "dopo_segnale", "legame"]}
 
 
 @mcp.tool(annotations=SOLA_LETTURA)
