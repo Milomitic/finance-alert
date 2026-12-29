@@ -292,3 +292,24 @@ class TestOrdineDiGrandezzaDeiRipieghi:
         BANDE, passerebbero tutti senza verificare niente."""
         assert len(self.BANDE) >= 8
         assert set(self.BANDE) <= set(fx_service.FX_RATES_FALLBACK)
+
+
+def test_il_cambio_in_cache_vale_sei_ore(monkeypatch):
+    """«6h TTL» (docstring del modulo): un secondo prima si riusa, allo scadere
+    si richiede. Il tempo si inietta, la fonte e' finta."""
+    from app.services import fx_service as fx
+
+    adesso, chieste = [1_000_000.0], []
+    monkeypatch.setattr(fx, "_now", lambda: adesso[0])
+    monkeypatch.setattr(fx, "_fetch_live_rate", lambda cur: chieste.append(cur) or 1.25)
+    fx.clear_cache()
+    try:
+        fx.to_usd(10, "EUR")
+        adesso[0] += 6 * 3600 - 1
+        fx.to_usd(10, "EUR")
+        assert chieste == ["EUR"]
+        adesso[0] += 1
+        fx.to_usd(10, "EUR")
+        assert chieste == ["EUR", "EUR"]
+    finally:
+        fx.clear_cache()
