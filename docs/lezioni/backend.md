@@ -823,9 +823,11 @@ per euro: +20% invece di +2%. A Londra erano anche divisi per cento.
 di Valore agli ADR, che oggi sembrano regalati. E' una decisione a parte; intanto la scheda
 del voto lo dice, perche' la stessa pagina mostra due P/S diversi.
 
-Nella pagina Settori, in quattro settori su dodici nessuno dei primi cinque per
-capitalizzazione era giusto, e le mega-cap erano 163 invece di 85: le soglie sono in dollari
-e le cifre erano in won. Il filtro «Mkt cap ≥» dello screener aveva lo stesso difetto,
+Nella pagina Settori, in quattro settori su dodici almeno tre dei primi cinque per
+capitalizzazione erano sbagliati, e le mega-cap erano 104 invece di 82: le soglie sono in
+dollari e le cifre erano in won e in dollari di Hong Kong. (La prima misura diceva 163 e 85:
+contava tutto il catalogo, anche i 125 titoli che gli elenchi non mostrano. L'ha corretta la
+stessa domanda fatta all'app in produzione prima e dopo il rilascio.) Il filtro «Mkt cap ≥» dello screener aveva lo stesso difetto,
 accanto a un ordinamento gia' corretto: FA-026 aveva sistemato l'ordine e non la soglia.
 
 I cambi si leggono dalla memoria: `rate_for` nella rotta avrebbe aspettato Yahoo a ogni
