@@ -15,7 +15,8 @@ prima di modificarli.**
   `score_*` (pacchetto `score_service/`), `technical_*`, `plan_*`, `setup_*`,
   `scan_*`, `alert_service`, `detector_performance_service`, `confluence_service`,
   `esiti_orizzonti_service`, `contesto_mercato_service`, `rischio_posizioni_service`,
-  `allarmi_posizioni_service`, `archivio_non_prezzo_service`, `uscite_ombra_service`;
+  `allarmi_posizioni_service`, `archivio_non_prezzo_service`, `uscite_ombra_service`,
+  `replay_segnali_service`;
   `app/api/alerts.py`, `app/api/scores.py`, `app/schemas/alert.py`,
   `app/models/{alert,signal_outcome,signal_candidate,esito_orizzonte,plan_outcome}.py`,
   `app/core/provenance.py`, `app/scheduler/`;

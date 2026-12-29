@@ -4,6 +4,7 @@ import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { NEUTRO } from "@/lib/coloriGrafico";
 import { numero } from "@/lib/numeri";
 import { nomeRiferimento } from "@/lib/studio";
+import { giorno } from "@/lib/studioParti";
 
 /* ─── Il legame col mercato (FA-215) ──────────────────────────────────────
  *
@@ -19,12 +20,6 @@ const INDICI_ALTROVE: Record<string, string> = { "^N225": "T", "^STOXX50E": "EU"
 const borsa = (simbolo: string) => INDICI_ALTROVE[simbolo] ?? simbolo.split(".")[1] ?? "US";
 
 const due = (v: number | null) => numero(v, 2);
-
-/** «2026-03-01» → «1/3/2026», senza passare dal fuso. */
-function giorno(iso: string): string {
-  const [a, m, g] = iso.split("-");
-  return `${Number(g)}/${Number(m)}/${a}`;
-}
 
 export function RisultatoLegame({ r }: { r: Legame }) {
   const { oggi, finestre, versi } = r;

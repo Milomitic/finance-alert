@@ -79,6 +79,11 @@ export const ROTTE: { path: string; nome: string; minChars: number }[] = [
    * senza righe in `esiti_orizzonti` 813 e 1.359. 1.800 distingue le due. */
   { path: "/studio?simbolo=AAPL&modello=dopo_segnale&detector=trend_pullback",
     nome: "Studio", minChars: 1800 },
+  /* FA-208: la stessa pagina con «sulla storia» aperta, dalla cache seminata.
+   * La soglia sta sopra la pagina con la sezione senza numeri (stimati circa 2.300
+   * caratteri su telefono e 2.900 piu' largo) e sotto quella piena (3.300 e 3.900). */
+  { path: "/studio?simbolo=AAPL&modello=dopo_segnale&detector=trend_pullback&tono=bull&storia=1",
+    nome: "Studio storia", minChars: 3100 },
   /* FA-203: lo Studio con la condizione sul rapporto fra due titoli del seme
    * (i mercati non hanno barre e il gate gira senza rete). La soglia e' bassa
    * perche' sui 260 giorni seminati ci siano casi; il pavimento sta sopra il

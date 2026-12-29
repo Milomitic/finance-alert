@@ -21,13 +21,15 @@ from app.api.deps import get_current_user, get_db, require_json
 from app.core.config import settings
 from app.models import Stock, StudioSalvato, User
 from app.models.studio import NOME_MAX, SIMBOLO_MAX
-from app.schemas.studio import DopoSegnaleOut, MultipliOut
+from app.schemas.studio import DopoSegnaleOut, MultipliOut, StoriaSegnaliOut
 from app.services import legame_service as lg
+from app.services import replay_segnali_service as replay
 from app.services import studio_multipli_service as sm
 from app.services import studio_segnali_service as sseg
 from app.services import studio_service as ss
 from app.services import studio_tentativi_service as sts
 from app.signals.detectors.registry import DETECTORS
+from app.signals.signal_scan_service import BARRE_FINESTRA, NON_EMESSI
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
 
@@ -102,6 +104,13 @@ _MODELLO_PATTERN = "^(" + "|".join(MODELLI) + ")$"
 _DETECTOR_PATTERN = "^(" + "|".join(d.name for d in DETECTORS) + ")$"
 
 
+def _sola_lettura(request: Request) -> bool:
+    """La richiesta porta il solo token del server MCP, che non fa scritture ne'
+    avvia calcoli."""
+    bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
+    return bearer and not request.cookies.get(settings.session_cookie_name)
+
+
 def _tentativo(request: Request, db: Session, modello: str, simbolo: str, **parametri: Any) -> None:
     """FA-200: un calcolo riuscito lascia un tentativo, DOPO il calcolo e senza
     poterlo far fallire (`registra` non solleva).
@@ -110,8 +119,7 @@ def _tentativo(request: Request, db: Session, modello: str, simbolo: str, **para
     «-5.0», o un orizzonte omesso e lo stesso scritto per esteso, sono la
     stessa domanda. Una richiesta del server MCP (token Bearer, nessun cookie
     di sessione) non scrive: quel token e' di sola lettura per costruzione."""
-    bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
-    if bearer and not request.cookies.get(settings.session_cookie_name):
+    if _sola_lettura(request):
         return
     sts.registra(db, simbolo, modello, parametri)
 
@@ -451,6 +459,37 @@ def dopo_segnale(
         raise HTTPException(status_code=404, detail=f"{simbolo} non e' un titolo del catalogo: solo i titoli hanno segnali")
     out = sseg.dopo_segnale(db, s, detector=detector, tono=tono)
     _tentativo(request, db, "dopo_segnale", s.ticker, detector=detector, tono=tono)
+    return out
+
+
+@router.get("/storia_segnali", response_model=StoriaSegnaliOut)
+def storia_segnali(
+    request: Request,
+    simbolo: str,
+    detector: str = Query(..., pattern=_DETECTOR_PATTERN),
+    tono: str = Query(..., pattern="^(bull|bear)$"),
+    riprova: bool = False,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """FA-208: i detector di OGGI applicati alla storia lunga del titolo, contro
+    la storia dello stesso titolo. Il calcolo dura alcuni minuti, gira in un
+    processo a parte e si segue da `stato`; `riprova=1` rilancia un fallito.
+    Il verso e' obbligatorio: sommare i due contro la stessa base non ha senso."""
+    s = db.scalars(select(Stock).where(Stock.ticker == simbolo.strip().upper()).limit(1)).first()
+    if s is None:
+        raise HTTPException(status_code=404, detail=f"{simbolo} non e' un titolo del catalogo: solo i titoli hanno segnali")
+    if detector in replay.SU_FONDAMENTALI:
+        raise HTTPException(status_code=422, detail="questo segnale nasce dai fondamentali, che non hanno storia puntuale")
+    if detector in NON_EMESSI:
+        raise HTTPException(status_code=422, detail="il motore non emette più questo segnale")
+    serie = ss.serie_di(db, s.ticker)
+    if serie is None or len(serie.date) < BARRE_FINESTRA:
+        raise HTTPException(status_code=422, detail=f"servono almeno {BARRE_FINESTRA} sedute di storia")
+    out = replay.storia_segnali(db, s.ticker, serie, detector=detector, tono=tono,
+                                puo_avviare=not _sola_lettura(request), riprova=riprova)
+    if out["stato"] == "pronto":
+        _tentativo(request, db, "dopo_segnale", s.ticker, detector=detector, tono=tono)
     return out
 
 

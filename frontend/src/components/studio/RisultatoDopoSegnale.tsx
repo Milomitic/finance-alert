@@ -2,9 +2,10 @@ import { Link } from "react-router-dom";
 
 import type { AmbitoSegnaleOut, CasoSegnaleOut, DopoSegnaleOut, OrizzonteCellOut } from "@/api/schema.gen";
 import { Scheletro, Titolo } from "@/components/studio/parti";
+import { StoriaSegnali } from "@/components/studio/StoriaSegnali";
 import { numero } from "@/lib/numeri";
 import { pct } from "@/lib/studio";
-import { tono } from "@/lib/studioParti";
+import { giorno, sedute, tono } from "@/lib/studioParti";
 
 /* ─── «Dopo un segnale» (FA-202) ──────────────────────────────────────────
  *
@@ -21,13 +22,6 @@ const MAX_CASI = 50;
 const VERDETTO: Record<string, string> = {
   above: "sopra il 50%", below: "sotto il 50%", inconclusive: "non concludente",
 };
-
-const sedute = (h: number) => `${h} ${h === 1 ? "seduta" : "sedute"}`;
-
-function giorno(iso: string): string {
-  const [a, m, g] = iso.split("-");
-  return `${Number(g)}/${Number(m)}/${a}`;
-}
 
 /** Lo scarto dai simili, gia' nel verso del segnale: per un ribassista un
  *  titolo sceso piu' dei simili e' «a favore», e la parola lo dice. */
@@ -171,6 +165,8 @@ export function RisultatoDopoSegnale({ r }: { r: DopoSegnaleOut }) {
             </p>
           )}
         </section>
+        <StoriaSegnali key={`${r.simbolo}-${r.detector}-${r.tono}`} simbolo={r.simbolo} detector={r.detector}
+          tono={r.tono ?? null} />
       </>}
     />
   );

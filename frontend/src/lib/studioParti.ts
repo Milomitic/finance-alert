@@ -15,7 +15,7 @@ export function tono(v: number | null | undefined): string {
 /** Sotto questo campione un tasso si scrive come frazione grezza. */
 export const CASI_PER_PERCENTUALE = 20;
 
-export function quotaPositivi(m: Misura): string {
+export function quotaPositivi(m: Pick<Misura, "casi" | "quota_positivi">): string {
   if (m.quota_positivi == null) return "—";
   return m.casi < CASI_PER_PERCENTUALE ? `${Math.round(m.quota_positivi * m.casi)} su ${m.casi}` : `${Math.round(m.quota_positivi * 100)}%`;
 }
@@ -40,3 +40,12 @@ export const SPIEGAZIONI = {
   episodio: "Un gruppo di casi la cui finestra si sovrappone: conta come un'osservazione sola.",
 } as const;
 
+
+/** «1 seduta», «21 sedute». */
+export const sedute = (h: number) => `${h} ${h === 1 ? "seduta" : "sedute"}`;
+
+/** «2026-03-01» → «1/3/2026», senza passare dal fuso. */
+export function giorno(iso: string): string {
+  const [a, m, g] = iso.split("-");
+  return `${Number(g)}/${Number(m)}/${a}`;
+}
