@@ -73,6 +73,15 @@ def test_una_serie_senza_release_id_non_e_una_voce(db: Session):
     assert "US 10y Treasury yield" not in _per_etichetta(db)
 
 
+def test_ogni_voce_porta_la_sua_importanza(db: Session, monkeypatch):
+    """Serve al calendario per non nominare voci che il filtro ha nascosto."""
+    _elenco(monkeypatch)
+    voci = _per_etichetta(db)
+    assert voci["US CPI release"].importance == "high"
+    assert voci["US PPI release"].importance == "medium"
+    assert voci["BoJ rate decision"].importance == "high"
+
+
 def test_la_soglia_e_di_trenta_giorni(db: Session, monkeypatch):
     _elenco(monkeypatch, (OGGI + timedelta(days=30), "FOMC rate decision"),
             (OGGI + timedelta(days=29), "ECB rate decision"))
@@ -98,5 +107,6 @@ def test_la_rotta_del_calendario_porta_la_copertura(db: Session, monkeypatch):
         "label": "FOMC rate decision",
         "ultima_data": (oggi + timedelta(days=90)).isoformat(),
         "in_scadenza": False,
+        "importance": "high",
     }
     assert voci["US CPI release"]["ultima_data"] is None

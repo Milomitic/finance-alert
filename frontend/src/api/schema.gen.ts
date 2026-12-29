@@ -1348,6 +1348,7 @@ export interface MacroCoperturaOut {
   label: string;
   ultima_data?: string | null;
   in_scadenza: boolean;
+  importance: "high" | "medium" | "low";
 }
 
 export interface MacroEventOut {

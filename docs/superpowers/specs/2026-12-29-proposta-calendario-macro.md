@@ -110,7 +110,7 @@ prime, perché la fetta 3 legge `macro_copertura` dalla produzione.
   `backend/app/api/platform_health.py`; test: `backend/tests/test_orizzonte_macro.py`
   (una voce coperta e una no, serie senza date, database vuoto),
   `backend/tests/test_api_platform_health.py`; ~200 righe
-- [ ] Fetta 2 — L'avviso nel calendario e la scheda in Diagnostica; file:
+- [x] Fetta 2 — L'avviso nel calendario e la scheda in Diagnostica; file:
   `frontend/src/pages/CalendarPage.tsx`,
   `frontend/src/components/health/CalendarioMacroCard.tsx`,
   `frontend/src/pages/PlatformHealthPage.tsx`; test: avviso con voci nominate, assente,

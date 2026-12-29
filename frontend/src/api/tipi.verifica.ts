@@ -184,6 +184,7 @@ export type _M11_MacroEvent = Nessuno<SoloNelFrontend<M11.MacroEvent, S.MacroEve
 export type _M11_MacroRelease = Nessuno<SoloNelFrontend<M11.MacroRelease, S.MacroReleaseOut>>;
 export type _M11_MacroAnalisi = Nessuno<SoloNelFrontend<M11.MacroAnalisi, S.MacroAnalisiOut>>;
 export type _M11_MacroSeriesDetail = Nessuno<SoloNelFrontend<M11.MacroSeriesDetail, S.MacroSeriesDetailOut>>;
+export type _M11_MacroCopertura = Nessuno<SoloNelFrontend<M11.MacroCopertura, S.MacroCoperturaOut>>;
 export type _M11_Calendar = Nessuno<SoloNelFrontend<M11.Calendar, S.CalendarOut>>;
 export type _M11_InstitutionalSummary = Nessuno<SoloNelFrontend<M11.InstitutionalSummary, S.InstitutionalSummaryOut>>;
 export type _M11_HoldingDetail = Nessuno<SoloNelFrontend<M11.HoldingDetail, S.HoldingDetailOut>>;

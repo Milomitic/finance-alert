@@ -137,6 +137,7 @@ class MacroCoperturaOut(BaseModel):
     label: str
     ultima_data: date | None = None
     in_scadenza: bool
+    importance: Literal["high", "medium", "low"]
 
 
 class CalendarOut(BaseModel):
