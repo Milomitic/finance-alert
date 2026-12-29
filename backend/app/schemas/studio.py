@@ -52,6 +52,47 @@ class DopoSegnaleOut(BaseModel):
     in_attesa: int
 
 
+class MisuraOut(BaseModel):
+    """I rendimenti di un insieme di giorni a un orizzonte (`studio_service._misura`)."""
+    casi: int
+    finestre: int
+    media: float | None
+    mediana: float | None
+    quota_positivi: float | None
+    intervallo: list[float] | None
+    p10: float | None
+    p90: float | None
+    peggiore: float | None
+    migliore: float | None
+
+
+class CellaStoriaOut(BaseModel):
+    """Casi contro la storia dello stesso titolo, a un orizzonte. Il rendimento
+    e' quello del prezzo, senza segno invertito."""
+    orizzonte: int
+    condizione: MisuraOut
+    base: MisuraOut
+    differenza: float | None
+    intervallo_differenza: list[float] | None
+    #: Solo sull'orizzonte proprio del detector.
+    verdetto: Literal["non_concludente", "compatibile_con_zero", "instabile", "diversa_dalla_base"] | None
+
+
+class StoriaSegnaliOut(BaseModel):
+    """I detector di oggi applicati alla storia di un titolo (FA-208): nessuno
+    ha visto questi segnali allora."""
+    simbolo: str
+    detector: str
+    tono: Literal["bull", "bear"]
+    stato: Literal["pronto", "in_preparazione", "occupato", "fallito", "non_calcolato"]
+    orizzonte_proprio: int
+    #: Il primo e l'ultimo giorno rigiocato; None finche' non e' pronto.
+    dal: str | None
+    al: str | None
+    calcolato_il: str | None
+    celle: list[CellaStoriaOut]
+
+
 class VoceMultiploOut(BaseModel):
     """Un simbolo del confronto. O `risultato` o `errore`, mai tutti e due."""
     simbolo: str

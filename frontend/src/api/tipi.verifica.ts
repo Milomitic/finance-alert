@@ -108,6 +108,7 @@ export type _M7_RestartDetail = Nessuno<SoloNelFrontend<M7.RestartDetail, S.Rest
 export type _M7_InfraHealth = Nessuno<SoloNelFrontend<M7.InfraHealth, S.InfraHealthOut>>;
 export type _M7_DegradedSource = Nessuno<SoloNelFrontend<M7.DegradedSource, S.DegradedSourceOut>>;
 export type _M8_Preferito = Nessuno<SoloNelFrontend<M8.Preferito, S.PreferitoOut>>;
+export type _M9_Misura = Nessuno<SoloNelFrontend<M9.Misura, S.MisuraOut>>;
 export type _M9_StudioSalvato = Nessuno<SoloNelFrontend<M9.StudioSalvato, S.StudioSalvatoOut>>;
 export type _M10_PariRiga = Nessuno<SoloNelFrontend<M10.PariRiga, S.PariRigaOut>>;
 export type _M10_Pari = Nessuno<SoloNelFrontend<M10.Pari, S.PariOut>>;

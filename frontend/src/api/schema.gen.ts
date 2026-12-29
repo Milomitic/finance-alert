@@ -287,6 +287,15 @@ export interface CatalogoOut {
   fermi?: TitoloFermoOut[];
 }
 
+export interface CellaStoriaOut {
+  orizzonte: number;
+  condizione: MisuraOut;
+  base: MisuraOut;
+  differenza: number | null;
+  intervallo_differenza: number[] | null;
+  verdetto: "non_concludente" | "compatibile_con_zero" | "instabile" | "diversa_dalla_base" | null;
+}
+
 export interface ChiusuraOut {
   data: string;
   tipo: string;
@@ -1525,6 +1534,19 @@ export interface MicroDataOut {
   overall_risk?: number | null;
 }
 
+export interface MisuraOut {
+  casi: number;
+  finestre: number;
+  media: number | null;
+  mediana: number | null;
+  quota_positivi: number | null;
+  intervallo: number[] | null;
+  p10: number | null;
+  p90: number | null;
+  peggiore: number | null;
+  migliore: number | null;
+}
+
 export interface MoverOut {
   ticker: string;
   name: string;
@@ -2529,6 +2551,18 @@ export interface StopScalaOut {
   passati_da_meta: number;
   passati_da_un_quarto: number;
   picco_mediano?: number | null;
+}
+
+export interface StoriaSegnaliOut {
+  simbolo: string;
+  detector: string;
+  tono: "bull" | "bear";
+  stato: "pronto" | "in_preparazione" | "occupato" | "fallito" | "non_calcolato";
+  orizzonte_proprio: number;
+  dal: string | null;
+  al: string | null;
+  calcolato_il: string | null;
+  celle: CellaStoriaOut[];
 }
 
 export interface StudioSalvatoIn {
