@@ -221,6 +221,7 @@ export interface CalendarOut {
   from: string;
   to: string;
   events: (EarningsEventOut | MacroEventOut)[];
+  macro_copertura?: MacroCoperturaOut[];
 }
 
 export interface CalendarioOut {
@@ -1343,6 +1344,13 @@ export interface MacroAnalisiOut {
   correlazione_al?: string | null;
 }
 
+export interface MacroCoperturaOut {
+  label: string;
+  ultima_data?: string | null;
+  in_scadenza: boolean;
+  importance: "high" | "medium" | "low";
+}
+
 export interface MacroEventOut {
   date: string;
   kind?: "macro";
@@ -1869,6 +1877,7 @@ export interface PlatformHealthOut {
   verification?: VerificationOut | null;
   uso_pagine?: UsoPagineOut | null;
   catalogo?: CatalogoOut | null;
+  macro_copertura?: MacroCoperturaOut[] | null;
 }
 
 export interface PositionCreate {

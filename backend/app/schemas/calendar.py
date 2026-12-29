@@ -131,10 +131,20 @@ CalendarEvent = Annotated[
 ]
 
 
+class MacroCoperturaOut(BaseModel):
+    """Fin dove arriva il calendario per una voce (`orizzonte_macro_service`)."""
+
+    label: str
+    ultima_data: date | None = None
+    in_scadenza: bool
+    importance: Literal["high", "medium", "low"]
+
+
 class CalendarOut(BaseModel):
     date_from: date = Field(serialization_alias="from")
     date_to: date = Field(serialization_alias="to")
     events: list[CalendarEvent]
+    macro_copertura: list[MacroCoperturaOut] = []
 
     model_config = {"populate_by_name": True}
 

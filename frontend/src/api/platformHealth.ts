@@ -2,6 +2,8 @@
  * Typed REST + SSE client for /api/platform/*.
  * Mirrors the Pydantic shapes in backend/app/schemas/platform.py.
  */
+import type { MacroCopertura } from "@/api/types";
+
 export type DataSourceMetric = {
   source: string;
   op: string;
@@ -189,6 +191,8 @@ export type PlatformHealth = {
   uso_pagine?: UsoPagine | null;
   /** I titoli fermi del catalogo e i dati mancanti. */
   catalogo?: Catalogo | null;
+  /** null = non leggibile (FA-216). Solo nel REST, non nello stream. */
+  macro_copertura?: MacroCopertura[] | null;
 };
 
 /** Un titolo la cui serie prezzi non avanza (lo stesso predicato che lo fa

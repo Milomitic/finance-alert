@@ -7,7 +7,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import type { CalendarEvent, MacroImportance } from "@/api/types";
+import type { CalendarEvent, MacroCopertura, MacroImportance } from "@/api/types";
 import {
   AgendaCalendario,
   DayDetailPanel,
@@ -17,6 +17,7 @@ import {
   MonthNav,
   WeekGrid,
 } from "@/components/calendar";
+import { AvvisoCopertura } from "@/components/calendar/AvvisoCopertura";
 import { useCalendar } from "@/hooks/useCalendar";
 import { useTitoliSeguiti } from "@/hooks/useTitoliSeguiti";
 import { soloDeiMieiTitoli } from "@/lib/calendarioMiei";
@@ -250,6 +251,12 @@ export default function CalendarPage() {
     const tutti = q.data?.events ?? [];
     return soloMiei ? soloDeiMieiTitoli(tutti, titoli) : tutti;
   }, [q.data?.events, soloMiei, titoli]);
+  // Fin dove arriva l'elenco non dipende dal periodo: si tiene l'ultimo letto,
+  // o cambiando mese l'avviso sparirebbe e la griglia salterebbe.
+  const [copertura, setCopertura] = useState<MacroCopertura[]>([]);
+  if (q.data?.macro_copertura && q.data.macro_copertura !== copertura) {
+    setCopertura(q.data.macro_copertura);
+  }
   const selectedDayEvents = useMemo(
     () => (selectedDate ? events.filter((e) => e.date === selectedDate) : []),
     [events, selectedDate],
@@ -375,6 +382,13 @@ export default function CalendarPage() {
             Wrapping into one column keeps these aligned with each other
             when the panel is open. */}
         <div className="space-y-5 min-w-0">
+          {kind !== "earnings" && (
+            <AvvisoCopertura
+              voci={copertura.filter((v) => importance.has(v.importance))}
+              finoA={periodoAgenda.a}
+            />
+          )}
+
           {sottoLg ? (
             <AgendaCalendario
               events={events}

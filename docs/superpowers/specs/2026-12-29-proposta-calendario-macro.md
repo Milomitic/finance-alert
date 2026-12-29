@@ -103,14 +103,14 @@ no) si vede in Diagnostica, serie per serie.
 La funzione si divide in due PR: le fette 1-2 subito, le fette 3-4 dopo il rilascio delle
 prime, perché la fetta 3 legge `macro_copertura` dalla produzione.
 
-- [ ] Fetta 1 — Fin dove arriva il calendario: servizio, `macro_copertura` in
+- [x] Fetta 1 — Fin dove arriva il calendario: servizio, `macro_copertura` in
   `CalendarOut` e nello snapshot di Diagnostica, con i tipi generati; file:
   `backend/app/services/orizzonte_macro_service.py`, `backend/app/schemas/calendar.py`,
   `backend/app/schemas/platform.py`, `backend/app/api/calendar.py`,
   `backend/app/api/platform_health.py`; test: `backend/tests/test_orizzonte_macro.py`
   (una voce coperta e una no, serie senza date, database vuoto),
   `backend/tests/test_api_platform_health.py`; ~200 righe
-- [ ] Fetta 2 — L'avviso nel calendario e la scheda in Diagnostica; file:
+- [x] Fetta 2 — L'avviso nel calendario e la scheda in Diagnostica; file:
   `frontend/src/pages/CalendarPage.tsx`,
   `frontend/src/components/health/CalendarioMacroCard.tsx`,
   `frontend/src/pages/PlatformHealthPage.tsx`; test: avviso con voci nominate, assente,

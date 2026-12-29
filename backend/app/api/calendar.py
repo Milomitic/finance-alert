@@ -24,13 +24,14 @@ from app.schemas.calendar import (
     ConsensoPeriodoOut,
     EarningsEventOut,
     MacroAnalisiOut,
+    MacroCoperturaOut,
     MacroEventOut,
     MacroObservationOut,
     MacroReleaseOut,
     MacroSeriesDetailOut,
     ReazioneRilascioOut,
 )
-from app.services import calendar_service
+from app.services import calendar_service, orizzonte_macro_service
 from app.services.calendar_service import (
     EarningsEvent,
     MacroEventDC,
@@ -162,6 +163,10 @@ def get_calendar(
             date_from=date_from,
             date_to=date_to,
             events=out_events,
+            macro_copertura=[
+                MacroCoperturaOut.model_validate(v, from_attributes=True)
+                for v in orizzonte_macro_service.copertura(db, today)
+            ],
         )
 
     # La raffica della home (2026-12-01): 328 ms a cache calde, e il

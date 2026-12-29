@@ -1520,6 +1520,16 @@ export interface MacroSeriesDetail {
  *  field type safety in components without runtime checks. */
 export type CalendarEvent = EarningsEvent | MacroEvent;
 
+/** Fin dove arriva il calendario macro per una voce (FA-216). */
+export interface MacroCopertura {
+  label: string;
+  /** ISO YYYY-MM-DD; null = nessuna data nota. */
+  ultima_data: string | null;
+  /** Mancano meno di 30 giorni, o non c'e' nessuna data. Lo decide il server. */
+  in_scadenza: boolean;
+  importance: MacroImportance;
+}
+
 export interface Calendar {
   /** ISO date — start of the requested range (inclusive). */
   from: string;
@@ -1528,6 +1538,8 @@ export interface Calendar {
   /** Sorted ascending by date, then earnings-first within a date, then
    *  macros by descending importance (per backend contract). */
   events: CalendarEvent[];
+  /** Assente sulle risposte di un server precedente. */
+  macro_copertura?: MacroCopertura[];
 }
 
 // ---------------------------------------------------------------------------

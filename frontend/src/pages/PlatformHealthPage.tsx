@@ -16,6 +16,7 @@ import DataHealthCard from "@/components/health/DataHealthCard";
 import InfraCard from "@/components/health/InfraCard";
 import VerificationCard from "@/components/health/VerificationCard";
 import CatalogoFermiCard from "@/components/health/CatalogoFermiCard";
+import CalendarioMacroCard from "@/components/health/CalendarioMacroCard";
 import UsoPagineCard from "@/components/health/UsoPagineCard";
 import { useCiUltimaCorsa, useInfraHealth } from "@/hooks/useInfraHealth";
 import { peggiore, statoInfrastruttura } from "@/lib/statoInfrastruttura";
@@ -377,7 +378,7 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
             <ScansCard scans={health.scans} />
             <CacheCard cache={health.cache} />
           </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
             <DataHealthCard data={health.data_health} deploy={health.deploy} />
             {/* Gli arretrati che i cancelli CI fanno rispettare, accanto alla
                 salute del sistema e non dentro la scheda Motore. */}
@@ -387,6 +388,7 @@ export default function PlatformHealthPage({ embedded = false }: { embedded?: bo
             <UsoPagineCard uso={health.uso_pagine} />
             {/* Anche questa nello snapshot: i titoli che la scansione salta. */}
             <CatalogoFermiCard catalogo={health.catalogo} />
+            <CalendarioMacroCard voci={health.macro_copertura} />
           </div>
         </div>
       )}
