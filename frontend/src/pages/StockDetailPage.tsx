@@ -790,9 +790,9 @@ export default function StockDetailPage() {
         {/* Fundamentals: no internal scroll — its earnings table sets
             the natural height (CLAUDE.md). Leave it auto on mobile.
             The other three scroll internally so they need an explicit
-            mobile height to not collapse. NewsCard is internally
-            `relative h-full` + absolute-inset child, so a fixed-height
-            wrapper is exactly the containing block it needs. */}
+            mobile height to not collapse. NewsCard riempie il contenitore in
+            assoluto solo da `lg`, dove la riga ha un'altezza; sotto cresce col
+            contenuto (FA-222: a 375px era alta 2px). */}
         {schede.fondamentali && (
           <div className="lg:h-full lg:min-h-0">
             <FundamentalsCard ticker={ticker} />
@@ -803,7 +803,7 @@ export default function StockDetailPage() {
         </div>
         {schede.news && (
           <div className="lg:h-full lg:min-h-0">
-            <NewsCard ticker={ticker} />
+            <NewsCard key={ticker} ticker={ticker} />
           </div>
         )}
         {schede.analisti && (

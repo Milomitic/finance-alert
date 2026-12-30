@@ -299,9 +299,10 @@ Storia: docs/lezioni/frontend.md § «Stock detail card layout», § «Read/unre
   `lg:grid-cols-[1.5fr_1fr_1fr_1fr]` (Fondamentali | Valutazione+KPI | News |
   Analisti), oppure `lg:grid-cols-2`/`lg:grid-cols-1` quando lo strumento non ha
   alcune schede (`lib/schedeStrumento`, es. ETF); ogni wrapper `lg:h-full lg:min-h-0`,
-  scroll interno con `flex-1 min-h-0 overflow-y-auto`. `NewsCard` è internamente
-  `relative h-full` con la Card `absolute inset-0`, così i suoi 25 elementi non
-  gonfiano la riga: non disfarlo.
+  scroll interno con `flex-1 min-h-0 overflow-y-auto`. `NewsCard` da `lg` in su è
+  `relative lg:h-full` con la Card `lg:absolute lg:inset-0`, così i suoi 25 elementi
+  non gonfiano la riga: non disfarlo. Sotto `lg` la riga non ha un'altezza, quindi la
+  Card resta in flusso (assoluta era alta 2px) e mostra 5 notizie, poi le altre.
 - Riassetto oltre i 1920px: quando cambia CHI sta DOVE il ramo va in JS (con
   `hidden` resterebbero montate due copie, con due query, misurate e lette dagli
   assistivi). La soglia in `tailwind.config.js` e quella nel componente vanno

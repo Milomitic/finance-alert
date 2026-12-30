@@ -108,3 +108,39 @@ test.describe("la testata non trema in fondo alla pagina", () => {
     });
   }
 });
+
+/* FA-222: sotto i 1024px la scheda News era alta 2px. Le notizie si servono
+ * qui: il seme non ne ha e il gate gira senza rete. */
+test.describe("le notizie si vedono", () => {
+  for (const larghezza of [375, 768]) {
+    test(`a ${larghezza}px ogni scheda del titolo e' alta almeno 60px`, async ({ page }) => {
+      test.skip(test.info().project.name !== "mobile", "le larghezze le fissa il test");
+      await page.setViewportSize({ width: larghezza, height: 900 });
+      await page.route("**/api/stocks/AAPL/news*", (r) =>
+        r.fulfill({
+          json: {
+            ticker: "AAPL",
+            fetched_at: null,
+            items: Array.from({ length: 10 }, (_, i) => ({
+              title: `Notizia di prova ${i + 1}`,
+              link: `https://example.test/${i}`,
+              publisher: "Testata di prova",
+              published_at: "2026-01-15T10:00:00Z",
+              sentiment: "neutral",
+            })),
+          },
+        }),
+      );
+      await page.goto("/stocks/AAPL", { waitUntil: "networkidle" });
+      await expect(page.getByText("Notizia di prova 1", { exact: true })).toBeAttached();
+
+      const altezze = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>("main [data-card]"))
+          .filter((c) => (c.textContent ?? "").trim() && c.getClientRects().length > 0)
+          .map((c) => ({ titolo: (c.textContent ?? "").trim().slice(0, 30), h: c.getBoundingClientRect().height })),
+      );
+      expect(altezze.length).toBeGreaterThanOrEqual(4);
+      expect(altezze.filter((a) => a.h < 60)).toEqual([]);
+    });
+  }
+});
