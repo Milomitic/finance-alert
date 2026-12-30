@@ -144,3 +144,86 @@ test.describe("le notizie si vedono", () => {
     });
   }
 });
+
+/* FA-222: un importo tagliato sull'unita' sembra intero e dice una grandezza
+ * sbagliata di mille volte. Il controllo generale sullo sbordo non lo vede,
+ * perche' il riquadro taglia o scorre. */
+test.describe("colonne e importi su telefono", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) !== 375, "solo telefono");
+
+  for (const percorso of ["/institutionals", "/"]) {
+    test(`in ${percorso} le righe dei fondi hanno importo intero e nome del fondo`, async ({ page }) => {
+      await page.goto(percorso, { waitUntil: "networkidle" });
+      const righe = page.locator("main li").filter({ has: page.locator('a[href^="/institutionals/"]') });
+      await expect(righe.first()).toBeVisible();
+      const esito = await righe.evaluateAll((li) => {
+        const visibili = li.filter((r) => r.getClientRects().length > 0);
+        return {
+          righe: visibili.length,
+          fuori: visibili.filter((r) => {
+            let p = r.parentElement;
+            while (p && getComputedStyle(p).overflowX === "visible") p = p.parentElement;
+            const limite = p!.getBoundingClientRect().right + 1;
+            return Array.from(r.querySelectorAll("span, a")).some((e) => e.getBoundingClientRect().right > limite);
+          }).map((r) => r.textContent),
+          senzaNome: visibili.filter(
+            (r) => r.querySelector('a[href^="/institutionals/"]')!.getBoundingClientRect().width < 40,
+          ).map((r) => r.textContent),
+        };
+      });
+      expect(esito.righe).toBeGreaterThanOrEqual(3);
+      expect(esito.fuori).toEqual([]);
+      expect(esito.senzaNome).toEqual([]);
+    });
+  }
+
+  test("la tabella dei titoli piu' detenuti sta nel suo riquadro", async ({ page }) => {
+    await page.goto("/institutionals", { waitUntil: "networkidle" });
+    const tabella = page.locator("main table").filter({ has: page.getByText("N° fondi", { exact: true }) });
+    await expect(tabella).toBeVisible();
+    const m = await tabella.evaluate((t) => ({
+      righe: t.querySelectorAll("tbody tr").length,
+      sporge: t.getBoundingClientRect().width - t.parentElement!.clientWidth,
+    }));
+    expect(m.righe).toBeGreaterThanOrEqual(3);
+    expect(m.sporge).toBeLessThanOrEqual(1);
+  });
+});
+
+/* FA-222: nei Fondamentali la colonna «Surp» stava fuori dalla scheda, che
+ * taglia: nessun modo di leggerla. I conti si aggiungono qui alla risposta vera
+ * del server, perche' il seme non ne ha. */
+test.describe("Surp nei Fondamentali", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) !== 375, "solo telefono");
+
+  test("a 375px la colonna si raggiunge scorrendo di lato, anche da tastiera", async ({ page }) => {
+    await page.route("**/api/stocks/AAPL/fundamentals*", async (route) => {
+      const vera = await (await route.fetch()).json();
+      const trimestri = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"];
+      await route.fulfill({
+        json: {
+          ...vera,
+          error: null,
+          annual: ["2024-12-31", "2025-12-31"].map((d) => (
+            { fiscal_year_end: d, revenue: 391_035_000_000, net_income: 93_736_000_000, eps: 6.11 })),
+          quarterly: trimestri.map((d) => ({ fiscal_quarter_end: d, revenue: 124_300_000_000, eps: 2.4 })),
+          earnings: trimestri.map((d) => (
+            { date: d, eps_estimate: 2.35, eps_reported: 2.4, surprise_pct: 2.13,
+              revenue_estimate: 123_000_000_000, revenue_reported: 124_300_000_000 })),
+        },
+      });
+    });
+    await page.goto("/stocks/AAPL", { waitUntil: "networkidle" });
+    const surp = page.getByRole("columnheader", { name: "Surp" }).first();
+    await expect(surp).toBeVisible();
+    const riquadro = page.getByRole("region", { name: /scorre di lato/ }).filter({ has: surp });
+    await expect(riquadro).toHaveAttribute("tabindex", "0");
+    const m = await riquadro.evaluate((d) => {
+      d.scrollLeft = d.scrollWidth;
+      const th = Array.from(d.querySelectorAll("th")).find((t) => t.textContent?.trim() === "Surp")!;
+      const scheda = d.closest("[data-card]")!.getBoundingClientRect();
+      return { destra: th.getBoundingClientRect().right, limite: scheda.right };
+    });
+    expect(m.destra).toBeLessThanOrEqual(m.limite + 1);
+  });
+});
