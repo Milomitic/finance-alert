@@ -5,8 +5,12 @@ import { Link } from "react-router-dom";
 import { StockIdentity } from "@/components/dashboard/StockIdentity";
 import { Card, CardContent } from "@/components/ui/card";
 import { MetricCardList, type MetricColumn } from "@/components/ui/metric-card-list";
+import { MostraAltre } from "@/components/ui/mostra-altre";
 import { SectionTitle } from "@/components/ui/section-title";
+import { useATappe } from "@/hooks/useATappe";
+import { useIsPhone } from "@/hooks/useMediaQuery";
 import type { SectorStockRow } from "@/hooks/useSectorDetail";
+import { INIZIALI_PC, INIZIALI_TELEFONO } from "@/lib/elenchi";
 import { fmtNum } from "@/lib/format";
 import { formatCompactMoney } from "@/lib/money";
 import { getStockFlagCode } from "@/lib/stockMeta";
@@ -269,15 +273,9 @@ const MOBILE_COLUMNS: MetricColumn<SectorStockRow>[] = [
   { key: "market_cap", label: "Mkt cap", cell: (r) => formatCompactMoney(r.market_cap, r.currency) },
 ];
 
-/** Quante aziende mostrare prima di «Mostra tutte» (A-38). Un settore ne ha
- *  fino a 125: rese tutte, a schede, la pagina era lunga 32.958px su telefono
- *  (40 schermate) e le sezioni sotto non si raggiungevano. */
-export const AZIENDE_MOSTRATE_PRIMA = 20;
-
 export function SortableStocksTable({ rows }: { rows: SectorStockRow[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("composite");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [tutte, setTutte] = useState(false);
 
   const sorted = useMemo(() => {
     // Slice() so we don't mutate the prop array (React rules + downstream
@@ -285,9 +283,10 @@ export function SortableStocksTable({ rows }: { rows: SectorStockRow[] }) {
     return [...rows].sort((a, b) => compareRows(a, b, sortKey, sortDir));
   }, [rows, sortKey, sortDir]);
   // L'ordinamento vale su TUTTE le aziende, il taglio viene dopo: «le prime
-  // 20 per Qualita'» sono davvero le prime 20, non 20 qualsiasi riordinate.
-  const visibili = tutte ? sorted : sorted.slice(0, AZIENDE_MOSTRATE_PRIMA);
-  const nascoste = sorted.length - visibili.length;
+  // 8 per Qualita'» sono davvero le prime 8, non 8 qualsiasi riordinate. Un
+  // settore ne ha fino a 125: a tappe (A-38, FA-222).
+  const iniziali = useIsPhone() ? INIZIALI_TELEFONO : INIZIALI_PC;
+  const { visibili, radice, altre } = useATappe(sorted, iniziali);
 
   function onHeaderClick(col: ColumnSpec) {
     if (col.key === sortKey) {
@@ -299,7 +298,7 @@ export function SortableStocksTable({ rows }: { rows: SectorStockRow[] }) {
   }
 
   return (
-    <Card>
+    <Card ref={radice}>
       <CardContent className="p-4">
         <SectionTitle
           icon={Building2}
@@ -347,24 +346,26 @@ export function SortableStocksTable({ rows }: { rows: SectorStockRow[] }) {
               )}
             </button>
           </div>
-          <MetricCardList
-            rows={visibili}
-            columns={MOBILE_COLUMNS}
-            rowKey={(r) => r.ticker}
-            identity={(r) => (
-              <Link
-                to={`/stocks/${encodeURIComponent(r.ticker)}`}
-                className="flex items-center gap-2 min-w-0"
-              >
-                <StockIdentity ticker={r.ticker} name={r.name} />
-              </Link>
-            )}
-            headline={(r) => (
-              <span className={cn("text-lg font-semibold", scoreColor(r.composite))}>
-                {fmtNum(r.composite, 0)}
-              </span>
-            )}
-          />
+          <div data-tappe>
+            <MetricCardList
+              rows={visibili}
+              columns={MOBILE_COLUMNS}
+              rowKey={(r) => r.ticker}
+              identity={(r) => (
+                <Link
+                  to={`/stocks/${encodeURIComponent(r.ticker)}`}
+                  className="flex items-center gap-2 min-w-0"
+                >
+                  <StockIdentity ticker={r.ticker} name={r.name} />
+                </Link>
+              )}
+              headline={(r) => (
+                <span className={cn("text-lg font-semibold", scoreColor(r.composite))}>
+                  {fmtNum(r.composite, 0)}
+                </span>
+              )}
+            />
+          </div>
         </div>
 
         {/* ── sm and up: the existing table, untouched ─────────────────── */}
@@ -415,22 +416,16 @@ export function SortableStocksTable({ rows }: { rows: SectorStockRow[] }) {
                 })}
               </tr>
             </thead>
-            <tbody>
+            <tbody data-tappe>
               {visibili.map((row) => (
                 <StockRow key={row.ticker} row={row} />
               ))}
             </tbody>
           </table>
         </div>
-        {(nascoste > 0 || tutte) && sorted.length > AZIENDE_MOSTRATE_PRIMA && (
-          <button
-            type="button"
-            onClick={() => setTutte((t) => !t)}
-            className="mt-3 min-h-[44px] w-full rounded-md border text-sm font-medium hover:bg-accent transition-colors"
-          >
-            {tutte ? `Mostra le prime ${AZIENDE_MOSTRATE_PRIMA}` : `Mostra tutte le ${sorted.length} aziende`}
-          </button>
-        )}
+        <div className="mt-3 empty:hidden">
+          <MostraAltre mostrate={visibili.length} totale={sorted.length} iniziali={iniziali} onAltre={altre} />
+        </div>
       </CardContent>
     </Card>
   );
