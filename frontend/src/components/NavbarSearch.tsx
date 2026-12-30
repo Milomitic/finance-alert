@@ -2,6 +2,7 @@ import { Building2, History, Search, Star, TrendingUp, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { stocks } from "@/api/stocks";
 import type { IndexBreadth, Stock } from "@/api/types";
 import { StockLogo } from "@/components/dashboard/StockLogo";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,7 @@ export function NavbarSearch() {
   const preferitiQ = usePreferiti();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const inSospeso = useRef<string | null>(null);
 
   // Ricerca rapida: a casella vuota non c'e' niente da chiedere.
   const search = useStockSearch({ q: q || undefined, limit: 8 }, { requireText: true });
@@ -66,10 +68,14 @@ export function NavbarSearch() {
 
   // Search response items now wrap each Stock in a {stock, score} envelope.
   // The navbar search doesn't use score data — unwrap to the plain Stock[].
-  const stockItems: Stock[] = useMemo(() =>
-    q.trim().length > 0
-      ? (search.data?.items ?? []).map((it) => it.stock)
-      : [], [q, search.data?.items]);
+  // Solo i risultati del testo scritto adesso; il ticker identico va in testa.
+  const stockItems: Stock[] = useMemo(() => {
+    if (q.trim().length === 0 || !search.fresca) return [];
+    const esatto = q.trim().toUpperCase();
+    return (search.data?.items ?? [])
+      .map((it) => it.stock)
+      .sort((a, b) => Number(b.ticker === esatto) - Number(a.ticker === esatto));
+  }, [q, search.fresca, search.data?.items]);
 
   // Strumenti di mercato per nome o simbolo (C-55): «oro», «bitcoin», «S&P».
   const mercati = useLiveAssets({ attivo: open && q.trim().length > 0 });
@@ -130,14 +136,19 @@ export function NavbarSearch() {
   const [chiaveRisultati, setChiaveRisultati] = useState(`${flatRows.length}|${q}`);
   if (chiaveRisultati !== `${flatRows.length}|${q}`) {
     setChiaveRisultati(`${flatRows.length}|${q}`);
-    setHighlight(0);
+    // Il ticker identico al testo e' quello che Invio apre, anche con mercati
+    // e indici sopra di lui.
+    const esatto = q.trim().toUpperCase();
+    setHighlight(Math.max(0, flatRows.findIndex((r) => r.kind === "stock" && r.ticker === esatto)));
   }
 
   // Close on outside click (mousedown to beat focus loss)
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (!containerRef.current) return;
-      if (!containerRef.current.contains(e.target as Node)) setOpen(false);
+      if (containerRef.current.contains(e.target as Node)) return;
+      inSospeso.current = null;
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -164,6 +175,7 @@ export function NavbarSearch() {
   }, []);
 
   const goToTicker = (ticker: string) => {
+    inSospeso.current = null;
     aggiungiRecente(ticker);
     setRecent(leggiRecenti());
     setOpen(false);
@@ -172,12 +184,14 @@ export function NavbarSearch() {
   };
 
   const goToIndex = (code: string) => {
+    inSospeso.current = null;
     setOpen(false);
     setQ("");
     navigate(`/stocks?index=${encodeURIComponent(code)}`);
   };
 
   const goToMercato = (simbolo: string) => {
+    inSospeso.current = null;
     setOpen(false);
     setQ("");
     navigate(`/markets/${encodeURIComponent(simbolo)}`);
@@ -189,18 +203,41 @@ export function NavbarSearch() {
     else if (row.ticker) goToTicker(row.ticker);
   };
 
+  // Invio premuto prima della risposta: si chiedono i risultati di QUEL testo e
+  // si apre quando arrivano. Cambiare testo, Esc o chiudere la tendina lo
+  // annulla. Il ticker identico vince, poi la prima riga.
+  const apriQuandoArriva = async (testo: string) => {
+    inSospeso.current = testo;
+    const trovati = await stocks.search({ q: testo, limit: 8 }).catch(() => null);
+    if (inSospeso.current !== testo) return;
+    inSospeso.current = null;
+    // La ricerca e' fallita: la tendina lo dice, non si apre niente.
+    if (!trovati) return;
+    const esatto = testo.trim().toUpperCase();
+    const tickers = trovati.items.map((it) => it.stock.ticker);
+    const primo = flatRows.find((r) => r.kind !== "stock");
+    if (tickers.includes(esatto)) goToTicker(esatto);
+    else if (primo) navigateRow(primo);
+    else if (tickers.length > 0) goToTicker(tickers[0]);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open && e.key !== "Escape") setOpen(true);
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      inSospeso.current = null; // si sta scegliendo a mano
       setHighlight((h) => Math.min(h + 1, Math.max(0, flatRows.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setHighlight((h) => Math.max(h - 1, 0));
+    } else if (e.key === "Enter" && q.trim().length > 0 && !search.fresca && highlight === 0) {
+      e.preventDefault();
+      void apriQuandoArriva(q);
     } else if (e.key === "Enter" && flatRows[highlight]) {
       e.preventDefault();
       navigateRow(flatRows[highlight]);
     } else if (e.key === "Escape") {
+      inSospeso.current = null;
       setOpen(false);
       inputRef.current?.blur();
     }
@@ -382,7 +419,7 @@ export function NavbarSearch() {
         <Input
           ref={inputRef}
           value={q}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onChange={(e) => { inSospeso.current = null; setQ(e.target.value); setOpen(true); }}
           onFocus={() => { setRecent(leggiRecenti()); setOpen(true); }}
           onKeyDown={onKeyDown}
           role="combobox"
@@ -405,7 +442,7 @@ export function NavbarSearch() {
         {q && (
           <button
             type="button"
-            onClick={() => { setQ(""); setOpen(false); inputRef.current?.focus(); }}
+            onClick={() => { inSospeso.current = null; setQ(""); setOpen(false); inputRef.current?.focus(); }}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-accent"
             title="Pulisci"
             aria-label="Cancella la ricerca"
@@ -418,12 +455,14 @@ export function NavbarSearch() {
       {open && (
         <div id="navbar-search-results" role="listbox" aria-label="Risultati ricerca" className="absolute left-0 right-0 top-full mt-2 z-50 rounded-lg border bg-popover shadow-2xl overflow-hidden">
           {/* Loading state */}
-          {q.trim().length > 0 && search.isLoading && (
+          {q.trim().length > 0 && !search.fresca && !search.isError && (
             <div className="px-4 py-3 text-sm text-muted-foreground">Ricerca in corso…</div>
           )}
 
           {/* Search-with-results state */}
-          {q.trim().length > 0 && !search.isLoading && (
+          {/* Indici e mercati rispondono subito; «nessun risultato» si dice solo
+              a risposta arrivata. */}
+          {q.trim().length > 0 && (search.fresca || search.isError || totalResults > 0) && (
             <div className="max-h-[600px] overflow-y-auto">
               {search.isError ? (
                 <div className="px-4 py-6 text-sm text-center" role="alert">
