@@ -102,7 +102,7 @@ function Saldo({ v, onComprimi }: { v: EtoroVivo; onComprimi: () => void }) {
                 aria-hidden
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  v.in_ritardo ? "bg-amber-500" : "animate-pulse bg-emerald-500",
+                  v.in_ritardo ? "bg-amber-500" : "bg-emerald-500",
                 )}
               />
               {v.in_ritardo ? `in ritardo · ${ora(v.aggiornato_il)}` : `dal vivo · ${ora(v.aggiornato_il)}`}
@@ -347,7 +347,7 @@ function RigaCompatta({ v, onEspandi }: { v: EtoroVivo; onEspandi: () => void })
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1",
         giornata > 0 ? "bg-emerald-500/70" : giornata < 0 ? "bg-rose-500/70" : "bg-muted")} />
       <span className="hidden shrink-0 items-center gap-1.5 text-[0.6765rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:inline-flex">
-        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", v.in_ritardo ? "bg-amber-500" : "animate-pulse bg-emerald-500")} />
+        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", v.in_ritardo ? "bg-amber-500" : "bg-emerald-500")} />
         Conto eToro
       </span>
       <FlashValue value={v.valore} format={USD} className="shrink-0 text-xl font-bold tabular-nums tracking-tight" />

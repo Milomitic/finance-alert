@@ -728,7 +728,6 @@ function Colonna({ etichetta, seconda = false, children }: {
 function PuntoLive({ titolo, etichetta }: { titolo: string; etichetta: string }) {
   return (
     <span role="img" className="relative inline-flex h-1.5 w-1.5 shrink-0" title={titolo} aria-label={etichetta}>
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
       <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
     </span>
   );
