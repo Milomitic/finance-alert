@@ -11,6 +11,7 @@ import time
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import event
 
 from app.models import OhlcvDaily, Stock
 from app.services import live_quote_l2, live_quote_service, yfinance_health
@@ -320,3 +321,28 @@ def test_senza_barre_o_fuori_catalogo_resta_la_salvata(db) -> None:
     for t in ("NOBR", "^FUORI"):
         _salva(t, date.today() - timedelta(days=30))
         assert live_quote_service._warm_or_eod(t).price == 10.0
+
+
+def test_un_giro_di_quotazioni_legge_le_barre_una_volta_sola(db) -> None:
+    """Il percorso e' quello che non deve mai bloccare: con un titolo alla volta
+    erano centinaia di letture, in serie e fuori dalla scadenza."""
+    # Tre giorni fa: a New York «oggi» puo' essere ancora ieri, e la seduta
+    # di oggi non si controlla.
+    ieri = date.today() - timedelta(days=3)
+    for t in ("AAA", "BBB", "CCC"):
+        _titolo_con_barra(db, t, ieri, 50.0)
+        _salva(t, ieri)
+    lette: list[str] = []
+
+    def annota(conn, cursor, statement, *_a):
+        lette.append(statement)
+
+    event.listen(db.get_bind(), "before_cursor_execute", annota)
+    try:
+        for t in ("AAA", "BBB", "CCC", "NONC", "AAA"):
+            if t == "NONC":
+                _salva(t, ieri)
+            assert live_quote_service._warm_or_eod(t).price == 10.0
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", annota)
+    assert len(lette) == 1

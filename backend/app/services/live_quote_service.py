@@ -1064,23 +1064,42 @@ def _riserva(ticker: str) -> LiveQuote | None:
     return q
 
 
+#: {ticker: data dell'ultima barra}, letto una volta per tutti (FA-225): una
+#: lettura per titolo, in serie, avrebbe bloccato proprio il percorso che non
+#: deve bloccare.
+_ULTIME_BARRE: dict[str, date] = {}
+_ULTIME_BARRE_LETTE_A: float = 0.0
+_ULTIME_BARRE_TTL = 10 * 60.0
+
+
 def _ultima_barra(ticker: str) -> date | None:
-    """La data dell'ultima barra giornaliera in database, o None."""
-    from sqlalchemy import func, select
-
-    from app.core.db import SessionLocal
-    from app.models import OhlcvDaily, Stock
-
+    """La data dell'ultima barra giornaliera in database, o None. Mai solleva."""
+    global _ULTIME_BARRE, _ULTIME_BARRE_LETTE_A
+    adesso = time.time()
+    if _ULTIME_BARRE_LETTE_A and (adesso - _ULTIME_BARRE_LETTE_A) < _ULTIME_BARRE_TTL:
+        return _ULTIME_BARRE.get(ticker)
+    # Segnata PRIMA di leggere: se il database non risponde, non si riprova a
+    # ogni titolo.
+    _ULTIME_BARRE_LETTE_A = adesso
     try:
+        from sqlalchemy import func, select
+
+        from app.core.db import SessionLocal
+        from app.models import OhlcvDaily, Stock
+
+        # Una sottoquery per titolo usa la chiave (stock_id, date): un GROUP BY
+        # leggerebbe tutte le barre.
+        ultima = (
+            select(func.max(OhlcvDaily.date))
+            .where(OhlcvDaily.stock_id == Stock.id)
+            .scalar_subquery()
+        )
         with SessionLocal() as db:
-            return db.execute(
-                select(func.max(OhlcvDaily.date))
-                .join(Stock, Stock.id == OhlcvDaily.stock_id)
-                .where(Stock.ticker == ticker)
-            ).scalar()
+            righe = db.execute(select(Stock.ticker, ultima)).all()
+        _ULTIME_BARRE = {t: d for t, d in righe if d is not None}
     except Exception as e:  # noqa: BLE001
-        logger.debug(f"[live_quote] _ultima_barra failed for {ticker}: {e}")
-        return None
+        logger.debug(f"[live_quote] lettura delle ultime barre fallita: {e}")
+    return _ULTIME_BARRE.get(ticker)
 
 
 def _superata(ticker: str, q: LiveQuote) -> bool:
@@ -1343,6 +1362,8 @@ def clear_cache() -> None:
         _LAST_INTRADAY.clear()
     with _TODAY_BAR_LOCK:
         _TODAY_BAR_CACHE.clear()
+    global _ULTIME_BARRE, _ULTIME_BARRE_LETTE_A
+    _ULTIME_BARRE, _ULTIME_BARRE_LETTE_A = {}, 0.0
 
 
 def clear_cache_l1_only() -> None:
