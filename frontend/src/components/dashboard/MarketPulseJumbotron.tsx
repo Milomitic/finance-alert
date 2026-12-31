@@ -854,7 +854,10 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
   );
 
   const faseOrologio: MarketPhase = fase === "open" ? "open" : fase === "pre" ? "pre" : "closed";
-  const haQuotazioni = assets.some((a) => a.quote?.price != null && !a.quote.error);
+  // Una quotazione ripescata («STALE») non fa dire «LIVE» (FA-225).
+  const haQuotazioni = assets.some(
+    (a) => a.quote?.price != null && !a.quote.error && a.quote.market_state !== "STALE",
+  );
   const TITOLO: Record<UsPhase, string> = {
     pre: "Pre-market USA",
     open: "Wall Street aperta",

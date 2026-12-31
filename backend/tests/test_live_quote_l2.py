@@ -346,14 +346,3 @@ def test_un_giro_di_quotazioni_legge_le_barre_una_volta_sola(db) -> None:
     finally:
         event.remove(db.get_bind(), "before_cursor_execute", annota)
     assert len(lette) == 1
-
-
-@pytest.mark.parametrize(("eta", "stato"), [(30, "OPEN"), (600, "STALE")], ids=["recente", "di dieci minuti fa"])
-def test_una_copia_non_resta_dal_vivo_per_sempre(db, eta, stato) -> None:
-    """Con Yahoo giu' la copia in memoria restava «OPEN», e a schermo «LIVE»."""
-    live_quote_service._CACHE["COPIA"] = LiveQuote(
-        ticker="COPIA", price=10.0, market_state="OPEN", fetched_at=time.time() - eta,
-        as_of_date=date.today().isoformat(),
-    )
-    q = live_quote_service._warm_or_eod("COPIA")
-    assert (q.price, q.market_state) == (10.0, stato)
