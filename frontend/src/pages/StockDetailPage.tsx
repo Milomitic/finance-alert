@@ -72,6 +72,7 @@ import { StockTechnicalCard } from "@/components/stock/StockTechnicalCard";
 import { TechnicalKpiCard } from "@/components/stock/TechnicalKpiCard";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
 import { Button } from "@/components/ui/button";
 
 /** Soglia «oltre il Full HD», in pixel.
@@ -104,7 +105,10 @@ export default function StockDetailPage() {
   // Se la durata nuova fallisce la pagina resta su cio' che aveva; l'errore sta
   // nel riquadro del grafico (FA-223).
   const dati = useUltimoBuono(ticker, detail.data, detail.isPlaceholderData);
-  const graficoFallito = detail.isError && detail.data === undefined;
+  // Anche durante un nuovo tentativo della durata fallita: senza, le barre di
+  // prima ricomparirebbero a ogni giro.
+  const graficoFallito = (detail.isError && detail.data === undefined)
+    || (detail.isPlaceholderData && (detail.errorUpdateCount ?? 0) > 0);
   // Fra i recenti (FA-112) solo quando il titolo esiste davvero: un indirizzo
   // sbagliato non deve finire nella lista della home e della ricerca.
   const caricato = detail.data !== undefined;
@@ -340,7 +344,10 @@ export default function StockDetailPage() {
   // transition loaded→data fills in content rather than reflowing. The
   // page is essentially `[1fr_320px]` (main chart column + right
   // sidebar of context cards) under a sticky header.
-  if (detail.isLoading && !dati) {
+  // FA-226: nuovo tentativo senza dati = di nuovo «pending»; il riquadro
+  // d'errore resta finche' non arriva qualcosa.
+  const giaFallita = !dati && (detail.isError || (detail.errorUpdateCount ?? 0) > 0);
+  if (detail.isLoading && !dati && !giaFallita) {
     return (
       // ⚠️ La `key` NON e' decorativa (FA-106). Scheletro e pagina hanno la
       // stessa radice e un `<div className="grid…">` nella stessa posizione:
@@ -408,6 +415,8 @@ export default function StockDetailPage() {
       {/* Il titolo della pagina per chi la legge con un lettore di schermo
           (E-01): a schermo il ticker e il nome stanno nell'intestazione. */}
       <h1 className="sr-only">{d.stock.ticker} · {d.stock.name}</h1>
+      {/* L'errore di un cambio di durata sta nel riquadro del grafico. */}
+      {!graficoFallito && <DatoFermo q={detail} />}
       {/* Il ritorno al contesto di provenienza.
           Modello copiato da `SectorDetailPage` e `InstitutionalDetailPage`,
           che lo avevano gia: un `<Link>` verso la pagina padre invece di un

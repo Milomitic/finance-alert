@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { institutionals } from "@/api/institutionals";
 
@@ -12,6 +13,7 @@ export function useInstitutionalsList(params?: {
 }) {
   return useQuery({
     queryKey: ["institutionals", "list", params],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.list(params, signal),
     staleTime: STALE_LONG,
     retry: 1,
@@ -26,6 +28,7 @@ export function useInstitutionalsAggregate(params?: {
 }) {
   return useQuery({
     queryKey: ["institutionals", "aggregate", params],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.aggregate(params, signal),
     staleTime: STALE_LONG,
     retry: 1,
@@ -36,6 +39,7 @@ export function useInstitutionalsAggregate(params?: {
 export function useOperazioniFondi(params: { type?: string; limit?: number; azione?: string } = {}) {
   return useQuery({
     queryKey: ["institutionals", "operazioni", params],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.operazioni(params, signal),
     staleTime: STALE_LONG,
     retry: 1,
@@ -54,6 +58,7 @@ export function useInstitutionalDetail(
 ) {
   return useQuery({
     queryKey: ["institutionals", "detail", slug, periodEnd ?? "latest", limit ?? "default"],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) =>
       institutionals.detail(slug, periodEnd, signal, limit != null ? { limit } : {}),
     enabled: Boolean(slug),

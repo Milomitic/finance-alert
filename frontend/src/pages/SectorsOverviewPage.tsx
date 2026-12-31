@@ -11,6 +11,8 @@ import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { useLeaderboards, useSectorsOverview, useSectorsPerformance } from "@/hooks/useSectorDetail";
 import { fmtNum } from "@/lib/format";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
 /* ─── Sectors Overview Hub ──────────────────────────────────────────────────
@@ -50,11 +52,15 @@ import { TitoloPagina } from "@/components/ui/titolo-pagina";
  * three rankings underneath them purely by being higher up.
  */
 export default function SectorsOverviewPage() {
-  const { data, isLoading, isError, refetch, isFetching, error } = useSectorsOverview();
+  const overview = useSectorsOverview();
+  const { data, isLoading, refetch, isFetching, error } = overview;
+  const fallita = fallitaSenzaDati(overview);
   // Separate query from the overview on purpose: the sector lenses render
   // straight from SQL while the analyst board waits on the fundamentals
   // cache, so the page paints without being held to the slower half.
-  const { data: boards, isLoading: boardsLoading } = useLeaderboards();
+  const classifiche = useLeaderboards();
+  const boards = classifiche.data;
+  const boardsLoading = classifiche.isLoading && !fallitaSenzaDati(classifiche);
   // I rendimenti arrivano dopo, da un endpoint lento: la tabella ha gia' le
   // sue righe (i nomi dall'overview) e si riempie senza spostare niente.
   const perf = useSectorsPerformance();
@@ -95,7 +101,7 @@ export default function SectorsOverviewPage() {
   // chiamate costano uguale (~0,6 s di media), quindi attenderle entrambe non
   // rallenta la pagina. Le `key` sulle due radici impediscono a React di
   // trasformare lo scheletro nella pagina (vedi StockDetailPage).
-  if (isLoading || boardsLoading) {
+  if ((isLoading && !fallita) || boardsLoading) {
     // Skeleton strutturato che rispecchia la pagina (4 tile riassuntive
     // + griglia di card settore) — stesso pattern di SectorDetailPage,
     // era un semplice "Caricamento…" testuale.
@@ -117,7 +123,7 @@ export default function SectorsOverviewPage() {
     );
   }
 
-  if (isError || !data) {
+  if (!data) {
     return (
       <div className="space-y-6">
         <TitoloPagina icona={ScanSearch} titolo="Settori" />
@@ -134,6 +140,7 @@ export default function SectorsOverviewPage() {
 
   return (
     <div key="pagina" className="space-y-6">
+      <DatoFermo q={overview} />
       {/* ─── Header + universe totals on one line ──────────────────── */}
       <div>
         <TitoloPagina icona={ScanSearch} titolo="Esplora"
@@ -179,7 +186,7 @@ export default function SectorsOverviewPage() {
       <SectorReturnsTable
         dati={perf.data}
         settori={data.sectors.map((s) => s.name)}
-        isLoading={perf.isLoading}
+        isLoading={perf.isLoading && !fallitaSenzaDati(perf)}
       />
 
       {/* ─── Sectors: matrix over table ────────────────────────────── *

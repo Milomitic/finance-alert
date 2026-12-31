@@ -88,6 +88,8 @@ import {
   useInstitutionalsList,
 } from "@/hooks/useInstitutionals";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { fmtBig } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { InfoHint } from "@/components/ui/info-hint";
@@ -492,7 +494,8 @@ export default function InstitutionalsPage() {
       {/* One banner for the whole page's 13F data — both the aggregate strip and
           the funds table read from these two queries; on failure they'd
           otherwise render silently-empty tables (U1). */}
-      {(agg.isError || list.isError) && (
+      <DatoFermo q={agg.isRefetchError ? agg : list} />
+      {(fallitaSenzaDati(agg) || fallitaSenzaDati(list)) && (
         <QueryError
           message="dei portafogli 13F"
           onRetry={() => {
@@ -519,7 +522,7 @@ export default function InstitutionalsPage() {
           giu' quelle sotto — CLS 0,53 su un tablet. Ora il contenuto compare
           in un colpo solo. Le `key` distinte impediscono a React di
           trasformare lo scheletro nella pagina (vedi StockDetailPage). */}
-      {agg.isLoading || list.isLoading ? (
+      {(agg.isLoading && !fallitaSenzaDati(agg)) || (list.isLoading && !fallitaSenzaDati(list)) ? (
         <div key="scheletro" className="flex flex-col gap-4" aria-busy="true">
           <CardSkeleton label="LE MOSSE CHE CONTANO" rows={6} strongHeader className="h-[500px]" />
           <div className="grid gap-3 lg:grid-cols-[2fr_1fr] [&>*]:min-w-0">

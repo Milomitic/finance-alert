@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { dashboard, type AnalistaMio, type NotiziaMia, type TrimestraleMia } from "@/api/dashboard";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryError } from "@/components/ui/query-error";
+import { riprovaDaSola, statoStabile } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { quandoTrimestrale, tempoFa } from "@/lib/suiTuoiTitoli";
@@ -176,11 +177,13 @@ function Conteggio({ icona: Icona, titolo, n, dettaglio }: {
 }
 
 export function SuiTuoiTitoliCard() {
-  const q = useQuery({
+  const interrogazione = useQuery({
     queryKey: ["dashboard", "sui-tuoi-titoli"],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => dashboard.suiTuoiTitoli(signal),
     staleTime: 5 * 60_000,
   });
+  const q = statoStabile(interrogazione);
   const d = q.data;
   // Fissato al montaggio: «3 h fa» non deve cambiare a ogni render.
   const [adesso] = useState(() => Date.now());

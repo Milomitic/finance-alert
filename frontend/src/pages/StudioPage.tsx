@@ -10,6 +10,9 @@ import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Card, CardContent } from "@/components/ui/card";
 import { GraficoSvg } from "@/components/ui/grafico-svg";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati, riprovaDaSola } from "@/lib/query-client";
+import { useErrore404 } from "@/hooks/useErrore404";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { cn } from "@/lib/utils";
 import { CON_NETTO, CON_RAPPORTO, CONDIZIONI, CONTESTI, controSeStesso, MODELLI, nomeRiferimento, parametriDaUrl, type ParametriStudio, pct, riferimentoLegame, simboliAltri, sogliaInFrase, sorpresaPer, urlDaParametri, usaMultipli, usaRapporto } from "@/lib/studio";
@@ -57,10 +60,10 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
     staleTime: 10 * 60_000,
     // Il server le calcola dietro (~1 minuto a freddo): finche' sono in
     // preparazione si richiede ogni 5 secondi.
-    refetchInterval: (query) => (query.state.data?.in_preparazione ? 5000 : false),
+    refetchInterval: (query) => (query.state.data?.in_preparazione ? 5000 : riprovaDaSola(query)),
   });
   const domande = q.data?.domande ?? [];
-  const inPreparazione = q.isLoading || q.data?.in_preparazione === true;
+  const inPreparazione = (q.isLoading && !fallitaSenzaDati(q)) || q.data?.in_preparazione === true;
   return (
     <div className="space-y-3">
       <div>
@@ -69,6 +72,7 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
           Domande su condizioni vere all&apos;ultima seduta: scegline una, oppure scrivi un simbolo a sinistra.
         </p>
       </div>
+      <DatoFermo q={q} />
       {inPreparazione ? (
         <div className="space-y-2">
           {q.data?.in_preparazione && (
@@ -80,7 +84,7 @@ function Esempi({ onScegli }: { onScegli: (p: Record<string, string>) => void })
             {[0, 1, 2].map((k) => <div key={k} className="h-[7.5rem] animate-pulse rounded-lg bg-muted/40" />)}
           </div>
         </div>
-      ) : q.isError ? (
+      ) : fallitaSenzaDati(q) ? (
         <QueryError message="delle domande di oggi" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
       ) : domande.length === 0 ? (
         <p className="text-sm text-muted-foreground">Oggi nessuna condizione insolita: niente da proporre.</p>
@@ -173,7 +177,9 @@ function Risultato({ p, onEsempio }: {
     },
     enabled: p.simbolo !== "" && !rapportoImpossibile && !legameImpossibile && (p.modello !== "evento" || p.tipo !== "macro" || p.serie !== ""),
     staleTime: 10 * 60_000,
+    refetchInterval: riprovaDaSola,
   });
+  const nonTrovato = useErrore404(JSON.stringify(p), q.error);
   if (p.simbolo === "") return <Esempi onScegli={onEsempio} />;
   if (rapportoImpossibile) {
     return (
@@ -189,25 +195,29 @@ function Risultato({ p, onEsempio }: {
       </p>
     );
   }
-  if (q.isError && q.error instanceof ApiError && q.error.status === 404) {
+  if (!q.data && nonTrovato) {
     // D-82: un simbolo sconosciuto non e' un guasto del server.
     return (
       <p className="text-sm text-muted-foreground">
         {p.modello === "legame"
-          ? `${q.error.detail}.`
+          ? `${nonTrovato.detail}.`
           : p.modello === "dopo_segnale"
           // FA-202: un mercato esiste, ma non ha segnali.
           ? `«${p.simbolo}» non è un titolo del catalogo: solo i titoli hanno segnali, i mercati no.`
-          : p.netto && q.error.detail.includes(p.netto)
-          ? `${q.error.detail}: scegli un altro riferimento.`
+          : p.netto && nonTrovato.detail.includes(p.netto)
+          ? `${nonTrovato.detail}: scegli un altro riferimento.`
           : usaMultipli(p)
-          ? q.error.detail
+          ? nonTrovato.detail
           : `«${p.simbolo}» non è né nel catalogo né fra i mercati.`}
       </p>
     );
   }
-  if (q.isError) return <QueryError message="dello studio" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />;
+  if (fallitaSenzaDati(q)) return <QueryError message="dello studio" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />;
   if (!q.data) return <div className="h-64 animate-pulse rounded-md bg-muted/40" aria-hidden />;
+  // FA-226: la riga «Dati delle» sta sopra qualunque forma abbia il risultato.
+  return <><DatoFermo q={q} />{disegna(q.data)}</>;
+
+  function disegna(dati: NonNullable<typeof q.data>) {
 
   // FA-203: piu' simboli, una cella ciascuno.
   if (usaMultipli(p)) {
@@ -226,20 +236,20 @@ function Risultato({ p, onEsempio }: {
           {p.netto && !rapporto ? `, misurate in eccesso su ${nomeRiferimento(p.netto)}` : ""}.
           {rapporto && <span className="text-muted-foreground"> Un valore positivo significa che il simbolo ha battuto {contro}, non che è salito; ciascuno vale nella propria valuta.</span>}
         </p>
-        <RisultatoMultipli r={q.data as MultipliOut} orizzonte={p.orizzonte} rapportoCon={contro}
+        <RisultatoMultipli r={dati as MultipliOut} orizzonte={p.orizzonte} rapportoCon={contro}
           linkDi={(simbolo) => `/studio?${urlDaParametri({ ...p, simbolo, altri: [] }).toString()}`} />
       </div>
     );
   }
 
   // FA-196, FA-198
-  if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={q.data as PrimoPassaggio} orizzonte={p.orizzonte} />;
-  if (p.modello === "cali") return <RisultatoCali r={q.data as Cali} />;
-  if (p.modello === "cono") return <RisultatoCono r={q.data as Cono} />;
+  if (p.modello === "primo_passaggio") return <RisultatoPrimoPassaggio r={dati as PrimoPassaggio} orizzonte={p.orizzonte} />;
+  if (p.modello === "cali") return <RisultatoCali r={dati as Cali} />;
+  if (p.modello === "cono") return <RisultatoCono r={dati as Cono} />;
   if (p.modello === "legame") {
     return (
       <div className="space-y-4">
-        <RisultatoLegame r={q.data as Legame} />
+        <RisultatoLegame r={dati as Legame} />
         <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
       </div>
     );
@@ -247,7 +257,7 @@ function Risultato({ p, onEsempio }: {
   if (p.modello === "dopo_segnale") {
     return (
       <div className="space-y-4">
-        <RisultatoDopoSegnale r={q.data as DopoSegnaleOut} />
+        <RisultatoDopoSegnale r={dati as DopoSegnaleOut} />
         <AvvisoVarianti simbolo={p.simbolo} modello={p.modello} chiave={urlDaParametri(p).toString()} />
       </div>
     );
@@ -255,7 +265,7 @@ function Risultato({ p, onEsempio }: {
 
   if (p.modello === "dopo_movimento" || p.modello === "dopo_livello") {
     const livello = p.modello === "dopo_livello";
-    const r = q.data as DopoMovimento & DopoLivello;
+    const r = dati as DopoMovimento & DopoLivello;
     const stato = CONDIZIONI.find((c) => c.id === p.condizione)?.label ?? p.condizione;
     const contesto = r.contesto ? CONTESTI.find((c) => c.id === r.contesto?.nome)?.label ?? r.contesto.nome : null;
     // FA-203: chi si muove, in ogni frase della pagina.
@@ -325,7 +335,7 @@ function Risultato({ p, onEsempio }: {
     );
   }
   if (p.modello === "stagionalita") {
-    const r = q.data as Stagionalita;
+    const r = dati as Stagionalita;
     return (
       <Scheletro
         frase={<>
@@ -375,7 +385,7 @@ function Risultato({ p, onEsempio }: {
       />
     );
   }
-  const r = q.data as Evento;
+  const r = dati as Evento;
   if (r.eventi === 0 || r.a_orizzonte.casi === 0) {
     // FA-192: un messaggio solo. Prima un verdetto «0 finestre indipendenti»
     // e una tabella di trattini ripetevano tre volte la stessa assenza.
@@ -440,6 +450,7 @@ function Risultato({ p, onEsempio }: {
       </>}
     />
   );
+  }
 }
 
 /** L'intestazione del risultato (2026-12-01): il simbolo in grande e la

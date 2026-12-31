@@ -21,6 +21,8 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useSectorDetail } from "@/hooks/useSectorDetail";
 import { fmtNum } from "@/lib/format";
@@ -85,7 +87,8 @@ export default function SectorDetailPage() {
   const Icon = getSectorIcon(decoded);
   const iconColor = getSectorIconColor(decoded);
 
-  if (q.isLoading) {
+  const fallita = fallitaSenzaDati(q);
+  if (q.isLoading && !fallita) {
     // Lo scheletro rispecchia la pagina: intestazione, andamento e ampiezza,
     // le due schede sotto, la tabella.
     return (
@@ -99,14 +102,14 @@ export default function SectorDetailPage() {
       </div>
     );
   }
-  if (q.isError || !q.data) {
+  if (!q.data) {
     return (
       <div className="p-8">
         <Link to="/sectors" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline">
           <ArrowLeft className="h-4 w-4" /> Settori
         </Link>
         <div className="mt-4">
-          {q.isError ? (
+          {fallita ? (
             // A genuine fetch failure is retryable — don't mislabel it "not found".
             <QueryError message={`del settore ${decoded}`} errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
           ) : (
@@ -128,6 +131,7 @@ export default function SectorDetailPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1400px] mx-auto">
+      <DatoFermo q={q} />
       {/* ─── Intestazione ─────────────────────────────────────────────── */}
       <Card>
         <CardContent className="p-4 sm:p-5">

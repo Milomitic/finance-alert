@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { statoStabile } from "@/lib/query-client";
 import { GiornateDiMercato } from "@/components/alert/GiornateDiMercato";
 import { useAlertsList, useConfluence, useGiornateDiMercato } from "@/hooks/useAlerts";
 import { useBulkAlerts, usePatchAlert } from "@/hooks/useAlertMutations";
@@ -88,14 +90,14 @@ export function SignalsView() {
   // FA-152: sull'universo le giornate di mercato escono dalla lista.
   const comprime = comprimeGiornate(filters);
   const giornate = useGiornateDiMercato(!filters.solo_rilevanti);
-  const list = useAlertsList({
+  const list = statoStabile(useAlertsList({
     ...filters,
     comprimi_giornate: comprime || undefined,
     limit: PAGE_SIZE,
     offset: page * PAGE_SIZE,
     sort_by: sortBy,
     sort_dir: sortDir,
-  });
+  }));
 
   const handleSort = (col: string) => {
     // La rilevanza e' un interruttore, non una colonna: un secondo tocco torna
@@ -117,7 +119,7 @@ export function SignalsView() {
   };
   // Confluence is always fetched now (no more view toggle) — it feeds the
   // insight card that sits above the table.
-  const conf = useConfluence(7);
+  const conf = statoStabile(useConfluence(7));
   // La stessa query che `SignalStatsSection` legge da sola: react-query la
   // condivide per chiave, qui serve solo a sapere quando e' arrivata.
   const prestazioni = useDetectorPerformance();
@@ -187,7 +189,7 @@ export function SignalsView() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {total} segnali totali con i filtri attuali
+          {list.isError ? "—" : total} segnali totali con i filtri attuali
         </p>
         <Button
           variant="outline"
@@ -296,6 +298,7 @@ export function SignalsView() {
         </Card>
       )}
 
+      <DatoFermo q={list} />
       <Card>
         <CardContent className="p-0">
           {/* Always render AlertsTable — even with 0 rows — so the

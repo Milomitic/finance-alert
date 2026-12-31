@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { planOutcomes, type PlanOutcomeParams } from "@/api/planOutcomes";
 
@@ -14,6 +15,7 @@ export const ESITI_PER_PAGINA = 40;
 export function usePlanOutcomes(params: PlanOutcomeParams, enabled = true) {
   return useQuery({
     queryKey: ["plan-outcomes", params],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => planOutcomes.list(params, signal),
     enabled,
     placeholderData: keepPreviousData,

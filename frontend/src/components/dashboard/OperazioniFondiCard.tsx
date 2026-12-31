@@ -8,6 +8,7 @@ import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Segmentato } from "@/components/ui/segmentato";
 import { useOperazioniFondi } from "@/hooks/useInstitutionals";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { fmtBig } from "@/lib/format";
 import { AZIONE_LABEL } from "@/lib/smartMoney";
@@ -136,7 +137,8 @@ function Intestazioni() {
 
 /** Lo scheletro e' fatto delle stesse righe: alto quanto i dati, niente salto. */
 function Righe({ q, n, vuoto }: { q: Interrogazione; n: number; vuoto: string }) {
-  if (q.isLoading) {
+  // FA-226: le righe che ci sono restano; senza, l'errore resta anche mentre riprova.
+  if (q.isLoading && !fallitaSenzaDati(q)) {
     return (
       <>
       <Intestazioni />
@@ -150,7 +152,7 @@ function Righe({ q, n, vuoto }: { q: Interrogazione; n: number; vuoto: string })
       </>
     );
   }
-  if (q.isError) {
+  if (fallitaSenzaDati(q)) {
     return <QueryError message="delle operazioni dei fondi" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />;
   }
   const righe = q.data?.operazioni ?? [];

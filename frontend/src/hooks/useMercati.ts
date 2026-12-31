@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { api } from "@/api/client";
 
@@ -86,6 +87,7 @@ export interface Statistiche {
 export function usePanoramica() {
   return useQuery({
     queryKey: ["markets", "panoramica"],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => api<Panoramica>("/api/markets/panoramica", { signal }),
     staleTime: 5 * 60_000,
   });

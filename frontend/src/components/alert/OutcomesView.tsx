@@ -12,6 +12,8 @@ import { ColumnVisibilityButton } from "@/components/ui/column-visibility-menu";
 import { MetricStrip, type MetricTileProps } from "@/components/ui/metric-tile";
 import { SchedePagina } from "@/components/ui/schede-pagina";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { statoStabile } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useAlert } from "@/hooks/useAlerts";
 import { useColumnVisibility } from "@/hooks/useColumnVisibility";
@@ -225,14 +227,14 @@ export function OutcomesView() {
   // Le colonne visibili: stesso meccanismo della tabella Segnali, chiave sua.
   const colonne = useColumnVisibility("esiti", COLONNE_ESITI_NASCONDIBILI);
 
-  const q = usePlanOutcomes(
+  const q = statoStabile(usePlanOutcomes(
     {
       esito: gara ?? undefined, detector: detector ?? undefined, tone, ticker,
       limit: ESITI_PER_PAGINA, offset,
       sort_by: ordina ?? undefined, sort_dir: ordina ? direzione : undefined,
     },
     sotto === "segnali",
-  );
+  ));
 
   const scrivi = (cambi: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
@@ -423,6 +425,7 @@ export function OutcomesView() {
             )}
           </div>
 
+          <DatoFermo q={q} />
           <div>
             <div className="mb-3">
               <SectionTitle
