@@ -607,6 +607,29 @@ jobs:
           done
           echo "::error::bump push failed after 5 attempts"; exit 1
 
+  # IN PROVA (docs/runbooks/ramo-deploy.md): riempie `deploy`, che ArgoCD NON legge
+  # ancora. `continue-on-error` vale solo finche' e' in prova: un suo guasto non
+  # deve arrossare un rilascio che non dipende da lui.
+  ramo-deploy:
+    name: gitops — ramo deploy (in prova)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/cloud'
+    needs: bump
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: codice verificato + tag -> deploy
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: sh scripts/ci/ramo-deploy.sh "$GITHUB_SHA"
+
   latest:
     name: ghcr — latest sull'immagine rilasciata
     if: github.event_name == 'push' && github.ref == 'refs/heads/cloud'
