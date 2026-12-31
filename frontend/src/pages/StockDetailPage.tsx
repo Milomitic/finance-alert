@@ -606,14 +606,14 @@ export default function StockDetailPage() {
                 </Button>
               </div>
             )}
-            {/* Price chart — resizable; defaults to 460px */}
+            {/* Price chart — resizable; 504px: 460 di disegno piu' la riga dei valori */}
             {graficoFallito ? (
-              <div className="h-[460px] flex items-center justify-center rounded-md border border-border/50 text-center">
+              <div className="h-[504px] flex items-center justify-center rounded-md border border-border/50 text-center">
                 <QueryError message={`del grafico a ${etichettaDurata(range)}`} errore={detail.error}
                   onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
               </div>
             ) : mergedOhlcv.length < 2 ? (
-              <div className="h-[460px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
+              <div className="h-[504px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
                 Dati insufficienti per il chart
               </div>
             ) : (

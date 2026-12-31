@@ -86,13 +86,13 @@ export function OhlcLegend({
       className={cn(
         "font-mono tabular-nums leading-snug",
         riga
-          ? "flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs"
+          ? "flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs max-sm:text-[0.7059rem]"
           // Compact below sm: this box floats OVER the chart.
           : "rounded-md border bg-card/85 backdrop-blur-sm shadow-sm px-2 py-1 text-[0.7059rem] sm:px-3 sm:py-1.5 sm:text-sm",
         !inline && !riga && "absolute top-2 left-2 z-10 pointer-events-none",
       )}
     >
-      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-3.5" : "gap-x-2.5 sm:gap-x-4")}>
+      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-2 sm:gap-x-3.5" : "gap-x-2.5 sm:gap-x-4")}>
         {unit && (
           <span
             className="text-muted-foreground font-semibold"
@@ -119,7 +119,7 @@ export function OhlcLegend({
           </span>
         </span>
       </div>
-      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-3.5" : "gap-x-2.5 sm:gap-x-4 mt-0.5 sm:mt-1")}>
+      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-2 sm:gap-x-3.5" : "gap-x-2.5 sm:gap-x-4 mt-0.5 sm:mt-1")}>
         {legend.volume != null && (
           <span>
             <span className="text-muted-foreground">Vol</span> {fmtVolume(legend.volume)}

@@ -741,7 +741,7 @@ export function PriceChart({
     <div className="flex h-full w-full flex-col">
       {/* FA-227: i valori stanno sopra il disegno, non sopra le candele. Due
           righe riservate, o l'arrivo dei dati farebbe saltare il grafico. */}
-      <div className="min-h-10 shrink-0 px-2 py-1">
+      <div className="min-h-11 shrink-0 px-2 py-1 sm:min-h-10">
         <OhlcLegend legend={legend} riga currency={currency} medie={medie} />
         {((isIntraday(timeframe) && fusoDiverso(exchangeTz)) || (confronti?.length ?? 0) > 0) && (
           <div className="flex flex-wrap gap-x-3.5 text-xs text-muted-foreground tabular-nums">
