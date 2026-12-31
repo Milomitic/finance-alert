@@ -837,7 +837,9 @@ export default function StockDetailPage() {
           </div>
         )}
         <div className="lg:h-full lg:min-h-0">
-          <MicroDataCard ticker={ticker} stock={d.stock} kpis={d.kpis} />
+          <MicroDataCard ticker={ticker} stock={d.stock} kpis={d.kpis}
+            // Solo sul giornaliero le barre sono le sedute.
+            seduta={range === "1d" ? d.ohlcv.at(-1)?.date.slice(0, 10) ?? null : null} />
         </div>
         {schede.news && (
           <div className="lg:h-full lg:min-h-0">

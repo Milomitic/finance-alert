@@ -105,7 +105,7 @@ function Saldo({ v, onComprimi }: { v: EtoroVivo; onComprimi: () => void }) {
                   v.in_ritardo ? "bg-amber-500" : "bg-emerald-500",
                 )}
               />
-              {v.in_ritardo ? `in ritardo · ${ora(v.aggiornato_il)}` : `dal vivo · ${ora(v.aggiornato_il)}`}
+              {v.in_ritardo ? `fermo · ${ora(v.aggiornato_il)}` : `dal vivo · ${ora(v.aggiornato_il)}`}
               <button type="button" onClick={onComprimi} aria-expanded="true"
                 className="ml-1 inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-[0.6765rem] font-medium hover:bg-accent hover:text-foreground">
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden />

@@ -18,6 +18,8 @@ interface Props {
   stock?: Stock;
   /** Daily-scan KPIs. See `stock` above. */
   kpis?: StockKpis;
+  /** La data (AAAA-MM-GG) dell'ultima barra GIORNALIERA, se la si conosce. */
+  seduta?: string | null;
 }
 
 /** When a numeric value crosses a benchmark threshold the row colors itself.
@@ -178,7 +180,12 @@ function fmtPrice(v: number | null | undefined, currency: string | null): string
  *  then 52w range, then today's volume + ratio. Nothing is computed lazily here
  *  — these are pure formatting calls so the row can be cheaply re-derived
  *  on every render. */
-function buildSnapshotRows(stock: Stock, kpis: StockKpis, valuta: string | null): Row[] {
+function buildSnapshotRows(stock: Stock, kpis: StockKpis, valuta: string | null, seduta: string | null): Row[] {
+  // Di quale seduta e' il volume (FA-225): a mercato aperto quello scritto come
+  // «oggi» era di ieri. Senza una data giornaliera non se ne afferma nessuna.
+  const oggi = new Date().toLocaleDateString("sv-SE");
+  const quando = seduta === null ? "ultima seduta"
+    : seduta === oggi ? "oggi" : `${seduta.slice(8, 10)}/${seduta.slice(5, 7)}`;
   const range52 =
     kpis.low_52w != null && kpis.high_52w != null
       ? `${fmtPrice(kpis.low_52w, valuta)} – ${fmtPrice(kpis.high_52w, valuta)}`
@@ -215,16 +222,16 @@ function buildSnapshotRows(stock: Stock, kpis: StockKpis, valuta: string | null)
       emphasis: true,
     },
     {
-      label: "Volume oggi",
+      label: `Volume ${quando}`,
       preformatted: fmtCompactNum(kpis.vol_today),
-      tip: "Volume scambiato nella sessione corrente (n. azioni).",
+      tip: "Volume dell'ultima seduta completa (n. azioni).",
       emphasis: true,
     },
     {
       label: "Vol × avg20",
       preformatted:
         vr != null && Number.isFinite(vr) ? `${vr.toFixed(2)}×` : "—",
-      tip: "Volume oggi diviso per la media dei 20 giorni precedenti. >1.5× = volume anomalo, <0.5× = sessione molto sottile.",
+      tip: "Volume dell'ultima seduta completa diviso per la media dei 20 giorni precedenti. >1.5× = volume anomalo, <0.5× = sessione molto sottile.",
       toneClass: volRatioClass,
       emphasis: true,
     },
@@ -870,11 +877,11 @@ function RowItem({ row }: { row: Row }) {
   );
 }
 
-export function MicroDataCard({ ticker, stock, kpis }: Props) {
+export function MicroDataCard({ ticker, stock, kpis, seduta = null }: Props) {
   const q = useStockFundamentals(ticker);
 
   const snapshotRows: Row[] =
-    stock && kpis ? buildSnapshotRows(stock, kpis, q.data?.currency ?? stock.currency) : [];
+    stock && kpis ? buildSnapshotRows(stock, kpis, q.data?.currency ?? stock.currency, seduta) : [];
 
   if (q.isLoading) {
     return (

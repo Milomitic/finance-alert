@@ -10,7 +10,7 @@ import type {
 import type { PremarketMover } from "@/api/dashboard";
 import { AgendaCompatta } from "@/components/dashboard/AgendaCompatta";
 import { MarketBreadthBand } from "@/components/dashboard/MarketBreadthBand";
-import { MarketStateBadge, type MarketPhase } from "@/components/dashboard/MarketStateBadge";
+import type { MarketPhase } from "@/components/dashboard/MarketStateBadge";
 import { Card } from "@/components/ui/card";
 import { FlashValue } from "@/components/ui/FlashValue";
 import { NoValue } from "@/components/ui/no-value";
@@ -18,6 +18,9 @@ import { useCalendar } from "@/hooks/useCalendar";
 import { useLiveAssets, type LiveAsset } from "@/hooks/useLiveAssets";
 import { useFlipList } from "@/hooks/useFlipList";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza, giornoDelPrezzo } from "@/lib/freschezza";
+import { PastigliaSessione } from "@/components/dashboard/PastigliaSessione";
+import { QueryError } from "@/components/ui/query-error";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useNowTick } from "@/hooks/useNowTick";
 import { usePremarketMovers } from "@/hooks/usePremarketMovers";
@@ -182,7 +185,7 @@ function tono(v: number | null | undefined): string {
  *  la verita' piu' semplice: non e' ancora arrivato. Un trattino muto manda a
  *  cercare un guasto; questo dice dove guardare. */
 function perche(a: LiveAsset | undefined, nome: string): string {
-  if (!a) return `${nome}: simbolo non presente nel paniere live`;
+  if (!a) return `${nome}: quotazione non ricevuta`;
   if (a.quote?.error) return `${nome}: quotazione non disponibile (${a.quote.error})`;
   return `${nome}: quotazione non ancora ricevuta`;
 }
@@ -584,12 +587,14 @@ function Chip({ asset }: { asset: LiveAsset }) {
  *  non perche' e' nel paniere fisso: la sua variazione e' sul prezzo di
  *  pre-market, quella dei vicini sulla quotazione live. Due misure diverse
  *  affiancate senza dirlo si leggerebbero come la stessa. */
-function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false }: {
+function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false, vecchioAl }: {
   ticker: string;
   prezzo: number | null;
   cambio: number | null;
   titolo: string;
   pre?: boolean;
+  /** Prezzo di una seduta passata: si mostra in grigio con la data. */
+  vecchioAl?: string | null;
 }) {
   const forte = cambio != null && Math.abs(cambio) >= CONTESTO_RILEVANTE;
   return (
@@ -608,15 +613,17 @@ function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false }: {
           </span>
         )}
       </span>
-      <span className="text-right text-sm font-semibold tabular-nums">
+      <span className={cn("text-right text-sm font-semibold tabular-nums", vecchioAl && "text-muted-foreground")}>
         {prezzo != null
           ? <FlashValue value={prezzo} format={(v) => formatLivello(v) ?? "—"} noTween />
           : <NoValue hint={`${ticker}: quotazione non disponibile`} />}
       </span>
-      <span className={cn("text-right text-xs tabular-nums", forte ? "font-bold" : "font-semibold", tono(cambio))}>
-        {cambio != null
-          ? <FlashValue value={cambio} format={(v) => formatVariazione(v) ?? "—"} noTween />
-          : ""}
+      <span className={cn("text-right text-xs tabular-nums", forte ? "font-bold" : "font-semibold", vecchioAl ? "text-muted-foreground" : tono(cambio))}>
+        {vecchioAl
+          ? vecchioAl
+          : cambio != null
+            ? <FlashValue value={cambio} format={(v) => formatVariazione(v) ?? "—"} noTween />
+            : ""}
       </span>
     </Link>
   );
@@ -822,7 +829,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
   const tickerSeguiti = useMemo(() => [...seguiti.keys()], [seguiti]);
   const quoteMieiQ = useLiveQuotes(tickerSeguiti, miei && tickerSeguiti.length > 0);
   const moversMiei = useMemo(
-    () => moversDeiMiei(seguiti, quoteMieiQ.data?.quotes ?? [], RIGHE_MOVERS),
+    () => moversDeiMiei(seguiti, (quoteMieiQ.data?.quotes ?? []).filter((q) => freschezza(q) !== "vecchia"), RIGHE_MOVERS),
     [seguiti, quoteMieiQ.data],
   );
   const liveQ = useLiveUniverseMovers(fase === "open");
@@ -846,7 +853,11 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
     [calendarioQ.data, giornoET, seguiti],
   );
 
-  const badge: MarketPhase = fase === "open" ? "open" : fase === "pre" ? "pre" : "closed";
+  const faseOrologio: MarketPhase = fase === "open" ? "open" : fase === "pre" ? "pre" : "closed";
+  // Una quotazione ripescata («STALE») non fa dire «LIVE» (FA-225).
+  const haQuotazioni = assets.some(
+    (a) => a.quote?.price != null && !a.quote.error && a.quote.market_state !== "STALE",
+  );
   const TITOLO: Record<UsPhase, string> = {
     pre: "Pre-market USA",
     open: "Wall Street aperta",
@@ -934,8 +945,12 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
                   porta gia' il suo glifo per la fase, e le due erano lo stesso
                   sole che sorge, due volte. */}
               <span className="text-lg font-bold tracking-tight sm:text-xl">{TITOLO[fase]}</span>
-              <MarketStateBadge phase={badge} />
+              <PastigliaSessione fase={faseOrologio} haQuotazioni={haQuotazioni} aggiornatoA={assetsQ.dataUpdatedAt} />
             </div>
+            {assetsQ.isError && !assetsQ.data && (
+              <QueryError message="delle quotazioni dei mercati" errore={assetsQ.error}
+                onRetry={() => assetsQ.refetch()} isRetrying={assetsQ.isFetching} />
+            )}
             <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
               <span className="tabular-nums" title="Ora di New York, cambi d'ora compresi">
                 <Clock3 className="mr-1 inline h-3 w-3" aria-hidden />
@@ -1045,12 +1060,14 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
               <span className={ETICHETTA_GRUPPO}>ETF</span>
               {ETF_LEVA.map((t) => {
                 const q = perTicker.get(t);
+                const vecchia = q?.price != null && freschezza(q) === "vecchia";
                 return (
                   <ChipEtf
                     key={t}
                     ticker={t}
                     prezzo={q?.price ?? null}
-                    cambio={q?.change_pct ?? null}
+                    cambio={vecchia ? null : q?.change_pct ?? null}
+                    vecchioAl={vecchia ? giornoDelPrezzo(q) ?? "vecchio" : null}
                     titolo={
                       q
                         ? `${t} — ETF a leva, apri la scheda`

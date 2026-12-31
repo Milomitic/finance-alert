@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import type { LiveQuote } from "@/api/types";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza, giornoDelPrezzo } from "@/lib/freschezza";
 import { usePreferiti } from "@/hooks/usePreferiti";
 import { formatMoney } from "@/lib/money";
 import { leggiRecenti } from "@/lib/titoliRecenti";
@@ -90,16 +91,19 @@ export function PreferitiStrip() {
       ) : (
         preferiti.map((p) => {
           const q = perTicker.get(p.ticker);
+          const vecchia = q?.price != null && freschezza(q) === "vecchia";
           return (
             <Link key={p.ticker} to={`/stocks/${encodeURIComponent(p.ticker)}`} className={PASTIGLIA}>
               <span className="font-semibold">{p.ticker}</span>
               <SegnaliTitolo ticker={p.ticker} s={segnali.data?.get(p.ticker)} />
               {q?.price != null && (
-                <span className="tabular-nums text-foreground/80">
+                <span className={cn("tabular-nums", vecchia ? "text-muted-foreground" : "text-foreground/80")}>
                   {formatMoney(q.price, p.currency ?? q.currency)}
                 </span>
               )}
-              <Variazione pct={q?.change_pct} />
+              {vecchia
+                ? <span className="tabular-nums text-muted-foreground">{giornoDelPrezzo(q) ?? "vecchio"}</span>
+                : <Variazione pct={q?.change_pct} />}
             </Link>
           );
         })
