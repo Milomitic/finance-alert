@@ -47,12 +47,7 @@ async function disposizione(page: import("@playwright/test").Page): Promise<Misu
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
     };
 
-    /* L'intestazione si riconosce dallo sparkline, non dal ticker: il ticker
-     * compare anche altrove nella pagina, lo sparkline a tutta scheda no. */
-    const spark = document.querySelector<SVGElement>(
-      'main [data-card] svg[preserveAspectRatio="none"]',
-    );
-    const intestazione = spark ? spark.closest("[data-card]") : null;
+    const intestazione = document.querySelector('main [data-testid="testata-titolo"]');
 
     const profili = foglie().filter((e) => (e.textContent ?? "").trim() === "Profilo società");
 

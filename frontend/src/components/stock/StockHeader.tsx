@@ -2,7 +2,7 @@ import { Building2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { useFermo } from "@/hooks/useFermo";
-import type { OhlcvBar, Stock, StockKpis } from "@/api/types";
+import type { Stock, StockKpis } from "@/api/types";
 import { MarketStateBadge } from "@/components/dashboard/MarketStateBadge";
 import { EtfMembershipStrip } from "@/components/stock/EtfMembershipChips";
 import { EtoroMarchio } from "@/components/stock/EtoroMarchio";
@@ -28,8 +28,6 @@ const ETICHETTA =
 interface Props {
   stock: Stock;
   kpis: StockKpis;
-  /** Optional OHLCV history — drawn as a faded sparkline background. */
-  ohlcv?: OhlcvBar[];
   /** Contenuto da mostrare SOTTO identita' e prezzo, dentro questa card e
    *  quindi in sovrimpressione allo sparkline.
    *
@@ -108,7 +106,7 @@ export function HeaderSparkline({ closes, up }: { closes: number[]; up: boolean 
   );
 }
 
-export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
+export function StockHeader({ stock, kpis, sotto, suEtoro }: Props) {
   const flag = getStockFlagCode(stock.country, stock.ticker);
 
   // Live quote — polls every 15s. Falls back to the kpis snapshot (last
@@ -160,13 +158,11 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
           ? { bg: "bg-card", stripe: "bg-rose-500", text: TESTO_GIU, arrow: "▼" }
           : { bg: "bg-card", stripe: "bg-slate-300 dark:bg-slate-600", text: "text-muted-foreground", arrow: "" };
 
-  const closes = (ohlcv ?? []).map((b) => b.close).filter((c) => Number.isFinite(c));
-  const sparkUp = (change ?? 0) >= 0;
 
   return (
-    <Card className={cn("relative overflow-hidden border-border/60", tone.bg)}>
-      {/* Sparkline behind everything */}
-      <HeaderSparkline closes={closes} up={sparkUp} />
+    /* FA-227: alta quanto il contenuto, senza il disegno di sfondo: il grafico
+       vero comincia subito sotto. */
+    <Card data-testid="testata-titolo" className={cn("relative overflow-hidden border-border/60", tone.bg)}>
       <div className={cn("absolute left-0 top-0 bottom-0 w-1.5 z-10", tone.stripe)} aria-hidden />
       {/* Smaller padding now that the KPI strip is gone */}
       {/* Contenuto centrato verticalmente SEMPRE, anche col profilo sotto
@@ -180,7 +176,7 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
         {/* Su telefono: identita', prezzo, poi i tag (richiesta del 2026-11-22:
             il prezzo stava sotto tre righe di etichette). Da sm: identita' e tag
             a sinistra, prezzo a destra centrato sulle due righe, come prima. */}
-        <div className="grid grid-cols-1 items-center gap-x-12 gap-y-3 sm:grid-cols-[minmax(0,auto)_auto] sm:justify-start">
+        <div className="grid grid-cols-1 items-center gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           {/* Identity column: logo aligned + vertically centered with the
               ticker/name on one row; the exchange/sector tags sit BELOW. */}
           <div className="min-w-0">
@@ -209,7 +205,7 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
           {/* Price block — moved next to the identity (left-aligned), both
               vertically centered via the row's items-center. Extra left margin
               gives a bit more breathing room between the name and the price. */}
-          <div className="text-left tabular-nums flex flex-col gap-1 items-start sm:col-start-2 sm:row-span-2 sm:row-start-1">
+          <div className="text-left tabular-nums flex flex-col gap-1 items-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:items-end sm:text-right">
             {inAttesa && (
               <div role="status" aria-label="Quotazione in arrivo" className="flex flex-col gap-1 items-start">
                 <span className="text-sm uppercase tracking-wide text-muted-foreground font-semibold">Quotazione…</span>
@@ -327,8 +323,8 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
                 sotto-settore; quanti fondi lo detengono. Prima erano una riga
                 sola che andava a capo dove capitava, e un indice finiva
                 accanto al settore come se fossero la stessa cosa. */}
-            <div className="flex min-w-0 flex-col items-start gap-1.5 sm:col-start-1 sm:row-start-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto max-sm:[&_a]:shrink-0 sm:col-start-1 sm:row-start-2 sm:flex-col sm:items-start sm:overflow-visible">
+              <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
                 {/* Exchange: cliccabile, porta allo screener filtrato per questa
                     borsa. La bandiera vive dentro il tag (il listing e'
                     proprieta' dell'exchange). */}
@@ -355,7 +351,7 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
                 <IndexMembershipChips ticker={stock.ticker} indices={stock.in_indices} />
               </div>
               {(stock.sector || stock.industry) && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
                   {stock.sector && (
                     <Link
                       to={`/sectors/${encodeURIComponent(stock.sector)}`}
@@ -386,10 +382,13 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
                   {stock.fondi_detentori} {stock.fondi_detentori === 1 ? "fondo lo detiene" : "fondi lo detengono"}
                 </a>
               ) : null}
+              {stock.in_etfs?.length ? (
+                <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
+                  <EtfMembershipStrip ticker={stock.ticker} funds={stock.in_etfs} />
+                </div>
+              ) : null}
             </div>
         </div>
-
-        <EtfMembershipStrip ticker={stock.ticker} funds={stock.in_etfs} />
 
         {/* ⚠️ Il divisore e' `border-border/40` e non pieno: sotto c'e' lo
             sparkline, e una riga netta lo taglierebbe a meta' invece di

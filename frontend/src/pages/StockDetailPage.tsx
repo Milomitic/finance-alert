@@ -357,26 +357,21 @@ export default function StockDetailPage() {
       // tablet — il RUM in produzione diceva 0,98. Con le chiavi lo scheletro
       // viene smontato: nodi nuovi, nessuna scossa.
       <div key="scheletro" className="space-y-3">
-        {/* Header strip: ticker / live price / score chips */}
-        <CardSkeleton label={ticker?.toUpperCase()} rows={2} className="h-[100px]" />
-        <div className="grid lg:grid-cols-[1fr_320px] gap-3 [&>*]:min-w-0">
-          <div className="space-y-3">
-            {/* Main chart placeholder — matches the PriceChart's tall slot. */}
-            <CardSkeleton label="GRAFICO PREZZO" rows={10} strongHeader className="h-[600px]" />
-            {/* Below-chart row: 3 ~equal-height context cards. */}
-            <div className="grid lg:grid-cols-3 gap-3 [&>*]:min-w-0">
-              <CardSkeleton label="FONDAMENTALI" rows={6} strongHeader className="h-[260px]" />
-              <CardSkeleton label="VALUTAZIONE" rows={6} strongHeader className="h-[260px]" />
-              <CardSkeleton label="NEWS" rows={6} strongHeader className="h-[260px]" />
-            </div>
-          </div>
-          <div className="space-y-3">
-            <CardSkeleton label="OVERVIEW" rows={5} strongHeader className="h-[200px]" />
-            <CardSkeleton label="SCORE" rows={6} strongHeader className="h-[260px]" />
-            <CardSkeleton label="ANALYST TARGET" rows={5} strongHeader className="h-[200px]" />
+        {/* Le stesse griglie della pagina (FA-227, stati/ST13). */}
+        <CardSkeleton label={ticker?.toUpperCase()} rows={3} className="h-[180px]" />
+        <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+          <CardSkeleton label="GRAFICO PREZZO" rows={10} strongHeader className="h-[600px]" />
+          <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
+            <CardSkeleton label="STOCK SCORE" rows={6} strongHeader className="h-[252px]" />
+            <CardSkeleton label="VALUTAZIONE TECNICA" rows={6} strongHeader className="h-[252px]" />
+            <CardSkeleton label="KPI TECNICI" rows={5} strongHeader className="h-[260px]" />
             <CardSkeleton label="SUPERINVESTOR / FONDI" rows={6} strongHeader className="h-[260px]" />
-            <CardSkeleton label="INSIDER / ANALISTI" rows={5} strongHeader className="h-[200px]" />
           </div>
+        </div>
+        <div className="grid lg:grid-cols-3 gap-3 [&>*]:min-w-0">
+          <CardSkeleton label="FONDAMENTALI" rows={6} strongHeader className="h-[260px]" />
+          <CardSkeleton label="VALUTAZIONE" rows={6} strongHeader className="h-[260px]" />
+          <CardSkeleton label="NEWS" rows={6} strongHeader className="h-[260px]" />
         </div>
       </div>
     );
@@ -443,52 +438,57 @@ export default function StockDetailPage() {
           below, so the right rail (score+tech above, Segnali below) lines up
           by column — the two score cards together span exactly the Segnali
           card's width. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] over-fhd:grid-cols-[1.8fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
-        <StockHeader
-          stock={d.stock}
-          kpis={d.kpis}
-          suEtoro={d.su_etoro}
-          ohlcv={mergedOhlcv}
-          sotto={
-            oltreFhd ? (
-              <CompanyOverviewCard ticker={ticker} stock={d.stock} variante="nudo" />
-            ) : undefined
-          }
-        />
-        {/* ⚠️ Il breakpoint e' `lg:grid-cols-1`, e non e' un dettaglio.
-            Il commento precedente descriveva GIA' questo difetto — "side by
-            side these two got ~170px each... the Qualità gauge collided with
-            its risk badge, Top N% del settore was cut mid-sentence" — e lo
-            risolveva solo sotto `sm`. Ma la colonna e' stretta proprio DA `lg`
-            in su, dove diventa l'`1fr` di `[2fr_1fr]`: a 1440px il contenuto
-            e' 1136px, la colonna 375px, meno il gap e il padding restano
-            **~133px di contenuto utile per scheda**, cioe' meno dei ~170px che
-            il commento gia' definiva insufficienti.
+      {/* FA-227: fino al Full HD la testata sta da sola, alta quanto il suo
+          contenuto, e i punteggi vanno nella colonna accanto al grafico. */}
+      {!oltreFhd ? (
+        <StockHeader stock={d.stock} kpis={d.kpis} suEtoro={d.su_etoro} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] over-fhd:grid-cols-[1.8fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
+          <StockHeader
+            stock={d.stock}
+            kpis={d.kpis}
+            suEtoro={d.su_etoro}
+            sotto={
+              oltreFhd ? (
+                <CompanyOverviewCard ticker={ticker} stock={d.stock} variante="nudo" />
+              ) : undefined
+            }
+          />
+          {/* ⚠️ Il breakpoint e' `lg:grid-cols-1`, e non e' un dettaglio.
+              Il commento precedente descriveva GIA' questo difetto — "side by
+              side these two got ~170px each... the Qualità gauge collided with
+              its risk badge, Top N% del settore was cut mid-sentence" — e lo
+              risolveva solo sotto `sm`. Ma la colonna e' stretta proprio DA `lg`
+              in su, dove diventa l'`1fr` di `[2fr_1fr]`: a 1440px il contenuto
+              e' 1136px, la colonna 375px, meno il gap e il padding restano
+              **~133px di contenuto utile per scheda**, cioe' meno dei ~170px che
+              il commento gia' definiva insufficienti.
 
-            Da qui i valori disegnati SOPRA le etichette: `Sostenib45lità`,
-            `Valore71`. Non troncati accanto — sovrapposti.
+              Da qui i valori disegnati SOPRA le etichette: `Sostenib45lità`,
+              `Valore71`. Non troncati accanto — sovrapposti.
 
-            Sotto `lg` la colonna e' invece a tutta pagina, quindi li' due
-            schede affiancate ci stanno e `sm:grid-cols-2` resta giusto. */}
-        <div className="flex flex-col gap-3 min-w-0">
-          {/* Le due colonne `over-fhd` chiudono la finestra descritta sopra: oltre
-              i 1920px la colonna vale ~830px, cioe' ~410px per scheda, sopra
-              i ~170px che il commento definiva insufficienti. */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 over-fhd:grid-cols-[1.1fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
-            <StockScoreCard ticker={ticker} />
-            <StockTechnicalCard ticker={ticker} />
-          </div>
-          {/* I segnali scendono SOTTO gli score affiancati, restando nella
-              stessa colonna: e' la stessa lettura di prima (presente sopra,
-              passato sotto) senza la riga separata, che oltre il Full HD
-              resterebbe con la meta' sinistra vuota. */}
-          {oltreFhd && (
-            <div className="flex-1 min-h-[220px]">
-              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+              Sotto `lg` la colonna e' invece a tutta pagina, quindi li' due
+              schede affiancate ci stanno e `sm:grid-cols-2` resta giusto. */}
+          <div className="flex flex-col gap-3 min-w-0">
+            {/* Le due colonne `over-fhd` chiudono la finestra descritta sopra: oltre
+                i 1920px la colonna vale ~830px, cioe' ~410px per scheda, sopra
+                i ~170px che il commento definiva insufficienti. */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 over-fhd:grid-cols-[1.1fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
+              <StockScoreCard ticker={ticker} />
+              <StockTechnicalCard ticker={ticker} />
             </div>
-          )}
+            {/* I segnali scendono SOTTO gli score affiancati, restando nella
+                stessa colonna: e' la stessa lettura di prima (presente sopra,
+                passato sotto) senza la riga separata, che oltre il Full HD
+                resterebbe con la meta' sinistra vuota. */}
+            {oltreFhd && (
+              <div className="flex-1 min-h-[220px]">
+                <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Il grafico subito sotto l'intestazione (C-39, A-36). Stava all'ottavo
           posto, dopo profilo, fondamentali, valutazione, notizie, analisti e
@@ -758,7 +758,8 @@ export default function StockDetailPage() {
         </Card>
 
         <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
-          {/* Stock score + Technical score moved up to the hero row. */}
+          {!oltreFhd && <StockScoreCard ticker={ticker} />}
+          {!oltreFhd && <StockTechnicalCard ticker={ticker} />}
           <TechnicalKpiCard ticker={ticker} />
           {/* Institutional / superinvestor holders sit ABOVE insiders
               (per user spec): the conviction signal from a 13F-tracked

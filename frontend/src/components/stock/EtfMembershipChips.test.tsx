@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
@@ -91,6 +91,8 @@ describe("EtfMembershipStrip — la stessa informazione in evidenza", () => {
     );
     // «Fra le prime 25 posizioni», non «componente di»: la cache tiene 25
     // posizioni per fondo, e la fascia afferma solo cio' che ha misurato.
+    // La misura sta nell'aiuto accanto alle chip (FA-227).
+    fireEvent.click(screen.getByRole("button", { name: /ETF/ }));
     expect(screen.getByText(/Fra le prime 25 posizioni di 3 ETF/)).toBeInTheDocument();
     for (const f of ["SOXX", "QQQ", "XLK"]) {
       expect(screen.getByRole("link", { name: f })).toBeInTheDocument();
