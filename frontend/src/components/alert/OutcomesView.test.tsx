@@ -294,3 +294,11 @@ describe("OutcomesView — la scala storica della condizione (FA-206)", () => {
     expect(mockGet.mock.calls.some(([u]) => String(u).includes("tone=bull"))).toBe(false);
   });
 });
+
+describe("OutcomesView — l'escursione contraria (FA-228)", () => {
+  it("la tessera sui vinti la scrive col segno meno", async () => {
+    monta();
+    await screen.findByText("AAA");
+    expect(screen.getByText("−0.3R")).toBeInTheDocument();
+  });
+});

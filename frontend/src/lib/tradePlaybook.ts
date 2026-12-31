@@ -15,6 +15,12 @@ export interface Playbook {
   stop: number;
   stopPct: number;
   stopCapped: boolean;
+  /** Il livello che invalida il segnale: non sempre e' lo stop (FA-228). */
+  invalidazione?: number;
+  /** Perche' lo stop non sta sull'invalidazione; null se ci sta. */
+  stopMotivo?: "pavimento" | "tetto" | "oltre" | null;
+  /** Distanza dello stop in ATR; null quando l'ATR e' solo stimato. */
+  stopAtr?: number | null;
   targets: PlaybookTarget[];
   duration: string;
   riskBudgetPct: number;
@@ -206,6 +212,11 @@ export function buildPlaybook(
   if (R <= 0) return null;
   const stopCapped = structDist > STOP_CAP_ATR * atr; // cap binds -> execution stop tighter than the structural invalidation
   const stop = entry - sign * R;
+  const stopMotivo = sign * (entry - structStop) < 0 ? "oltre" as const
+    : structDist < P.floor * atr ? "pavimento" as const
+    : stopCapped ? "tetto" as const
+    : null;
+  const stopAtr = typeof ing.atr === "number" && ing.atr > 0 ? R / atr : null;
   const stopPct = (R / entry) * 100;
 
   // Targets: R-multiple capped at an ATR move, and clamped so a short can't
@@ -240,6 +251,7 @@ export function buildPlaybook(
 
   return {
     side, action, horizon: P.label, entry, stop, stopPct, stopCapped, targets,
+    invalidazione: structStop, stopMotivo, stopAtr,
     duration: P.duration, riskBudgetPct, positionPct, leverage, leverageNote,
   };
 }

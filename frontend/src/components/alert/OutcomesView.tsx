@@ -21,7 +21,7 @@ import { ESITI_PER_PAGINA, usePlanOutcomes } from "@/hooks/usePlanOutcomes";
 import {
   COLONNE_ESITI_NASCONDIBILI, ordineDa, versoIniziale, type OrdineEsiti,
 } from "@/lib/colonneEsiti";
-import { ESITO_META, formatR } from "@/lib/planOutcome";
+import { ESITO_META, formatContro, formatR } from "@/lib/planOutcome";
 import { detectorLabel } from "@/lib/setupGrouping";
 import { Segmentato as SceltaSegmentata } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
@@ -184,7 +184,7 @@ function Misure({ s }: { s: PlanOutcomeSummary }) {
     },
     {
       label: "Escursione avversa sui vinti",
-      value: s.mae_r_on_wins === null ? "—" : formatR(s.mae_r_on_wins),
+      value: s.mae_r_on_wins === null ? "—" : formatContro(s.mae_r_on_wins),
       hint: "mediana · quanto sono andati contro prima di pagare",
       note: "Se i piani vinti vanno poco contro, lo stop può stringersi. È un ingresso continuo, quindi con molta più informazione per osservazione di un sì/no.",
     },

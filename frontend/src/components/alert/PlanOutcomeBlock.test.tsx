@@ -79,3 +79,16 @@ describe("PlanOutcomeBlock", () => {
     expect(testo).toMatch(/non si è ancora chiusa/);
   });
 });
+
+describe("l'escursione contraria (FA-228)", () => {
+  it("ha il segno meno, quella a favore il più", () => {
+    const { container } = render(<PlanOutcomeBlock plan={piano({ mae_r: 1.079, mfe_r: 0.5 })} />);
+    expect(container.textContent).toContain("contro −1.1R");
+    expect(container.textContent).toContain("+0.5R");
+  });
+
+  it("zero non ha segno", () => {
+    const { container } = render(<PlanOutcomeBlock plan={piano({ mae_r: 0.01 })} />);
+    expect(container.textContent).toContain("contro 0.0R");
+  });
+});

@@ -281,7 +281,9 @@ export function SignalChartSvg({ bars, annotations, chain }: Props) {
           <g key={`lvl-${i}`}>
             <line x1={PAD_L} y1={yy} x2={W - PAD_R} y2={yy} stroke={st.stroke} strokeWidth={1} strokeDasharray={st.dash} opacity={0.85} />
             <text x={W - PAD_R} y={yy - 2} textAnchor="end" fontSize={corpo} fill={st.stroke}>
-              {l.label}
+              {/* Lo stop del piano e' un altro prezzo (FA-228): questa linea
+                  e' l'invalidazione, anche sui segnali salvati col nome vecchio. */}
+              {l.kind === "stop" ? "Invalidazione" : l.label}
             </text>
           </g>
         );

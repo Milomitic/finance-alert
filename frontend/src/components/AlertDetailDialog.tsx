@@ -66,6 +66,7 @@ import {
 } from "@/lib/alertMeta";
 import { cn } from "@/lib/utils";
 import { urlDopoSegnale } from "@/lib/studio";
+import { conLivelloDelPiano } from "@/lib/annotazioni";
 import { ingressiDelPiano, pianoDelSegnale } from "@/lib/tradePlaybook";
 import { RigaConflitto } from "@/components/alert/SegnaleInConflitto";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -658,7 +659,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
             </div>
             <SignalChartSvg
               bars={ohlcvQ.data ?? []}
-              annotations={(alert.snapshot as { annotations?: SignalSnapshot["annotations"] }).annotations}
+              annotations={conLivelloDelPiano((alert.snapshot as { annotations?: SignalSnapshot["annotations"] }).annotations, invLevel)}
               chain={(alert.snapshot as { chain?: SignalChainStep[] }).chain ?? []}
             />
             {dopoSegnale && (

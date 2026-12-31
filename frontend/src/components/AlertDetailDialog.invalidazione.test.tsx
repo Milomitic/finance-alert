@@ -56,7 +56,8 @@ function monta(a: Alert) {
 describe("AlertDetailDialog — il livello di invalidazione", () => {
   it("mostra quello FISSATO alla prima emissione", () => {
     monta(alert({ first_invalidation: { level: 59.49, reason: "quello di allora" } }));
-    expect(screen.getByText(/59,49/)).toBeInTheDocument();
+    // Nel riquadro e nella frase sotto lo stop (FA-228): lo stesso livello.
+    expect(screen.getAllByText(/59,49/)).toHaveLength(2);
     expect(screen.queryByText(/149,73/)).not.toBeInTheDocument();
   });
 
@@ -65,6 +66,6 @@ describe("AlertDetailDialog — il livello di invalidazione", () => {
     // sarebbe vero anche di un riquadro che ha smesso di mostrare qualunque
     // livello.
     monta(alert({}));
-    expect(screen.getByText(/149,73/)).toBeInTheDocument();
+    expect(screen.getAllByText(/149,73/)).toHaveLength(2);
   });
 });

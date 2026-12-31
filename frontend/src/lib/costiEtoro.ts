@@ -15,6 +15,13 @@ export function notti(sedute: number): number {
   return Math.round((sedute * 7) / 5);
 }
 
+/** Le leve fra cui si sceglie a schermo. */
+export const LEVE = [1, 2, 5, 10] as const;
+
+/** Oltre questa quota del margine lo stop non e' piu' una perdita a cui
+ *  arrivare: prudente, perche' i costi si aggiungono (FA-228). */
+const MARGINE_MASSIMO_PCT = 90;
+
 export interface StimaCosti {
   apertura: number | null;
   detenzione: number | null;
@@ -26,6 +33,10 @@ export interface StimaCosti {
   inR: number | null;
   /** Quanto del margine si perde se scatta lo stop. */
   stopPctMargine: number;
+  /** Lo stop vale oltre il 90% del margine: il margine puo' finire prima. */
+  marginePoco: boolean;
+  /** La leva piu' alta fra quelle offerte che sta entro il 90%. */
+  levaMassima: number | null;
 }
 
 export function stimaCosti(p: {
@@ -40,13 +51,18 @@ export function stimaCosti(p: {
   const detenzione = p.notteUsd == null ? null : p.notteUsd * n;
   const totale = p.aperturaUsd == null || detenzione == null ? null : p.aperturaUsd + detenzione;
   const rischio = p.importo * p.leva * (p.stopPct / 100);
+  const marginePoco = p.stopPct * p.leva > MARGINE_MASSIMO_PCT;
+  const levaMassima = LEVE.filter((l) => p.stopPct * l <= MARGINE_MASSIMO_PCT).at(-1) ?? null;
   return {
     apertura: p.aperturaUsd,
     detenzione,
     totale,
     notti: n,
     pctMargine: totale == null || p.importo <= 0 ? null : (totale / p.importo) * 100,
-    inR: totale == null || rischio <= 0 ? null : totale / rischio,
+    // Oltre il margine il rischio vero non e' quello del nozionale: niente R.
+    inR: totale == null || rischio <= 0 || marginePoco ? null : totale / rischio,
     stopPctMargine: -p.stopPct * p.leva,
+    marginePoco,
+    levaMassima,
   };
 }
