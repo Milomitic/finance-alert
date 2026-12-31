@@ -24,7 +24,7 @@ quote with `error` set instead of hitting Yahoo.
 """
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from datetime import time as dtime
 from threading import Event, Lock
@@ -985,7 +985,7 @@ def get_quote(
         open_epoch = _today_session_open_epoch(ticker)
         if (last_live is not None and open_epoch is not None
                 and last_live.fetched_at >= open_epoch):
-            return last_live
+            return _invecchiata(last_live)
     with _CACHE_LOCK:
         _CACHE[ticker] = fresh
     return fresh
@@ -1113,6 +1113,18 @@ def _superata(ticker: str, q: LiveQuote) -> bool:
     return barra is not None and q.as_of_date < barra.isoformat()
 
 
+#: Oltre, una copia «aperta» non lo e' piu': a schermo sarebbe «LIVE» (FA-225).
+_VIVA_AL_PIU_S = 120.0
+
+
+def _invecchiata(q: LiveQuote) -> LiveQuote:
+    """La copia com'e', ma «STALE» se si dichiara dal vivo e non lo e'. L'eta' si
+    misura qui, con l'orologio del server: quello del telefono puo' sbagliare."""
+    if q.market_state in ("OPEN", "PRE") and time.time() - q.fetched_at > _VIVA_AL_PIU_S:
+        return replace(q, market_state="STALE")
+    return q
+
+
 def _warm_or_eod(ticker: str) -> LiveQuote:
     """Best answer obtainable WITHOUT touching yfinance, in descending
     freshness: TTL-expired cache → last good live quote → persisted L2
@@ -1125,7 +1137,7 @@ def _warm_or_eod(ticker: str) -> LiveQuote:
         snap = _L2_SNAPSHOT.get(ticker)
     for q in (cached, last_live, _quote_from_l2_payload(ticker, snap) if snap is not None else None):
         if q is not None and not _superata(ticker, q):
-            return q
+            return _invecchiata(q)
     return _eod_fallback_quote(ticker)
 
 

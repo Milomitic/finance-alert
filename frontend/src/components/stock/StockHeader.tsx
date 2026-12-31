@@ -1,7 +1,7 @@
 import { Building2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { eFermo } from "@/lib/marketPhase";
+import { useFermo } from "@/hooks/useFermo";
 import type { OhlcvBar, Stock, StockKpis } from "@/api/types";
 import { MarketStateBadge } from "@/components/dashboard/MarketStateBadge";
 import { EtfMembershipStrip } from "@/components/stock/EtfMembershipChips";
@@ -132,7 +132,8 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
   const isStale = liveOk && live.data!.market_state === "STALE";
   // FA-225: il server tace (guasto, sessione finita, niente rete) e il prezzo
   // resta quello di prima: «LIVE» si spegne.
-  const fermo = liveOk && (isMarketOpen || isPremarket) && eFermo(live.dataUpdatedAt, now);
+  const taceIlServer = useFermo(live.dataUpdatedAt);
+  const fermo = liveOk && (isMarketOpen || isPremarket) && taceIlServer;
   // FA-180: finche' la prima quotazione non e' arrivata, l'ultima chiusura NON
   // si presenta come prezzo: in pre-market sarebbe un numero di ieri sotto
   // l'etichetta di oggi, sostituito qualche secondo dopo. Al suo posto uno

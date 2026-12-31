@@ -17,7 +17,7 @@ import { useFlipList } from "@/hooks/useFlipList";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { completaMover, daLiveMover } from "@/lib/liveMovers";
 import { cn } from "@/lib/utils";
-import { useNowTick } from "@/hooks/useNowTick";
+import { useFermo } from "@/hooks/useFermo";
 import { deriveMarketPhase, faseMostrata } from "@/lib/marketPhase";
 import { fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
@@ -525,8 +525,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
     () => deriveMarketPhase((liveQ.data?.quotes ?? []).map((q) => q.market_state)),
     [liveQ.data],
   );
-  const adesso = useNowTick(15_000);
-  const phase = faseMostrata(faseServer, liveQ.dataUpdatedAt, adesso);
+  const phase = faseMostrata(faseServer, useFermo(liveQ.dataUpdatedAt));
 
   return (
     <Card className="h-full overflow-hidden">

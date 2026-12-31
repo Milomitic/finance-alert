@@ -17,21 +17,26 @@ export interface QuotazioneDatata {
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Il giorno feriale precedente a `oggi`: la seduta piu' vecchia che puo'
- *  ancora essere «l'ultima». Le festivita' non si conoscono: il giorno dopo una
- *  festa il prezzo compare in grigio con la sua data, che e' vera. */
-export function ultimaSedutaConclusa(oggi: Date = new Date()): string {
-  const d = new Date(oggi);
+const ferialePrima = (giorno: Date) => {
+  const d = new Date(giorno);
   do d.setDate(d.getDate() - 1);
   while (d.getDay() === 0 || d.getDay() === 6);
-  return iso(d);
+  return d;
+};
+
+/** La seduta piu' vecchia che puo' ancora essere «l'ultima»: DUE giorni feriali
+ *  indietro. Le festivita' non si conoscono, e con uno solo il sabato dopo
+ *  Capodanno o il Venerdi' Santo la chiusura buona diventava «vecchia». Che una
+ *  quotazione non sia piu' vecchia dell'ultima barra lo garantisce il server. */
+export function sedutaPiuVecchiaBuona(oggi: Date = new Date()): string {
+  return iso(ferialePrima(ferialePrima(oggi)));
 }
 
 export function freschezza(q: QuotazioneDatata | null | undefined, oggi: Date = new Date()): Freschezza {
   if (!q || q.error || q.price == null) return "vecchia";
   if (q.market_state === "OPEN" || q.market_state === "PRE") return "viva";
   if (!q.as_of_date) return q.market_state === "STALE" ? "vecchia" : "chiusura";
-  return q.as_of_date >= ultimaSedutaConclusa(oggi) ? "chiusura" : "vecchia";
+  return q.as_of_date >= sedutaPiuVecchiaBuona(oggi) ? "chiusura" : "vecchia";
 }
 
 /** «21/12», la data di un prezzo vecchio; `null` se non la si conosce. */

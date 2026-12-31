@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { freschezza, giornoDelPrezzo, ultimaSedutaConclusa } from "./freschezza";
+import { freschezza, giornoDelPrezzo, sedutaPiuVecchiaBuona } from "./freschezza";
 
 /* 2026-01-14 e' un mercoledi', il 18 una domenica. Cifre inventate. */
 const mercoledi = new Date(2026, 0, 14, 12, 0);
@@ -20,8 +20,11 @@ describe("freschezza di una quotazione", () => {
     expect(freschezza(q, oggi)).toBe(atteso);
   });
 
-  it("il lunedi' l'ultima seduta conclusa e' il venerdi'", () => {
-    expect(ultimaSedutaConclusa(new Date(2026, 0, 19, 8, 0))).toBe("2026-01-16");
+  it("dopo una festa la chiusura buona resta tale", () => {
+    // 2 gennaio 2027, sabato: il venerdi' 1 la borsa era chiusa.
+    const q = { price: 1, market_state: "CLOSED", as_of_date: "2026-12-31" };
+    expect(freschezza(q, new Date(2027, 0, 2, 12, 0))).toBe("chiusura");
+    expect(sedutaPiuVecchiaBuona(new Date(2026, 0, 19, 8, 0))).toBe("2026-01-15");
     expect(giornoDelPrezzo({ as_of_date: "2026-01-06" })).toBe("06/01");
     expect(giornoDelPrezzo({})).toBeNull();
   });

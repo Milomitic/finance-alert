@@ -10,7 +10,7 @@ import type {
 import type { PremarketMover } from "@/api/dashboard";
 import { AgendaCompatta } from "@/components/dashboard/AgendaCompatta";
 import { MarketBreadthBand } from "@/components/dashboard/MarketBreadthBand";
-import { MarketStateBadge, type MarketPhase } from "@/components/dashboard/MarketStateBadge";
+import type { MarketPhase } from "@/components/dashboard/MarketStateBadge";
 import { Card } from "@/components/ui/card";
 import { FlashValue } from "@/components/ui/FlashValue";
 import { NoValue } from "@/components/ui/no-value";
@@ -19,7 +19,7 @@ import { useLiveAssets, type LiveAsset } from "@/hooks/useLiveAssets";
 import { useFlipList } from "@/hooks/useFlipList";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
 import { freschezza, giornoDelPrezzo } from "@/lib/freschezza";
-import { faseMostrata } from "@/lib/marketPhase";
+import { PastigliaSessione } from "@/components/dashboard/PastigliaSessione";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useNowTick } from "@/hooks/useNowTick";
 import { usePremarketMovers } from "@/hooks/usePremarketMovers";
@@ -853,12 +853,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
   );
 
   const faseOrologio: MarketPhase = fase === "open" ? "open" : fase === "pre" ? "pre" : "closed";
-  // FA-225: la sessione la dice l'orologio, «LIVE» solo i dati: senza una
-  // quotazione niente pastiglia, con risposte vecchie «FERMO».
   const haQuotazioni = assets.some((a) => a.quote?.price != null && !a.quote.error);
-  const badge = faseOrologio !== "closed" && !haQuotazioni
-    ? null
-    : faseMostrata(faseOrologio, assetsQ.dataUpdatedAt, ora);
   const TITOLO: Record<UsPhase, string> = {
     pre: "Pre-market USA",
     open: "Wall Street aperta",
@@ -946,7 +941,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
                   porta gia' il suo glifo per la fase, e le due erano lo stesso
                   sole che sorge, due volte. */}
               <span className="text-lg font-bold tracking-tight sm:text-xl">{TITOLO[fase]}</span>
-              {badge && <MarketStateBadge phase={badge} fermoDa={badge === "stale" ? assetsQ.dataUpdatedAt : null} />}
+              <PastigliaSessione fase={faseOrologio} haQuotazioni={haQuotazioni} aggiornatoA={assetsQ.dataUpdatedAt} />
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
               <span className="tabular-nums" title="Ora di New York, cambi d'ora compresi">

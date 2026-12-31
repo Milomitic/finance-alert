@@ -6,8 +6,8 @@ import { NoValue } from "@/components/ui/no-value";
 import { hasValue } from "@/lib/hasValue";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { useLiveAssets, type LiveAsset } from "@/hooks/useLiveAssets";
-import { useNowTick } from "@/hooks/useNowTick";
-import { eFermo, oraBreve } from "@/lib/marketPhase";
+import { useFermo } from "@/hooks/useFermo";
+import { oraBreve } from "@/lib/marketPhase";
 import { formatLivello, formatVariazione } from "@/lib/marketNumber";
 import { cn } from "@/lib/utils";
 import { advanceScroll } from "@/lib/tickerScroll";
@@ -245,8 +245,7 @@ function TickerItem({ asset, copia, fermoDa }: {
 
 export function MarketTickerTape() {
   const q = useLiveAssets();
-  const adesso = useNowTick(15_000);
-  const fermoDa = eFermo(q.dataUpdatedAt, adesso) ? q.dataUpdatedAt : null;
+  const fermoDa = useFermo(q.dataUpdatedAt) ? q.dataUpdatedAt : null;
   // One rail width per N seconds — the same "duration" semantics the CSS had,
   // so the tuned desktop pace is unchanged. The phone window is ~5x narrower,
   // so the same pixel speed shows two tickers and a long wait; it read as

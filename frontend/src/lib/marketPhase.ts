@@ -24,10 +24,10 @@ export function eFermo(aggiornatoA: number | undefined, ora: number, sogliaS = F
   return !!aggiornatoA && ora - aggiornatoA > sogliaS * 1000;
 }
 
-/** La fase da dichiarare: col server che tace, «aperto» e «pre» diventano
- *  «fermo». A mercato chiuso il prezzo non doveva muoversi. */
-export function faseMostrata(fase: MarketPhase, aggiornatoA: number | undefined, ora: number): MarketPhase {
-  return (fase === "open" || fase === "pre") && eFermo(aggiornatoA, ora) ? "stale" : fase;
+/** La fase da dichiarare: col server che tace (`fermo`), «aperto» e «pre»
+ *  diventano «fermo». A mercato chiuso il prezzo non doveva muoversi. */
+export function faseMostrata(fase: MarketPhase, fermo: boolean): MarketPhase {
+  return (fase === "open" || fase === "pre") && fermo ? "stale" : fase;
 }
 
 /** «15:46», l'ora dell'ultima risposta buona. */
