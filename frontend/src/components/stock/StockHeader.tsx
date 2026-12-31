@@ -1,6 +1,7 @@
 import { Building2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { useFermo } from "@/hooks/useFermo";
 import type { OhlcvBar, Stock, StockKpis } from "@/api/types";
 import { MarketStateBadge } from "@/components/dashboard/MarketStateBadge";
 import { EtfMembershipStrip } from "@/components/stock/EtfMembershipChips";
@@ -129,6 +130,10 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
   // so it must not sit under a LIVE chip, and it must not silently look like
   // a normal market close either.
   const isStale = liveOk && live.data!.market_state === "STALE";
+  // FA-225: il server tace (guasto, sessione finita, niente rete) e il prezzo
+  // resta quello di prima: «LIVE» si spegne.
+  const taceIlServer = useFermo(live.dataUpdatedAt);
+  const fermo = liveOk && (isMarketOpen || isPremarket) && taceIlServer;
   // FA-180: finche' la prima quotazione non e' arrivata, l'ultima chiusura NON
   // si presenta come prezzo: in pre-market sarebbe un numero di ieri sotto
   // l'etichetta di oggi, sostituito qualche secondo dopo. Al suo posto uno
@@ -215,7 +220,14 @@ export function StockHeader({ stock, kpis, ohlcv, sotto, suEtoro }: Props) {
             {displayPrice != null && (
               <>
                 <div className="flex items-center gap-1.5 text-sm uppercase tracking-wide">
-                  {isMarketOpen ? (
+                  {fermo ? (
+                    <MarketStateBadge
+                      phase="stale"
+                      size="md"
+                      fermoDa={live.dataUpdatedAt}
+                      title="Il server non risponde: il prezzo è quello dell'ultima risposta"
+                    />
+                  ) : isMarketOpen ? (
                     <MarketStateBadge
                       phase="open"
                       size="md"

@@ -1,5 +1,6 @@
 import { History, Radio, Sunrise } from "lucide-react";
 
+import { oraBreve } from "@/lib/marketPhase";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,6 +46,7 @@ export function MarketStateBadge({
   className,
   title,
   pulsa = true,
+  fermoDa,
 }: {
   phase: MarketPhase;
   size?: BadgeSize;
@@ -54,6 +56,8 @@ export function MarketStateBadge({
   /** Il pallino pulsa. Sulla home solo quello della sessione: gli altri fermi,
    *  o la pagina ferma tiene acceso il processore (FA-222). */
   pulsa?: boolean;
+  /** L'ora dell'ultima risposta buona, quando e' il server a tacere. */
+  fermoDa?: number | null;
 }) {
   const sz = SIZE_MAP[size];
   if (phase === "open") {
@@ -108,7 +112,7 @@ export function MarketStateBadge({
         }
       >
         <History className={sz.icon} />
-        STALE
+        {fermoDa ? `FERMO · ${oraBreve(fermoDa)}` : "FERMO"}
       </span>
     );
   }
@@ -121,7 +125,7 @@ export function MarketStateBadge({
       )}
       title={title ?? "Mercati chiusi — mostro l'ultima chiusura disponibile"}
     >
-      Closed
+      Chiuso
     </span>
   );
 }

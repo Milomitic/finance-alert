@@ -6,6 +6,8 @@ import { NoValue } from "@/components/ui/no-value";
 import { hasValue } from "@/lib/hasValue";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { useLiveAssets, type LiveAsset } from "@/hooks/useLiveAssets";
+import { useFermo } from "@/hooks/useFermo";
+import { oraBreve } from "@/lib/marketPhase";
 import { formatLivello, formatVariazione } from "@/lib/marketNumber";
 import { cn } from "@/lib/utils";
 import { advanceScroll } from "@/lib/tickerScroll";
@@ -149,7 +151,12 @@ function fmtPct(v: number | null | undefined): string | null {
   return formatVariazione(v);
 }
 
-function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
+function TickerItem({ asset, copia, fermoDa }: {
+  asset: LiveAsset;
+  copia: boolean;
+  /** L'ora dell'ultima risposta buona, se il server tace da un po' (FA-225). */
+  fermoDa: number | null;
+}) {
   const q = asset.quote;
   const price = q?.price ?? null;
   const changePct = q?.change_pct ?? null;
@@ -198,7 +205,11 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
           When cash is closed but futures price is being shown, an
           amber "FUT" badge replaces the dot so the user understands
           the source. The two are mutually exclusive. */}
-      {isLive ? (
+      {isLive && fermoDa ? (
+        <span className="shrink-0 text-[0.6471rem] font-bold tabular-nums text-orange-700 dark:text-orange-300">
+          {oraBreve(fermoDa)}
+        </span>
+      ) : isLive ? (
         <span className="relative inline-flex h-1.5 w-1.5 shrink-0">
           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
         </span>
@@ -234,6 +245,7 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
 
 export function MarketTickerTape() {
   const q = useLiveAssets();
+  const fermoDa = useFermo(q.dataUpdatedAt) ? q.dataUpdatedAt : null;
   // One rail width per N seconds — the same "duration" semantics the CSS had,
   // so the tuned desktop pace is unchanged. The phone window is ~5x narrower,
   // so the same pixel speed shows two tickers and a long wait; it read as
@@ -266,7 +278,7 @@ export function MarketTickerTape() {
   const rail = (copia: boolean) => (
     <div className="ticker-track inline-flex items-center">
       {assets.map((a) => (
-        <TickerItem key={a.symbol} asset={a} copia={copia} />
+        <TickerItem key={a.symbol} asset={a} copia={copia} fermoDa={fermoDa} />
       ))}
     </div>
   );

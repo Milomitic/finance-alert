@@ -10,10 +10,12 @@ import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza } from "@/lib/freschezza";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { deriveMarketPhase } from "@/lib/marketPhase";
+import { useFermo } from "@/hooks/useFermo";
+import { deriveMarketPhase, faseMostrata } from "@/lib/marketPhase";
 import { fmtDollar, fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -95,6 +97,8 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
   const liveByTicker = useMemo(() => {
     const m = new Map<string, { price: number | null; change_pct: number | null; is_open: boolean }>();
     for (const q of liveQ.data?.quotes ?? []) {
+      // Di una seduta passata: valgono i numeri dell'istantanea.
+      if (freschezza(q) === "vecchia") continue;
       m.set(q.ticker, {
         price: q.price ?? null,
         change_pct: q.change_pct ?? null,
@@ -108,10 +112,11 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
   // Aggregate phase across the polled tickers → drives the LIVE/PRE/Closed
   // badge so the user knows whether the % is regular-session, pre-market,
   // or last EOD close.
-  const phase = useMemo(
+  const faseServer = useMemo(
     () => deriveMarketPhase((liveQ.data?.quotes ?? []).map((q) => q.market_state)),
     [liveQ.data],
   );
+  const phase = faseMostrata(faseServer, useFermo(liveQ.dataUpdatedAt));
 
   return (
     <Card className="h-full overflow-hidden">
@@ -124,7 +129,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
             label={isPhone ? "Volumi oggi" : "Volumi maggiori oggi"}
             right={
               <div className="flex items-center gap-2">
-                <MarketStateBadge phase={phase} pulsa={false} />
+                <MarketStateBadge phase={phase} pulsa={false} fermoDa={phase === "stale" && faseServer !== "stale" ? liveQ.dataUpdatedAt : null} />
                 <Segmentato<VolMode>
                   etichetta="Ordina per"
                   valore={mode}
@@ -157,7 +162,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
               const live = liveByTicker.get(r.ticker);
               const displayPrice = live?.price ?? r.last_close ?? null;
               const displayChange = live?.change_pct ?? r.change_pct ?? null;
-              const livePulse = !!live?.is_open && live?.price != null;
+              const livePulse = phase !== "stale" && !!live?.is_open && live?.price != null;
               // Both `top_volume` and `volume_spikes` rows carry these
               // (when using the new list). `volume_spikes` fallback has
               // vol_ratio but no vol_today — handle both shapes.

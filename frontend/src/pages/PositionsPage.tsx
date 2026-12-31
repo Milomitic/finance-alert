@@ -310,7 +310,7 @@ export default function PositionsPage() {
                                 className="ml-1 text-[0.6765rem] uppercase text-muted-foreground"
                                 title="Ultima chiusura giornaliera"
                               >
-                                eod
+                                chiusura
                               </span>
                             )}
                           </TableCell>

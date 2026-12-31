@@ -8,9 +8,12 @@ never blocks indefinitely, and there is always something to serve.
 """
 import importlib
 import time
+from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import event
 
+from app.models import OhlcvDaily, Stock
 from app.services import live_quote_l2, live_quote_service, yfinance_health
 from app.services.live_quote_service import LiveQuote
 
@@ -267,3 +270,79 @@ def test_without_a_budget_the_follower_keeps_the_generous_default():
         assert live_quote_service.get_quote("AAPL").price == 42.0
     finally:
         live_quote_service._fetch_fresh = original
+
+
+# ── FA-225: una quotazione salvata piu' vecchia della barra non si serve ────
+
+
+def _titolo_con_barra(db, ticker: str, giorno: date, chiusura: float) -> None:
+    s = Stock(ticker=ticker, exchange="NASDAQ", name=ticker)
+    db.add(s)
+    db.flush()
+    for d, c in ((giorno - timedelta(days=1), chiusura - 1), (giorno, chiusura)):
+        db.add(OhlcvDaily(stock_id=s.id, date=d, open=c, high=c, low=c, close=c, volume=1000))
+    db.commit()
+
+
+def _salva(ticker: str, giorno: date) -> None:
+    live_quote_service._L2_SNAPSHOT[ticker] = {
+        "price": 10.0, "prev_close": 9.0, "as_of_date": giorno.isoformat(),
+    }
+
+
+def test_salvata_piu_vecchia_della_barra_cede_alla_barra(db) -> None:
+    ieri = date.today() - timedelta(days=1)
+    _titolo_con_barra(db, "VECC", ieri, 50.0)
+    _salva("VECC", ieri - timedelta(days=8))
+    q = live_quote_service._warm_or_eod("VECC")
+    assert (q.price, q.as_of_date) == (50.0, ieri.isoformat())
+
+
+def test_vale_anche_per_le_copie_in_memoria(db) -> None:
+    ieri = date.today() - timedelta(days=1)
+    _titolo_con_barra(db, "MEMO", ieri, 50.0)
+    vecchia = LiveQuote(ticker="MEMO", price=10.0, as_of_date=(ieri - timedelta(days=8)).isoformat())
+    live_quote_service._CACHE["MEMO"] = vecchia
+    live_quote_service._LAST_LIVE["MEMO"] = vecchia
+    assert live_quote_service._warm_or_eod("MEMO").price == 50.0
+
+
+@pytest.mark.parametrize("scarto", [0, 1], ids=["della stessa seduta", "piu' recente"])
+def test_salvata_non_piu_vecchia_resta(db, scarto) -> None:
+    barra = date.today() - timedelta(days=2)
+    _titolo_con_barra(db, "FRES", barra, 50.0)
+    _salva("FRES", barra + timedelta(days=scarto))
+    assert live_quote_service._warm_or_eod("FRES").price == 10.0
+
+
+def test_senza_barre_o_fuori_catalogo_resta_la_salvata(db) -> None:
+    db.add(Stock(ticker="NOBR", exchange="NASDAQ", name="NOBR"))
+    db.commit()
+    for t in ("NOBR", "^FUORI"):
+        _salva(t, date.today() - timedelta(days=30))
+        assert live_quote_service._warm_or_eod(t).price == 10.0
+
+
+def test_un_giro_di_quotazioni_legge_le_barre_una_volta_sola(db) -> None:
+    """Il percorso e' quello che non deve mai bloccare: con un titolo alla volta
+    erano centinaia di letture, in serie e fuori dalla scadenza."""
+    # Tre giorni fa: a New York «oggi» puo' essere ancora ieri, e la seduta
+    # di oggi non si controlla.
+    ieri = date.today() - timedelta(days=3)
+    for t in ("AAA", "BBB", "CCC"):
+        _titolo_con_barra(db, t, ieri, 50.0)
+        _salva(t, ieri)
+    lette: list[str] = []
+
+    def annota(conn, cursor, statement, *_a):
+        lette.append(statement)
+
+    event.listen(db.get_bind(), "before_cursor_execute", annota)
+    try:
+        for t in ("AAA", "BBB", "CCC", "NONC", "AAA"):
+            if t == "NONC":
+                _salva(t, ieri)
+            assert live_quote_service._warm_or_eod(t).price == 10.0
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", annota)
+    assert len(lette) == 1

@@ -11,12 +11,14 @@ import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza } from "@/lib/freschezza";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useFlipList } from "@/hooks/useFlipList";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { completaMover, daLiveMover } from "@/lib/liveMovers";
 import { cn } from "@/lib/utils";
-import { deriveMarketPhase } from "@/lib/marketPhase";
+import { useFermo } from "@/hooks/useFermo";
+import { deriveMarketPhase, faseMostrata } from "@/lib/marketPhase";
 import { fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -409,7 +411,9 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
     >();
     const todayISO = new Date().toISOString().slice(0, 10);
     for (const q of liveQ.data?.quotes ?? []) {
-      if (q.change_pct != null) {
+      // Una quotazione di una seduta passata non sostituisce la variazione
+      // dell'istantanea, che e' piu' recente.
+      if (q.change_pct != null && freschezza(q) !== "vecchia") {
         const isOpen = q.market_state === "OPEN" || q.market_state === "PRE";
         map.set(q.ticker, {
           change_pct: q.change_pct,
@@ -517,10 +521,11 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
   // Aggregate market phase across the polled quotes → LIVE / PRE / Closed
   // badge. During pre-market the quotes carry market_state="PRE", so the
   // badge reads PRE and the user knows the % is the pre-open move.
-  const phase = useMemo(
+  const faseServer = useMemo(
     () => deriveMarketPhase((liveQ.data?.quotes ?? []).map((q) => q.market_state)),
     [liveQ.data],
   );
+  const phase = faseMostrata(faseServer, useFermo(liveQ.dataUpdatedAt));
 
   return (
     <Card className="h-full overflow-hidden">
@@ -531,7 +536,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
             label="I più mossi"
             right={
               <div className="flex items-center gap-2">
-                {liveActive ? <MarketStateBadge phase={phase} pulsa={false} /> : null}
+                {liveActive ? <MarketStateBadge phase={phase} pulsa={false} fermoDa={phase === "stale" && faseServer !== "stale" ? liveQ.dataUpdatedAt : null} /> : null}
                 <Segmentato<Window>
                   etichetta="Periodo"
                   valore={window}
@@ -585,7 +590,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
                           live={liveActive && liveMap.has(m.ticker)}
                           computedAt={computedAt}
                           livePrice={lq?.price ?? null}
-                          livePulse={!!lq?.is_open && lq?.price != null}
+                          livePulse={phase !== "stale" && !!lq?.is_open && lq?.price != null}
                           wide={stacked}
                         />
                       );
