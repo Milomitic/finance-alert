@@ -48,6 +48,12 @@ const { default: Fondo } = await import("./InstitutionalDetailPage");
 const { default: Macro } = await import("./MacroDetailPage");
 const { default: Posizioni } = await import("./PositionsPage");
 const { default: Studio } = await import("./StudioPage");
+const { SignalsView } = await import("@/components/alert/SignalsView");
+const { OutcomesView } = await import("@/components/alert/OutcomesView");
+const { SetupsView } = await import("@/components/setups/SetupsView");
+const { TopPicksCard } = await import("@/components/dashboard/TopPicksCard");
+const { SuiTuoiTitoliCard } = await import("@/components/dashboard/SuiTuoiTitoliCard");
+const { AnalystActionsCard } = await import("@/components/dashboard/AnalystActionsCard");
 
 interface Caso {
   nome: string;
@@ -263,5 +269,72 @@ describe("guasti parziali", () => {
     server.modo = "guasto";
     await ricarica(qc);
     expect(await screen.findByText(/Dati delle \d\d:\d\d/)).toBeInTheDocument();
+  });
+});
+
+/* Fetta 3: le viste dei segnali tengono le righe, le schede della home il
+ * contenuto (la riga «Dati delle» e' una sola per pagina, e in home c'e' gia'). */
+const VISTE: (Caso & { riga: boolean })[] = [
+  {
+    nome: "segnali", pagina: <SignalsView />, rotta: "/alerts", url: "/alerts", riga: true,
+    risposte: { "/api/alerts": { items: [], total: 4321, limit: 50, offset: 0 }, "/api/alerts/confluence": [], "/api/alerts/giornate-di-mercato": [] },
+    contenuto: /4321 segnali totali/,
+  },
+  {
+    nome: "esiti", pagina: <OutcomesView />, rotta: "/alerts", url: "/alerts", riga: true,
+    risposte: { "/api/alerts/plan-outcomes": {
+      items: [], total: 4321, has_more: false, counts_by_detector: {}, summary: null, open_excluded: 0, direction: [],
+    } },
+    contenuto: /Piani risolti — 4321|Piani risolti — 4\.321/,
+  },
+  {
+    nome: "setup", pagina: <SetupsView vista="formazione" />, rotta: "/alerts", url: "/alerts", riga: true,
+    risposte: {
+      "/api/setups": {
+        setups: [], total: 4321, counts_by_detector: {}, counts_by_condition: {},
+        stats: { total: 0, converted: 0, expired: 0, active: 0, active_bull: 0, active_bear: 0, closed: 0, by_detector: [],
+          converted_positive: 0, converted_negative: 0, converted_pending: 0, conversion_rate: null, avg_lead_days: null,
+          median_lead_days: null, lead_days_min: null, lead_days_max: null, median_excess_pct: null, median_return_pct: null },
+      },
+    },
+    contenuto: /4\.?321 in 0 condizioni/,
+  },
+  {
+    nome: "classifica", pagina: <TopPicksCard />, rotta: "/", url: "/", riga: false,
+    risposte: { "/api/scores/top": { items: [] } },
+    contenuto: /Nessun dato/,
+  },
+  {
+    nome: "sui tuoi titoli", pagina: <SuiTuoiTitoliCard />, rotta: "/", url: "/", riga: false,
+    risposte: { "/api/dashboard/sui-tuoi-titoli": { titoli: 0, trimestrali: [], analisti: [], notizie: [] } },
+    contenuto: /Comprimi/,
+  },
+  {
+    nome: "analisti", pagina: <AnalystActionsCard />, rotta: "/", url: "/", riga: false,
+    risposte: { "/api/dashboard/analyst-actions": [] },
+    contenuto: /Nessun cambio di rating/,
+  },
+];
+
+describe.each(VISTE)("$nome e aggiornamento fallito", (c) => {
+  it("con i dati in memoria il contenuto resta, senza riquadro d'errore", async () => {
+    server.risposte = c.risposte;
+    const qc = monta(c);
+    await screen.findAllByText(c.contenuto);
+    server.modo = "guasto";
+    await ricarica(qc);
+    if (c.riga) expect(await screen.findAllByText(/Dati delle \d\d:\d\d/)).toHaveLength(1);
+    expect(screen.getAllByText(c.contenuto).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Errore nel caricamento (dei segnali|degli esiti|dei setup|delle classifiche|dei tuoi titoli|delle azioni)/)).toBeNull();
+  });
+
+  it("senza dati il riquadro d'errore resta anche mentre riprova", async () => {
+    server.modo = "guasto";
+    const qc = monta(c);
+    const [riprova] = await screen.findAllByRole("button", { name: /Riprova/ });
+    server.modo = "in volo";
+    await ricarica(qc);
+    expect(riprova).toBeInTheDocument();
+    expect(riprova).toBeDisabled();
   });
 });

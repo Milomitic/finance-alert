@@ -8,6 +8,8 @@ import { SetupDetailDialog } from "@/components/setups/SetupDetailDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { statoStabile } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
 import SetupDetectorStats from "@/components/setups/SetupDetectorStats";
 import { SetupOutcomeList } from "@/components/setups/SetupOutcomeList";
@@ -341,7 +343,7 @@ export function SetupsView({ vista }: SetupsViewProps) {
   // mostrerebbe una fetta di mezzo di una popolazione diversa, senza che niente
   // lo dica.
   const offset = offsetDa(params.get("pagina"));
-  const q = useSetups(tone, ticker, view, { detector, sort, offset });
+  const q = statoStabile(useSetups(tone, ticker, view, { detector, sort, offset }));
   // Vero dal primo arrivo di dati in poi, per tutta la vita della vista: solo
   // il caricamento INIZIALE usa lo scheletro unico. Aggiornato in render e non
   // in un effect, come React documenta per lo stato che segue una prop.
@@ -540,6 +542,7 @@ export function SetupsView({ vista }: SetupsViewProps) {
         </label>
       </div>
 
+      <DatoFermo q={q} />
       <div>
         <div className="mb-3 flex items-center justify-between gap-3 flex-wrap">
           <SectionTitle

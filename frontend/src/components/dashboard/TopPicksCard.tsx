@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { RiskTier, TopPickItem } from "@/api/types";
 import { StockIdentity } from "@/components/dashboard/StockIdentity";
 import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useTopPicks } from "@/hooks/useTopPicks";
@@ -96,11 +97,11 @@ function RowSkeleton() {
 /* ─── Column ──────────────────────────────────────────────────────────── */
 
 function PicksColumn({ col }: { col: { key: ColumnKey; label: string } }) {
-  const q = useTopPicks({
+  const q = statoStabile(useTopPicks({
     category: "composite",
     risk: col.key,
     limit: ROW_LIMIT,
-  });
+  }));
   const items = q.data?.items ?? [];
   const isEmpty = !q.isLoading && items.length === 0;
 

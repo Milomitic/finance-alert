@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { api } from "@/api/client";
 
@@ -263,6 +264,7 @@ export function useSetups(
   return useQuery({
     queryKey: ["setups", tone ?? "all", ticker ?? "*", status,
                detector ?? "*", sort ?? "-", offset],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => {
       const p = new URLSearchParams();
       if (tone) p.set("tone", tone);

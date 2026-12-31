@@ -14,8 +14,26 @@ export function riprovaDaSola(query: { state: { error: unknown; errorUpdateCount
 /** Senza niente da mostrare e gia' fallita. Resta vero durante il nuovo
  *  tentativo, quando React Query torna «pending»: chi decide su `isLoading` o
  *  `isError` farebbe lampeggiare lo scheletro a ogni giro (FA-226). */
-export function fallitaSenzaDati(q: { data?: unknown; isError?: boolean; errorUpdateCount?: number }): boolean {
-  return q.data === undefined && (Boolean(q.isError) || (q.errorUpdateCount ?? 0) > 0);
+export function fallitaSenzaDati(q: Stato): boolean {
+  // Il segnaposto e' la risposta di un'altra domanda: non e' un dato proprio.
+  const propri = q.data !== undefined && !q.isPlaceholderData;
+  return !propri && (Boolean(q.isError) || (q.errorUpdateCount ?? 0) > 0);
+}
+
+type Stato = { data?: unknown; isError?: boolean; errorUpdateCount?: number; isPlaceholderData?: boolean };
+
+/** La query come la deve leggere una scheda (FA-226): `isError` vero solo se
+ *  non c'e' niente di suo da mostrare, e allora resta anche mentre riprova,
+ *  senza scheletro e senza le righe di un'altra domanda. Con dati propri un
+ *  aggiornamento fallito non e' un errore (lo dice `isRefetchError`). */
+export function statoStabile<Q extends Stato & { isLoading: boolean }>(q: Q): Q {
+  const fallita = fallitaSenzaDati(q);
+  return {
+    ...q,
+    data: fallita ? undefined : q.data,
+    isError: fallita,
+    isLoading: q.isLoading && !fallita,
+  };
 }
 
 /** Il predefinito di tutte le query: solo quelle CON dati. Senza, le schede che
