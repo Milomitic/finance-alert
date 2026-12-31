@@ -16,7 +16,7 @@ import type { LinePoint } from "@/lib/benchmarkOverlay";
 import type { SignalHoverItem } from "@/lib/signalMarkers";
 import { EDGE_MARGIN_BARS, defaultVisibleRange } from "@/lib/chartClamp";
 import { deveAprireLaFinestra } from "@/lib/chartInitialView";
-import { defaultVisibleBars, isIntraday } from "@/lib/timeframeZoom";
+import { defaultVisibleBars, isIntraday, larghezzaGrafico } from "@/lib/timeframeZoom";
 import { formatiOraDiBorsa, fusoDiverso } from "@/lib/asseTempo";
 import { coloriAssi, conAlfa, GIU, SU, temaScuroOra } from "@/lib/coloriGrafico";
 import { useAssiDelTema } from "@/hooks/useAssiDelTema";
@@ -78,6 +78,8 @@ interface Props {
   compareLabel?: string;
   /** Una riga per confronto disegnato: quanto ha fatto, e da che data. */
   confronti?: string[];
+  /** Quante barre mostra la finestra d'apertura appena messa. */
+  onApertura?: (barre: number | null) => void;
   /** Exposes the chart instance to the parent for PNG export. */
   chartApiRef?: MutableRefObject<IChartApi | null>;
   /** IANA timezone of the stock's exchange. Intraday axis + legend render in
@@ -94,6 +96,9 @@ interface Props {
 /** Price-series render style. "candle" is the OHLC default; "line" / "area"
  *  plot the close, for a cleaner read over long ranges. */
 export type ChartType = "candle" | "line" | "area";
+
+/** La scala dei prezzi a destra, per stimare l'area di disegno. */
+const SCALA_PREZZI_PX = 60;
 
 function dateToTime(d: string): UTCTimestamp {
   return (Date.parse(d) / 1000) as UTCTimestamp;
@@ -113,7 +118,7 @@ export function PriceChart({
   signalMarkers = [], signalsByTime, earningsMarkers = [],
   chartType = "candle",
   benchmarkLine = [], benchmarkColor = "#7c3aed", benchmarkLabel, chartApiRef,
-  compareLine = [], compareColor = "#ea580c", compareLabel, confronti,
+  compareLine = [], compareColor = "#ea580c", compareLabel, confronti, onApertura,
   exchangeTz = "UTC",
   eraseMode = false, onDeleteHorizontal, onDeleteTrend,
 }: Props) {
@@ -182,6 +187,10 @@ export function PriceChart({
   const compareRef = useRef<ISeriesApi<"Line"> | null>(null);
   const chartTypeRef = useRef<ChartType>(chartType);
   const onChartClickRef = useRef(onChartClick);
+  const onAperturaRef = useRef(onApertura);
+  useEffect(() => {
+    onAperturaRef.current = onApertura;
+  }, [onApertura]);
   // Erase-mode state kept in refs so the mount-once click handler hit-tests
   // against the LIVE drawings + callbacks.
   const eraseRef = useRef(eraseMode);
@@ -526,7 +535,13 @@ export function PriceChart({
     if (!ts) return;
     if (!deveAprireLaFinestra(finestraPer.current, serie, ohlcv.length)) return;
     finestraPer.current = serie;
-    const rest = defaultVisibleRange(ohlcv.length, defaultVisibleBars(timeframe));
+    // Al primo caricamento, con autoSize, il grafico puo' non sapere ancora
+    // quanto e' largo: si misura il riquadro, meno la scala dei prezzi.
+    const larghezza = larghezzaGrafico(chartRef.current)
+      ?? Math.max(0, (containerRef.current?.clientWidth ?? 0) - SCALA_PREZZI_PX);
+    const barre = defaultVisibleBars(timeframe, larghezza);
+    onAperturaRef.current?.(barre);
+    const rest = defaultVisibleRange(ohlcv.length, barre);
     if (rest) ts.setVisibleLogicalRange(rest as never);
     else ts.fitContent();
   }, [ohlcv, timeframe, serie]);

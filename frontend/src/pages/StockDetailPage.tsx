@@ -15,7 +15,7 @@ import { defaultVisibleRange } from "@/lib/chartClamp";
 import { serieVisibile } from "@/lib/chartInitialView";
 import { DEFAULT_RANGE, resolveRange, writeRange } from "@/lib/chartPrefs";
 import { downloadChartPng } from "@/lib/chartExport";
-import { defaultVisibleBars } from "@/lib/timeframeZoom";
+import { defaultVisibleBars, larghezzaGrafico } from "@/lib/timeframeZoom";
 import { schedeDelTitolo } from "@/lib/schedeStrumento";
 import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { useMarketDetail } from "@/hooks/useMarketDetail";
@@ -206,7 +206,7 @@ export default function StockDetailPage() {
   const resetZoom = useCallback(() => {
     const ts = chartApiRef.current?.timeScale();
     if (!ts) return;
-    const rest = defaultVisibleRange(mergedOhlcv.length, defaultVisibleBars(range));
+    const rest = defaultVisibleRange(mergedOhlcv.length, defaultVisibleBars(range, larghezzaGrafico(chartApiRef.current)));
     if (rest) ts.setVisibleLogicalRange(rest as never);
     else ts.fitContent();
   }, [mergedOhlcv.length, range]);
@@ -221,7 +221,7 @@ export default function StockDetailPage() {
         const chart = chartApiRef.current;
         const i = alertBarIndex(mergedOhlcv, a);
         if (!chart || i === null) return;
-        const meta = Math.round((defaultVisibleBars(range) ?? mergedOhlcv.length) / 2);
+        const meta = Math.round((defaultVisibleBars(range, larghezzaGrafico(chart)) ?? mergedOhlcv.length) / 2);
         chart.timeScale().setVisibleLogicalRange({ from: i - meta, to: i + meta } as never);
         // Il grafico e la scheda dei segnali non stanno nella stessa
         // schermata: misurato nel collaudo in browser (2026-09-16), a 375px il
@@ -235,7 +235,9 @@ export default function StockDetailPage() {
   );
   const benchmarkDetail = useMarketDetail(benchmark, range);
   // Le barre con cui il grafico si apre: la base dei confronti sta li' dentro.
-  const barreInVista = defaultVisibleBars(range);
+  // Le dice il grafico quando apre la finestra: su telefono sono meno (FA-223).
+  const [barreAperte, setBarreAperte] = useState<number | null>();
+  const barreInVista = barreAperte === undefined ? defaultVisibleBars(range) : barreAperte;
   // Le due serie devono essere della STESSA durata: durante un cambio (o se e'
   // fallito) una delle due ha ancora le barre di prima, e le percentuali in
   // legenda sarebbero di due scale diverse.
@@ -658,6 +660,7 @@ export default function StockDetailPage() {
                   benchmarkLabel={benchmarkLabel}
                   compareLine={confrontoTitolo.punti}
                   confronti={vociConfronto}
+                  onApertura={setBarreAperte}
                   compareLabel={compareTicker || undefined}
                   chartApiRef={chartApiRef}
                   eraseMode={mode === "erase"}

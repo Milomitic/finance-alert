@@ -95,4 +95,21 @@ describe("PriceChart, righe e finestra", () => {
     render(grafico(12));
     expect(stato.fuoriScala).toBe(2);
   });
+
+  it("in un riquadro stretto apre meno candele e lo dice alla pagina", () => {
+    azzera();
+    const largo = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(308);
+    const tante = Array.from({ length: 400 }, (_, i) => ({
+      ...barre[0], date: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10),
+    }));
+    const aperture: (number | null)[] = [];
+    render(
+      <PriceChart ohlcv={tante} serie="XXX|1d" currency="USD" indicators={vuoti} styles={stili}
+        priceAlerts={[]} horizontalDrawings={[]} timeframe="1d" exchangeTz="UTC"
+        onApertura={(n) => aperture.push(n)} />,
+    );
+    largo.mockRestore();
+    expect(aperture).toEqual([82]);
+    expect(stato.finestre).toEqual([defaultVisibleRange(400, 82)]);
+  });
 });
