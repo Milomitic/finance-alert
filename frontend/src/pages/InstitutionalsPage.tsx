@@ -56,15 +56,15 @@ function TickerNameCell({
   // better than dead text in the table.
   const isPlaceholder = ticker.startsWith("CUSIP:");
   const inner = (
-    <span className="inline-flex items-center gap-2 min-w-0">
+    <span className="inline-flex items-center gap-2 min-w-0 max-sm:flex">
       <StockLogo ticker={ticker} size="xs" />
       <span className="min-w-0">
-        <span className="block text-sm font-bold tabular-nums leading-tight">
+        <span className="block text-sm font-bold tabular-nums leading-tight max-sm:truncate">
           {ticker}
         </span>
         {name && (
           <span
-            className="block text-[0.7059rem] text-muted-foreground truncate leading-tight max-w-[180px] max-sm:max-w-[6.5rem]"
+            className="block text-[0.7059rem] text-muted-foreground truncate leading-tight max-w-[180px] max-sm:max-w-none"
             title={name}
           >
             {name}
@@ -143,7 +143,9 @@ function MostPickedRow({ row }: { row: TickerAggregate }) {
   // TopPicksCard pattern.
   return (
     <tr className="hover:bg-muted/30">
-      <td className="px-1.5 py-2 sm:px-2">
+      {/* Su telefono la colonna prende lo spazio che resta e il nome si tronca
+          li': con un tetto fisso la larghezza dipendeva dai caratteri (FA-222). */}
+      <td className="px-1.5 py-2 max-sm:w-full max-sm:max-w-0 sm:px-2">
         <TickerNameCell ticker={row.ticker} name={row.company_name} />
       </td>
       <td className="px-1.5 py-2 text-right tabular-nums font-semibold sm:px-2">
