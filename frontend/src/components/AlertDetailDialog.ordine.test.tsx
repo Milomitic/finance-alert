@@ -108,3 +108,29 @@ describe("AlertDetailDialog — «Apri l'altro»", () => {
     }
   });
 });
+
+describe("AlertDetailDialog — un piano già chiuso non si traccia", () => {
+  const chiuso = (esito: string) => ({
+    esito, resolved_date: "2026-03-09", entry_date: "2026-03-02", entry: 100, stop: 90,
+    tp1: 120, tp2: 130, r: 10, r_multiple: -1, bars_to_outcome: 5, horizon_days: 21,
+    mae_r: 1.1, mfe_r: 0.2, tp2_reached: false, stop_hit_date: null, tp1_hit_date: null, tp2_hit_date: null,
+  });
+
+  it.each([
+    ["stop", "allo stop"], ["tp1", "al target"], ["scaduto", "a orizzonte scaduto"],
+    ["ambigua", "con stop e target nella stessa seduta"],
+  ])("chiuso con %s", (esito, come) => {
+    monta({ plan: chiuso(esito) });
+    expect(screen.getByTestId("piano-chiuso").textContent).toBe(
+      `Piano chiuso il 9 mar ${come}. I livelli qui sopra sono quelli di allora.`,
+    );
+    expect(screen.getByText("Piano operativo di allora")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Traccia trade/ })).toBeNull();
+  });
+
+  it("col piano aperto il modulo c'è", () => {
+    monta();
+    expect(screen.getByRole("button", { name: /Traccia trade/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("piano-chiuso")).toBeNull();
+  });
+});

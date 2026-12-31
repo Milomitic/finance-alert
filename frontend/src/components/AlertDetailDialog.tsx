@@ -68,7 +68,7 @@ import {
 import { cn } from "@/lib/utils";
 import { urlDopoSegnale } from "@/lib/studio";
 import { conLivelloDelPiano } from "@/lib/annotazioni";
-import { ESITO_META, formatR } from "@/lib/planOutcome";
+import { ESITO_META, formatR, giornoBreve } from "@/lib/planOutcome";
 import { ingressiDelPiano, pianoDelSegnale } from "@/lib/tradePlaybook";
 import { RigaConflitto } from "@/components/alert/SegnaleInConflitto";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -176,6 +176,11 @@ function SnapshotRow({
     </div>
   );
 }
+
+const CHIUSO_COME: Record<string, string> = {
+  stop: "allo stop", tp1: "al target", tp2: "al target",
+  scaduto: "a orizzonte scaduto", ambigua: "con stop e target nella stessa seduta",
+};
 
 const spazioGrafico = <div data-testid="spazio-grafico" className="aspect-[680/264] w-full" />;
 
@@ -555,13 +560,13 @@ export function AlertDetailDialog({ alert, onClose, onLascia, onApriAltro, chart
           return (
             <div className="px-5 pt-2 pb-4">
               <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
-                Piano operativo
+                Piano operativo{alert.plan ? " di allora" : ""}
               </div>
               {pb ? (
                 <>
                   <PlaybookView playbook={pb} currency={alert.currency ?? null} />
                   {/* Quanto costa davvero su eToro, con la leva del conto (FA-126). */}
-                  {alert.ticker && (
+                  {alert.ticker && !alert.plan && (
                     <div className="mt-2">
                       <CostiEtoroPiano ticker={alert.ticker} playbook={pb} />
                     </div>
@@ -569,8 +574,16 @@ export function AlertDetailDialog({ alert, onClose, onLascia, onApriAltro, chart
                   {/* B3-6: persiste entry/stop/target del piano come
                       posizione tracciata (P&L live + chiusura automatica
                       su stop/target). Prefill dal playbook + alert_id. */}
-                  {alert.ticker && (
+                  {/* A piano chiuso i livelli sono storia: tracciarli aprirebbe
+                      una posizione con un ingresso mai avuto (FA-228). */}
+                  {alert.plan && (
+                    <p data-testid="piano-chiuso" className="mt-2 text-xs text-muted-foreground">
+                      Piano chiuso il {giornoBreve(alert.plan.resolved_date)} {CHIUSO_COME[alert.plan.esito] ?? ""}. I livelli qui sopra sono quelli di allora.
+                    </p>
+                  )}
+                  {alert.ticker && !alert.plan && (
                     <TrackTradeForm
+                      currency={alert.currency ?? null}
                       key={alert.id}
                       ticker={alert.ticker}
                       alertId={alert.id}
