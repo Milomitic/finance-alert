@@ -77,8 +77,8 @@ export function useMarketDetail(symbol: string, range: string = "1y") {
       );
       return riespandiIndicatori(corpo, corpo.bars);
     },
-    // Cambiando durata restano le barre di prima, non la pagina di caricamento
-    // (che riportava in cima). Solo per lo stesso strumento (FA-223).
+    // Cambiando durata restano le barre di prima, non la pagina di caricamento.
+    // Solo per lo stesso strumento (FA-223).
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === symbol ? prev : undefined),
     staleTime: 60_000,
     enabled: !!symbol,

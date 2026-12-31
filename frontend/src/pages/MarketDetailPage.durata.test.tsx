@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigationType } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 /* FA-223: cambiando durata la pagina dell'indice tornava allo scheletro (e in
@@ -74,5 +74,23 @@ describe("MarketDetailPage al cambio di durata", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("del grafico a 1G");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nasdaq Composite");
     expect(screen.getByTitle("candele settimanali")).toBeInTheDocument();
+  });
+
+  it("scegliere una durata non aggiunge una voce di cronologia (la pagina non torna in cima)", () => {
+    stato.fase = "buono";
+    let tipo = "";
+    function Spia() {
+      tipo = useNavigationType();
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/markets/%5EIXIC"]}>
+        <Spia />
+        <Routes><Route path="/markets/:symbol" element={<Pagina />} /></Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTitle("candele settimanali"));
+    expect(screen.getByTitle("candele settimanali")).toHaveAttribute("aria-pressed", "true");
+    expect(tipo).toBe("REPLACE");
   });
 });

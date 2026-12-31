@@ -328,7 +328,9 @@ export default function MarketDetailPage() {
           <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
             <RangeSelector
               value={range}
-              onChange={(r) => setSearchParams({ range: r })}
+              // `replace`: con una voce di cronologia nuova lo scorrimento torna a
+              // zero, come nella scheda titolo (FA-223).
+              onChange={(r) => setSearchParams({ range: r }, { replace: true })}
             />
             <PulsanteStrumenti aperto={strumentiAperti} onCambia={() => setStrumentiAperti((o) => !o)} />
             <div className={cn(strumentiAperti ? "flex w-full" : "hidden", "sm:flex sm:w-auto items-center gap-2 flex-wrap")}>

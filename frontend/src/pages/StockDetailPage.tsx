@@ -236,9 +236,15 @@ export default function StockDetailPage() {
   const benchmarkDetail = useMarketDetail(benchmark, range);
   // Le barre con cui il grafico si apre: la base dei confronti sta li' dentro.
   const barreInVista = defaultVisibleBars(range);
+  // Le due serie devono essere della STESSA durata: durante un cambio (o se e'
+  // fallito) una delle due ha ancora le barre di prima, e le percentuali in
+  // legenda sarebbero di due scale diverse.
+  const titoloIndietro = detail.isPlaceholderData || graficoFallito;
+  const barreIndice = benchmark && !titoloIndietro && !benchmarkDetail.isPlaceholderData
+    ? benchmarkDetail.data?.bars : undefined;
   const confrontoIndice = useMemo(
-    () => rebaseConfronto(mergedOhlcv, benchmark ? benchmarkDetail.data?.bars ?? [] : [], barreInVista),
-    [benchmark, mergedOhlcv, benchmarkDetail.data?.bars, barreInVista],
+    () => rebaseConfronto(mergedOhlcv, barreIndice ?? [], barreInVista),
+    [mergedOhlcv, barreIndice, barreInVista],
   );
   const benchmarkLabel = BENCHMARKS.find((b) => b.symbol === benchmark)?.label;
   // Multi-ticker compare: overlay another stock, rebased the same way. Its
@@ -246,17 +252,19 @@ export default function StockDetailPage() {
   // a ticker is entered).
   const [compareTicker, setCompareTicker] = useState("");
   const compareDetail = useStockDetail(compareTicker, range, !!compareTicker);
+  const barreConfronto = compareTicker && !titoloIndietro && !compareDetail.isPlaceholderData
+    ? compareDetail.data?.ohlcv : undefined;
   const confrontoTitolo = useMemo(
-    () => rebaseConfronto(mergedOhlcv, compareTicker ? compareDetail.data?.ohlcv ?? [] : [], barreInVista),
-    [compareTicker, mergedOhlcv, compareDetail.data?.ohlcv, barreInVista],
+    () => rebaseConfronto(mergedOhlcv, barreConfronto ?? [], barreInVista),
+    [mergedOhlcv, barreConfronto, barreInVista],
   );
   const vociConfronto = [
     voceConfronto(benchmarkLabel ?? benchmark, ticker.toUpperCase(), confrontoIndice),
     voceConfronto(compareTicker, ticker.toUpperCase(), confrontoTitolo),
   ].filter((v): v is string => v !== null);
   const avvisiConfronto = [
-    benchmark ? avvisoConfronto(benchmarkLabel ?? benchmark, benchmarkDetail, confrontoIndice.punti.length) : null,
-    compareTicker ? avvisoConfronto(compareTicker, compareDetail, confrontoTitolo.punti.length) : null,
+    benchmark && !titoloIndietro ? avvisoConfronto(benchmarkLabel ?? benchmark, benchmarkDetail, confrontoIndice.punti.length) : null,
+    compareTicker && !titoloIndietro ? avvisoConfronto(compareTicker, compareDetail, confrontoTitolo.punti.length) : null,
   ].filter((v) => v !== null);
 
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
@@ -465,7 +473,7 @@ export default function StockDetailPage() {
               resterebbe con la meta' sinistra vuota. */}
           {oltreFhd && (
             <div className="flex-1 min-h-[220px]">
-              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={grafico} />
+              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
             </div>
           )}
         </div>
@@ -793,7 +801,7 @@ export default function StockDetailPage() {
             can never collapse to zero. */}
         <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
           <div className="lg:h-auto lg:flex-1 lg:min-h-[220px]">
-            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={grafico} />
+            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
           </div>
         </div>
       </div>

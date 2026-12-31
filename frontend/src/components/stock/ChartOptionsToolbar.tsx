@@ -108,7 +108,7 @@ export function ChartOptionsToolbar({
           </button>
         )}
       </div>
-      {avvisi.map((a) => (
+      {[...new Map(avvisi.map((a) => [a.testo, a])).values()].map((a) => (
         <span key={a.testo} role="status" className={cn("text-xs", a.errore ? "text-destructive" : "text-muted-foreground")}>
           {a.testo}
         </span>

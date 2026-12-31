@@ -116,10 +116,10 @@ export interface AvvisoConfronto {
  *  inesistente (404) si nomina; ogni altro guasto non accusa il ticker. */
 export function avvisoConfronto(
   nome: string,
-  q: { isLoading: boolean; error: unknown; data: unknown },
+  q: { isLoading: boolean; error: unknown; data: unknown; isPlaceholderData?: boolean },
   punti: number,
 ): AvvisoConfronto | null {
-  if (q.isLoading) return { testo: `Carico ${nome}…`, errore: false };
+  if (q.isLoading || q.isPlaceholderData) return { testo: `Carico ${nome}…`, errore: false };
   if (q.error instanceof ApiError && q.error.status === 404) {
     return { testo: `Titolo ${nome} non trovato`, errore: true };
   }

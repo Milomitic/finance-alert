@@ -14,6 +14,9 @@ const stato = vi.hoisted(() => ({
   inCorso: false,
   giro: 0,
   fallito: false,
+  indiceVecchio: false,
+  confronti: [] as string[],
+  quotazioni: 0,
   nascite: { prezzo: [] as (string | null)[], rsi: [] as (string | null)[], macd: [] as (string | null)[] },
 }));
 
@@ -21,7 +24,8 @@ const vuoto = () => null;
 
 /** Finto grafico: annota la serie con cui NASCE. */
 function finto(quale: "prezzo" | "rsi" | "macd") {
-  return function Finto({ serie }: { serie: string | null }) {
+  return function Finto({ serie, confronti }: { serie: string | null; confronti?: string[] }) {
+    if (confronti) stato.confronti = confronti;
     useEffect(() => {
       stato.nascite[quale].push(serie);
       // Solo al montaggio: e' cio' che si sta contando.
@@ -36,6 +40,21 @@ vi.mock("@/components/stock/RsiPanel", () => ({ RsiPanel: finto("rsi") }));
 vi.mock("@/components/stock/MacdPanel", () => ({ MacdPanel: finto("macd") }));
 
 const punto = [{ date: "2026-01-14", value: 50 }];
+const indice = { bars: [{ date: "2026-01-14", close: 100 }, { date: "2026-01-15", close: 102 }] };
+vi.mock("@/hooks/useMarketDetail", () => ({
+  useMarketDetail: (simbolo: string) => ({
+    data: simbolo ? indice : undefined, isLoading: false, error: null,
+    isPlaceholderData: stato.indiceVecchio,
+  }),
+}));
+const innesti = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/hooks/useLiveQuote", () => ({ useLiveQuote: () => ({ data: { price: 99 } }) }));
+vi.mock("@/lib/liveOhlcvMerge", () => ({
+  mergeLiveQuoteIntoOhlcv: (barre: unknown, quotazione: unknown) => {
+    innesti.push(quotazione);
+    return barre;
+  },
+}));
 const dettaglio = {
   stock: { id: 1, ticker: "XXX", name: "Prova", currency: "USD", instrument_type: "equity" },
   kpis: { last_close: 11 },
@@ -146,5 +165,39 @@ describe("StockDetailPage — i grafici al cambio di durata", () => {
     rerender(albero());
     expect(screen.queryByRole("alert")).toBeNull();
     expect(stato.nascite.prezzo).toHaveLength(1);
+  });
+
+  function monta() {
+    const client = new QueryClient();
+    const albero = () => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/stocks/XXX?range=1w"]}>
+          <Routes><Route path="/stocks/:ticker" element={<Pagina />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(albero());
+    return () => rerender(albero());
+  }
+
+  it("scrive il confronto in legenda, ma non con barre di un'altra durata", () => {
+    Object.assign(stato, { attesa: false, fallito: false, indiceVecchio: false });
+    const ridisegna = monta();
+    fireEvent.change(screen.getByLabelText("Benchmark"), { target: { value: "^GSPC" } });
+    expect(stato.confronti).toEqual(["S&P 500 +2,0% · XXX +4,8% dal 14/01/26"]);
+
+    stato.indiceVecchio = true;
+    ridisegna();
+    expect(stato.confronti).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("Carico S&P 500…");
+  });
+
+  it("con la durata in errore non innesta la quotazione nelle barre di prima", () => {
+    Object.assign(stato, { attesa: false, fallito: false });
+    const ridisegna = monta();
+    expect(innesti.at(-1)).toEqual({ price: 99 });
+    stato.fallito = true;
+    ridisegna();
+    expect(innesti.at(-1)).toBeUndefined();
   });
 });
