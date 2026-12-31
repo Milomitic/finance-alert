@@ -15,7 +15,7 @@ import { defaultVisibleRange } from "@/lib/chartClamp";
 import { serieVisibile } from "@/lib/chartInitialView";
 import { DEFAULT_RANGE, resolveRange, writeRange } from "@/lib/chartPrefs";
 import { downloadChartPng } from "@/lib/chartExport";
-import { defaultVisibleBars, larghezzaGrafico } from "@/lib/timeframeZoom";
+import { defaultVisibleBars } from "@/lib/timeframeZoom";
 import { schedeDelTitolo } from "@/lib/schedeStrumento";
 import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { useMarketDetail } from "@/hooks/useMarketDetail";
@@ -197,6 +197,9 @@ export default function StockDetailPage() {
   // price so the divergence reads as relative performance.
   const [benchmark, setBenchmark] = useState(""); // "" = no overlay
   const chartApiRef = useRef<IChartApi | null>(null);
+  // Le dice il grafico quando apre la finestra: su telefono sono meno (FA-223).
+  const [barreAperte, setBarreAperte] = useState<number | null>();
+  const barreInVista = barreAperte === undefined ? defaultVisibleBars(range) : barreAperte;
   /* Riporta la vista dove il grafico si apre. Usa `defaultVisibleRange`, cioe
    * LA STESSA funzione dell'effetto di caricamento: un reset che atterra dove
    * il grafico non parte mai non e un reset.
@@ -206,10 +209,10 @@ export default function StockDetailPage() {
   const resetZoom = useCallback(() => {
     const ts = chartApiRef.current?.timeScale();
     if (!ts) return;
-    const rest = defaultVisibleRange(mergedOhlcv.length, defaultVisibleBars(range, larghezzaGrafico(chartApiRef.current)));
+    const rest = defaultVisibleRange(mergedOhlcv.length, barreInVista);
     if (rest) ts.setVisibleLogicalRange(rest as never);
     else ts.fitContent();
-  }, [mergedOhlcv.length, range]);
+  }, [mergedOhlcv.length, barreInVista]);
   /* FA-066 — «Mostra sul grafico» dal dialogo di un segnale. La barra viene da
    * `alertBarIndex`, cioe' la stessa regola che posa la freccia; la finestra e'
    * larga quanto quella d'apertura del timeframe, cosi' il segnale si legge
@@ -221,7 +224,7 @@ export default function StockDetailPage() {
         const chart = chartApiRef.current;
         const i = alertBarIndex(mergedOhlcv, a);
         if (!chart || i === null) return;
-        const meta = Math.round((defaultVisibleBars(range, larghezzaGrafico(chart)) ?? mergedOhlcv.length) / 2);
+        const meta = Math.round((barreInVista ?? mergedOhlcv.length) / 2);
         chart.timeScale().setVisibleLogicalRange({ from: i - meta, to: i + meta } as never);
         // Il grafico e la scheda dei segnali non stanno nella stessa
         // schermata: misurato nel collaudo in browser (2026-09-16), a 375px il
@@ -231,13 +234,10 @@ export default function StockDetailPage() {
         chart.chartElement().scrollIntoView({ block: "nearest", behavior: "smooth" });
       },
     }),
-    [mergedOhlcv, range],
+    [mergedOhlcv, barreInVista],
   );
   const benchmarkDetail = useMarketDetail(benchmark, range);
   // Le barre con cui il grafico si apre: la base dei confronti sta li' dentro.
-  // Le dice il grafico quando apre la finestra: su telefono sono meno (FA-223).
-  const [barreAperte, setBarreAperte] = useState<number | null>();
-  const barreInVista = barreAperte === undefined ? defaultVisibleBars(range) : barreAperte;
   // Le due serie devono essere della STESSA durata: durante un cambio (o se e'
   // fallito) una delle due ha ancora le barre di prima, e le percentuali in
   // legenda sarebbero di due scale diverse.
