@@ -291,9 +291,9 @@ function HomePageContent() {
             alertsPrev24h={summaryData.kpis.alerts_prev_24h}
           />
         </div>
-      ) : summary.isLoading ? (
+      ) : summary.isLoading && !summary.errorUpdateCount ? (
         <AlertsPanelSkeleton />
-      ) : summary.isError ? (
+      ) : summary.isError || summary.errorUpdateCount ? (
         /* Spariva. In un'app che si chiama finance-ALERT il pannello dei
            segnali cadeva su `null` quando la fetch falliva: nessun messaggio,
            nessun retry, nessuno spazio vuoto — si leggeva come "oggi non c'e'
@@ -414,7 +414,7 @@ function HomePageContent() {
             <MarketEventsRail movers={mercato.movers} />
           </div>
         </div>
-      ) : market.isLoading ? (
+      ) : market.isLoading && !mercatoFallito ? (
         <SpotlightRowSkeleton />
       ) : null}
       {/* Lower row: breadth matrix (bottom-left, wide 2fr) + RSI + Sectors.
@@ -444,7 +444,7 @@ function HomePageContent() {
           </div>
           <div className="lg:h-[440px] dense-3:h-full min-h-0"><SectorsHeatmapCard sectors={mercato.sectors} /></div>
         </div>
-      ) : market.isLoading ? (
+      ) : market.isLoading && !mercatoFallito ? (
         <BreadthRowSkeleton />
       ) : null}
       {/* Alerts (left) + Top Picks (right) on the same row. The two are

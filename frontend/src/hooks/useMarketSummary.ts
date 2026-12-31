@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { riprovaDaSola } from "@/lib/query-client";
+
 import { market } from "@/api/market";
 
 /** Riepilogo di mercato. `enabled` esiste per un motivo misurato: il payload
@@ -17,7 +19,8 @@ export function useMarketSummary({ enabled = true }: { enabled?: boolean } = {})
     // completes. useScanStatus invalidates ["dashboard"] on that transition, so
     // the old 30s background poll on every page (incl. hidden tabs) was pure
     // waste. Keep a long foreground-only safety net + refetch on tab focus.
-    refetchInterval: 5 * 60_000,
+    // In errore riprova presto, o la pagina tornerebbe dopo cinque minuti.
+    refetchInterval: (q) => riprovaDaSola(q) || 5 * 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     staleTime: 60_000,

@@ -1,6 +1,7 @@
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 
 import { stocks } from "@/api/stocks";
+import { riprovaDaSola } from "@/lib/query-client";
 
 /**
  * Stock-detail query. Two trade-offs encoded here:
@@ -34,6 +35,7 @@ export function useStockDetail(ticker: string, range: string = "1y", enabled = t
         Array.isArray(prevKey) && prevKey.length >= 2 ? prevKey[1] : undefined;
       return prevTicker === ticker ? prev : undefined;
     },
+    refetchInterval: riprovaDaSola,
     staleTime: 30_000,
   });
 }

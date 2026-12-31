@@ -105,7 +105,10 @@ export default function StockDetailPage() {
   // Se la durata nuova fallisce la pagina resta su cio' che aveva; l'errore sta
   // nel riquadro del grafico (FA-223).
   const dati = useUltimoBuono(ticker, detail.data, detail.isPlaceholderData);
-  const graficoFallito = detail.isError && detail.data === undefined;
+  // Anche durante un nuovo tentativo della durata fallita: senza, le barre di
+  // prima ricomparirebbero a ogni giro.
+  const graficoFallito = (detail.isError && detail.data === undefined)
+    || (detail.isPlaceholderData && (detail.errorUpdateCount ?? 0) > 0);
   // Fra i recenti (FA-112) solo quando il titolo esiste davvero: un indirizzo
   // sbagliato non deve finire nella lista della home e della ricerca.
   const caricato = detail.data !== undefined;

@@ -11,11 +11,18 @@ export function riprovaDaSola(query: { state: { error: unknown; errorUpdateCount
   return errorUpdateCount <= 1 ? 15_000 : errorUpdateCount === 2 ? 30_000 : 60_000;
 }
 
+/** Il predefinito di tutte le query: solo quelle CON dati. Senza, le schede che
+ *  decidono con `isLoading` tornerebbero allo scheletro a ogni tentativo; le
+ *  pagine che tengono il riquadro d'errore lo chiedono da sole. */
+export function riprovaSeHaDati(query: { state: { error: unknown; errorUpdateCount: number; data?: unknown } }) {
+  return query.state.data === undefined ? false : riprovaDaSola(query);
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      refetchInterval: riprovaDaSola,
+      refetchInterval: riprovaSeHaDati,
       staleTime: 30_000,
       refetchOnWindowFocus: false,
       /* Quanto a lungo i dati di una query SMONTATA restano in cache.

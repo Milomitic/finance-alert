@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
-import { riprovaDaSola } from "@/lib/query-client";
+import { queryClient, riprovaDaSola, riprovaSeHaDati } from "@/lib/query-client";
 
 /* FA-226: un aggiornamento fallito toglieva dalla home tutto il mercato. */
 
@@ -62,7 +62,7 @@ describe("home e aggiornamento fallito", () => {
     };
     monta();
     expect(await screen.findByText("mercato presente")).toBeInTheDocument();
-    expect(screen.getByText(/Dati delle 14:46/)).toBeInTheDocument();
+    expect(screen.getByText(/Dati delle 14:46 del 14\/01/)).toBeInTheDocument();
     expect(screen.queryByText(/Errore nel caricamento del riepilogo/)).toBeNull();
   });
 
@@ -87,5 +87,11 @@ describe("la query in errore riprova da sola", () => {
     expect(riprovaDaSola(q(new ApiError(401, "x")))).toBe(false);
     expect(riprovaDaSola(q(new ApiError(404, "x")))).toBe(false);
     expect(riprovaDaSola(q(null))).toBe(false);
+  });
+
+  it("il client usa il predefinito, che senza dati non riprova", () => {
+    expect(queryClient.getDefaultOptions().queries?.refetchInterval).toBe(riprovaSeHaDati);
+    expect(riprovaSeHaDati(q(new ApiError(503, "x")))).toBe(false);
+    expect(riprovaSeHaDati({ state: { error: new ApiError(503, "x"), errorUpdateCount: 1, data: {} } })).toBe(15_000);
   });
 });

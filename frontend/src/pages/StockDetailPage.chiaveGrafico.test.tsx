@@ -16,6 +16,7 @@ const stato = vi.hoisted(() => ({
   fallito: false,
   aggiornamentoFallito: false,
   senzaDati: false,
+  nuovoTentativo: false,
   indiceVecchio: false,
   confronti: [] as string[],
   quotazioni: 0,
@@ -76,7 +77,11 @@ function perGiro(n: number) {
 }
 
 vi.mock("@/hooks/useStockDetail", () => ({
-  useStockDetail: () => stato.senzaDati ? {
+  useStockDetail: () => stato.nuovoTentativo ? {
+    // La durata fallita sta riprovando: tornano le barre di prima.
+    data: dettaglio, isLoading: false, isError: false, errorUpdateCount: 1, isPlaceholderData: true,
+    isFetching: true, error: null, refetch: () => undefined,
+  } : stato.senzaDati ? {
     // Nuovo tentativo dopo un errore: React Query torna «pending».
     data: undefined, isLoading: true, isError: false, errorUpdateCount: 1, isFetching: true,
     error: null, refetch: () => undefined,
@@ -224,5 +229,14 @@ describe("StockDetailPage — i grafici al cambio di durata", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("XXX");
     expect(screen.getByRole("button", { name: "Riprova" })).toBeDisabled();
     stato.senzaDati = false;
+  });
+
+  it("mentre la durata fallita riprova, le barre di prima non ricompaiono", () => {
+    Object.assign(stato, { attesa: false, fallito: false, nuovoTentativo: true });
+    stato.nascite.prezzo = [];
+    monta();
+    expect(screen.getByRole("alert")).toHaveTextContent("del grafico a 1S");
+    expect(stato.nascite.prezzo).toHaveLength(0);
+    stato.nuovoTentativo = false;
   });
 });
