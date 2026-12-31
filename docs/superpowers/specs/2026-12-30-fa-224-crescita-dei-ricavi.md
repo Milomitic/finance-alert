@@ -63,6 +63,18 @@ Si sostituisce il valore di Yahoo solo quando la sua base è sotto 0,8 volte l'u
 
 Lo stesso percorso serve gli utili (`eps_growth_curr_fy`): SONY segna +535% a New York e la stessa società +207% a Tokyo. Accertare se il difetto è lo stesso e applicare lo stesso criterio solo se i numeri lo reggono. Le schede già salvate si correggono alla lettura, senza aspettare i 7 giorni: `_ricalcola_crescite` passa su tutte e tre le letture dalla cache in database (`get_fundamentals_cached`, `get_fundamentals`, `hydrate_l1_from_db`). `completa_bilanci` non basta: tocca solo le schede senza ricavi, utili o valuta.
 
+**Aggiunta alla regola (dalla revisione).** Se la base di Yahoo coincide entro il 2% col penultimo
+bilancio resta Yahoo: appena chiuso l'anno la stima è ancora su di esso, e la base giusta è quella.
+
+**Correzione alla fetta 2.** Alle letture dalla cache passa solo la correzione dei ricavi
+(`_correggi_ricavi`), non tutto `_ricalcola_crescite`: un ricalcolo intero cambierebbe anche le altre
+crescite delle schede già salvate.
+
+**Gli utili restano com'erano (misura del 31/12/2026, 6758.T e SONY dallo strumento `fondamentali`).**
+Il criterio dei ricavi non si trasferisce: l'ultimo utile per azione di bilancio è negativo (un anno in
+perdita), quindi la crescita ricavata non ha senso, e per SONY il bilancio è in yen mentre la stima è in
+dollari. Non è accertato che il +207% o il +535% siano sbagliati: nessun valore si sostituisce.
+
 ## Rischi
 
 - Ricavare sempre la crescita dai bilanci sarebbe un errore: assicurazioni, gestori di fondi e borse definiscono i ricavi in un altro modo, e lì vale Yahoo.
@@ -89,5 +101,5 @@ Quelli non fatti restano qui: non aprono una voce.
 
 ## Piano a fette
 
-- [ ] Fetta 1 — Il controllo sui ricavi: Si sostituisce il valore di Yahoo solo quando la sua base è sotto 0,8 volte l'ultimo bilancio e la crescita ricavata è fra -30% e +60%; in ogni altro caso resta Yahoo. Rendiconti e stima devono essere nella stessa valuta; file: `backend/app/services/stock_fundamentals_service.py`, `backend/tests/test_growth_fallbacks.py`; test: `backend/tests/test_growth_fallbacks.py`: un caso giapponese corretto, un'assicurazione lasciata a Yahoo, una crescita vera lasciata intatta, valute diverse, bilancio assente; ~120 righe
-- [ ] Fetta 2 — Utili per azione e schede già salvate: Lo stesso percorso serve gli utili (`eps_growth_curr_fy`): SONY segna +535% a New York e la stessa società +207% a Tokyo. Accertare se il difetto è lo stesso e applicare lo stesso criterio solo se i numeri lo reggono. Le schede già salvate si correggono alla lettura, senza aspettare i 7 giorni: `_ricalcola_crescite` passa su tutte e tre le letture dalla cache in database (`get_fundamentals_cached`, `get_fundamentals`, `hydrate_l1_from_db`). `completa_bilanci` non basta: tocca solo le schede senza ricavi, utili o valuta; file: `backend/app/services/stock_fundamentals_service.py`; test: una scheda salvata prima della correzione, letta con `hydrate_l1_from_db` e con le altre due: la crescita è quella giusta, il resto è identico campo per campo, e una seconda lettura non cambia niente; ~150 righe
+- [x] Fetta 1 — Il controllo sui ricavi: Si sostituisce il valore di Yahoo solo quando la sua base è sotto 0,8 volte l'ultimo bilancio e la crescita ricavata è fra -30% e +60%; in ogni altro caso resta Yahoo. Rendiconti e stima devono essere nella stessa valuta; file: `backend/app/services/stock_fundamentals_service.py`, `backend/tests/test_growth_fallbacks.py`; test: `backend/tests/test_growth_fallbacks.py`: un caso giapponese corretto, un'assicurazione lasciata a Yahoo, una crescita vera lasciata intatta, valute diverse, bilancio assente; ~120 righe
+- [x] Fetta 2 — Utili per azione e schede già salvate: Lo stesso percorso serve gli utili (`eps_growth_curr_fy`): SONY segna +535% a New York e la stessa società +207% a Tokyo. Accertare se il difetto è lo stesso e applicare lo stesso criterio solo se i numeri lo reggono. Le schede già salvate si correggono alla lettura, senza aspettare i 7 giorni: `_ricalcola_crescite` passa su tutte e tre le letture dalla cache in database (`get_fundamentals_cached`, `get_fundamentals`, `hydrate_l1_from_db`). `completa_bilanci` non basta: tocca solo le schede senza ricavi, utili o valuta; file: `backend/app/services/stock_fundamentals_service.py`; test: una scheda salvata prima della correzione, letta con `hydrate_l1_from_db` e con le altre due: la crescita è quella giusta, il resto è identico campo per campo, e una seconda lettura non cambia niente; ~150 righe
