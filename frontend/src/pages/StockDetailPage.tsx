@@ -617,7 +617,8 @@ export default function StockDetailPage() {
                 Dati insufficienti per il chart
               </div>
             ) : (
-              <ResizableSection defaultHeight={460} minHeight={240} label="Price">
+              // 460 di disegno piu' la riga dei valori (FA-227).
+              <ResizableSection defaultHeight={504} minHeight={280}>
                 {/* Timeframe-switch feedback: `placeholderData` keeps the
                     previous range's bars on screen while the new ones load
                     (intraday hits yfinance live → can take seconds). Without

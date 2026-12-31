@@ -193,3 +193,15 @@ test("un'intestazione di tabella sta su un rigo, in ogni tabella", async ({ page
   expect(sonda.nuda, "una tabella nuova deve ereditare la regola").toBe("nowrap");
   expect(sonda.normale, "il rilevatore deve saper vedere un'intestazione che va a capo").toBe("normal");
 });
+
+/* FA-227: la legenda copriva le ultime candele e la scala dei prezzi. */
+test("la legenda del grafico sta sopra il disegno, non sopra le candele", async ({ page }) => {
+  await page.goto("/stocks/AAPL");
+  const legenda = page.getByTestId("legenda-ohlc").first();
+  const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+  await expect(legenda).toBeVisible();
+  await expect(tela).toBeVisible();
+  const sopra = (await legenda.boundingBox())!;
+  const sotto = (await tela.boundingBox())!;
+  expect(sopra.y + sopra.height).toBeLessThanOrEqual(sotto.y + 1);
+});
