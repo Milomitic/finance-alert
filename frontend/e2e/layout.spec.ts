@@ -243,3 +243,14 @@ test("a 1440px i segnali del titolo hanno tutte le colonne e i pilastri una barr
   await expect(barra).toBeVisible();
   expect((await barra.boundingBox())!.width).toBeGreaterThanOrEqual(40);
 });
+
+/* FA-227: aperti gli strumenti su telefono, «Cancella» e «Pulisci» uscivano dallo schermo. */
+test("su telefono il pannello degli strumenti aperto sta nello schermo", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "solo telefono");
+  await page.goto("/stocks/AAPL");
+  await page.getByRole("button", { name: "Strumenti" }).click();
+  const pulisci = page.getByRole("button", { name: /Pulisci/ });
+  await expect(pulisci).toBeVisible();
+  const riquadro = (await pulisci.boundingBox())!;
+  expect(riquadro.x + riquadro.width).toBeLessThanOrEqual(375);
+});

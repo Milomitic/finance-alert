@@ -276,12 +276,8 @@ export default function StockDetailPage() {
 
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
   const [chartType, setChartType] = useState<ChartType>("candle");
-  // Phone-only: the chart toolbar is five wrapped rows of chrome (timeframe,
-  // render options, benchmark, 5 indicator chips, 4 drawing tools) which
-  // pushed the CHART — the reason the page exists — off the first screen.
-  // Collapsed by default on phones; `sm:contents` below makes this wrapper
-  // vanish from layout at sm+, so the desktop toolbar is byte-for-byte what
-  // it was.
+  // Strumenti del grafico chiusi di default fino al Full HD (FA-227): cinque
+  // righe di comandi spingevano il grafico fuori dalla prima schermata.
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mode, setMode] = useState<DrawingMode>("none");
   const [pendingPrice, setPendingPrice] = useState<number | null>(null);
@@ -433,12 +429,6 @@ export default function StockDetailPage() {
           Studia la sua storia →
         </Link>
       </div>
-      {/* Top hero row: identity/price header (left, 2fr) + the Stock score and
-          Technical score cards sharing the right column (1fr, split 50/50).
-          The [2fr_1fr] template MATCHES the Company-overview / Segnali row
-          below, so the right rail (score+tech above, Segnali below) lines up
-          by column — the two score cards together span exactly the Segnali
-          card's width. */}
       {/* FA-227: fino al Full HD la testata sta da sola, alta quanto il suo
           contenuto, e i punteggi vanno nella colonna accanto al grafico. */}
       {!oltreFhd ? (
@@ -509,7 +499,7 @@ export default function StockDetailPage() {
         {/* FA-227: sotto il grafico, nella colonna larga, i segnali del titolo
             (con tutte le colonne) e il profilo. Oltre il Full HD stanno in testata. */}
         <div className="flex min-w-0 flex-col gap-3">
-        <Card className="min-w-0">
+        <Card className="min-w-0 over-fhd:flex-1">
           <CardContent className="p-4">
             {/* Single-row toolbar with three balanced clusters: timeframe
                 pinned LEFT, indicators CENTERED, drawing tools pinned
@@ -534,15 +524,15 @@ export default function StockDetailPage() {
                   setSearchParams({ range: r }, { replace: true });
                 }}
               />
-              {/* Phone-only disclosure. The timeframe stays out (it is the one
-                  control that gets used on every visit); everything else hides
-                  behind this until asked for. */}
+              {/* Durata e tipo restano fuori; il resto dietro il pulsante. */}
               <TipoGrafico chartType={chartType} onChartType={setChartType} />
-              <PulsanteStrumenti aperto={toolsOpen} onCambia={() => setToolsOpen((o) => !o)} nascosto="over-fhd:hidden" />
-              {/* `sm:contents` is the crux: at sm+ this wrapper is removed from
-                  layout entirely and its children become direct flex items of
-                  the row above — i.e. the desktop toolbar is unchanged. On a
-                  phone it is a full-width wrapping row, shown on demand. */}
+              <PulsanteStrumenti aperto={toolsOpen} nascosto="over-fhd:hidden" onCambia={() => {
+                // Chiudendo si posa lo strumento: «Cancella» restava attivo senza segno.
+                if (toolsOpen) setMode("none");
+                setToolsOpen(!toolsOpen);
+              }} />
+              {/* Oltre il Full HD il contenitore sparisce (`over-fhd:contents`) e i
+                  comandi stanno sulla riga qui sopra. */}
               <div
                 className={cn(
                   toolsOpen
@@ -761,7 +751,8 @@ export default function StockDetailPage() {
         </Card>
         {!oltreFhd && (
           <>
-            <div className="min-h-[220px]">
+            {/* `shrink-0`: o il profilo, che riempie, li schiaccia sotto le cinque righe. */}
+            <div className="min-h-[220px] shrink-0">
               <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
             </div>
             <CompanyOverviewCard ticker={ticker} stock={d.stock} />
@@ -798,24 +789,6 @@ export default function StockDetailPage() {
           per-component weight, trend sparkline, price + day variation. */}
       <EtfHoldingsCard ticker={ticker} />
 
-      {/* Company overview (left, 67%) + Alert storici (right, 33%).
-          Equal-height row (`items-stretch`, the grid default): the
-          alerts card fills the height set by the company-profile prose
-          and scrolls internally when there are more rows than fit.
-          The profile is the page's lead content and dictates the row
-          height; the alerts card adapts. Stacks vertically below `lg`. */}
-      {/* min-h, not h: un box rigido da 300px dimensionato su una scheda sola
-          faceva traboccare la seconda sopra la riga sotto. Il pavimento
-          conserva le proporzioni dello stato vuoto e la riga cresce solo
-          quando c'e' qualcosa per cui crescere.
-          (La scheda «In formazione» che condivideva questa colonna e' stata
-          rimossa su richiesta: i setup restano su /setups.) */}
-      {/* ⚠️ Montata per intero solo FINO al Full HD. Oltre, i suoi due
-          contenuti sono gia' altrove (il profilo dentro l'intestazione, i
-          segnali sotto gli score) e questa riga resterebbe vuota. Il ramo e'
-          in JS e non in CSS proprio per questo: `hidden` lascerebbe montati
-          due profili e due storici, cioe' due query e due alberi, uno dei
-          quali invisibile ma misurato e letto dagli assistivi. */}
       {/* Four side-by-side cards: Fundamentals | Valuation+KPIs | News | Analyst.
           Weighted columns `[1.5fr_1fr_1fr_1fr]` give Fundamentals ~33% (it has
           a 7-column earnings table that needs the breathing room) and the

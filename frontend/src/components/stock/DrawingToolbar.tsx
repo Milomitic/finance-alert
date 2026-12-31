@@ -40,7 +40,7 @@ export function DrawingToolbar({ mode, onSetMode, onClearAll }: Props) {
   // secondo tocco (C-44), accanto a «Cancella» che ne toglie uno.
   const pulisci = useConfermaInDuePassi(onClearAll);
   return (
-    <div className="inline-flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       {TOOLS.map(({ target, label, icon: Icon, title }) => {
         const active = mode === target;
         return (
