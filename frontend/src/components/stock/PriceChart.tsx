@@ -270,7 +270,7 @@ export function PriceChart({
         // user reads "09:35" instead of just the date. Daily+ timeframes keep
         // the date-only axis. The custom tickMarkFormatter renders that time
         // in the exchange's local zone (see intradayTick). Toggled via the
-        // `timeframe` prop, re-applied at chart creation (key={range} forces a
+        // `timeframe` prop, re-applied at chart creation (the chart key forces a
         // fresh mount when this flips).
         timeVisible: intraday,
         secondsVisible: false,
@@ -626,6 +626,8 @@ export function PriceChart({
         }),
       );
     return () => {
+      // Allo smontaggio il grafico e' gia' stato tolto dal primo effetto (FA-223).
+      if (!chartRef.current) return;
       created.forEach((line) => series.removePriceLine(line));
     };
   }, [priceAlerts, chartType, currency]);
@@ -645,6 +647,8 @@ export function PriceChart({
       }),
     );
     return () => {
+      // Allo smontaggio il grafico e' gia' stato tolto dal primo effetto (FA-223).
+      if (!chartRef.current) return;
       created.forEach((line) => series.removePriceLine(line));
     };
   }, [horizontalDrawings, chartType, currency]);
@@ -705,6 +709,7 @@ export function PriceChart({
     return () => {
       // Clear on unmount / before re-apply so a timeframe switch (which
       // remounts) or a style switch never leaves orphaned markers behind.
+      if (!chartRef.current) return;
       series.setMarkers([]);
     };
   }, [signalMarkers, earningsMarkers, ohlcv, chartType]);

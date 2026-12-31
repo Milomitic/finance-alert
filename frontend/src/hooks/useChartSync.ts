@@ -35,7 +35,7 @@ import { clampLogicalRange } from "@/lib/chartClamp";
  *     effect calls `fitContent()` which fires a range change. If chart
  *     A fits before B has new data, A's range is propagated onto B's
  *     stale dataset and visually "shrinks" B. → Mitigated at the call
- *     site (StockDetailPage uses `key={range}` to force a clean
+ *     site (StockDetailPage uses `chiaveGrafico` to force a clean
  *     remount on range switch) plus the idempotency check below.
  *   - **Idempotency**: skip the `setVisibleLogicalRange` call when the
  *     receiver is already at the requested range (with floating-point

@@ -128,6 +128,10 @@ export default function StockDetailPage() {
    * ancora le barre del timeframe precedente, altrimenti la finestra si
    * calcolerebbe sul numero di barre sbagliato. Vedi `lib/chartInitialView`. */
   const serieGrafico = serieVisibile(ticker, range, !detail.isPlaceholderData);
+  /* La `key` dei tre grafici. La sola durata non bastava: il grafico nasceva con
+   * le barre di PRIMA, all'arrivo delle nuove l'asse conteneva per un istante le
+   * due serie insieme e la sincronia «correggeva» la vista a 8 candele. */
+  const chiaveGrafico = `${range}|${detail.isPlaceholderData ? "attesa" : "pronto"}`;
   // Stale-intraday detection: last sub-daily bar older than 3 calendar days
   // while the (DB-served) daily feed is fine → upstream intraday gap. The
   // banner above the chart names the cutoff date instead of letting the
@@ -595,15 +599,13 @@ export default function StockDetailPage() {
                     Aggiornamento…
                   </div>
                 )}
-                {/* `key={range}` forces a clean remount on range switch
-                    (1m / 3m / 6m / 1y / 5y / all). Without it, the data
-                    effects of all three charts fire fitContent() in
-                    arbitrary order and cross-propagate stale logical
-                    ranges to each other, "shrinking" the visible window
-                    until it stabilizes. Remounting kills the race
-                    entirely — fresh chart, fresh data, fit once. */}
+                {/* `chiaveGrafico` rimonta i tre grafici a ogni cambio di durata:
+                    senza, gli effetti sui dati girano in ordine arbitrario e si
+                    propagano a vicenda finestre vecchie. Cambia anche quando le
+                    barre passano da segnaposto a definitive (FA-223): grafico
+                    nuovo, dati nuovi, una finestra sola. */}
                 <PriceChart
-                  key={range}
+                  key={chiaveGrafico}
                   ohlcv={mergedOhlcv}
                   serie={serieGrafico}
                   currency={d.stock.currency}
@@ -664,7 +666,7 @@ export default function StockDetailPage() {
                   label={`RSI(${d.indicators.periods?.rsi ?? 14})`}
                 >
                   <RsiPanel
-                    key={range}
+                    key={chiaveGrafico}
                     serie={serieGrafico}
                     rsi14={ind.rsi14}
                     color={indicators.rsi.color}
@@ -692,7 +694,7 @@ export default function StockDetailPage() {
                   }
                 >
                   <MacdPanel
-                    key={range}
+                    key={chiaveGrafico}
                     serie={serieGrafico}
                     line={ind.macd_line ?? []}
                     signal={ind.macd_signal ?? []}
