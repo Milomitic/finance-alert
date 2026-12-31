@@ -342,3 +342,46 @@ test("su telefono il piano comincia entro 900px dall'inizio della finestra", asy
   expect(dove).toBeGreaterThan(0);
   expect(dove).toBeLessThanOrEqual(900);
 });
+
+/* FA-228: «indietro» usciva dalla pagina invece di chiudere la finestra. */
+test("il segnale aperto sta nell'indirizzo e chiuderlo non perde il posto", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "solo telefono");
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/alerts", { waitUntil: "networkidle" });
+  const riga = page.locator("main ul.divide-y li button").last();
+  await riga.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const posto = () => page.locator("main").evaluate((m) => m.scrollTop);
+  const prima = await posto();
+  expect(prima, "senza scorrimento non si misura niente").toBeGreaterThan(100);
+  const finestra = page.getByRole("dialog");
+
+  await riga.click();
+  await expect(finestra).toBeVisible();
+  await expect(page).toHaveURL(/[?&]segnale=\d+/);
+  const indirizzo = page.url();
+  const passi = await page.evaluate(() => history.length);
+  expect(await posto(), "aprendo, la lista sotto resta dov'era").toBe(prima);
+  await page.goBack();
+  await expect(finestra).toBeHidden();
+  await expect(page).toHaveURL(/\/alerts(?!.*segnale)/);
+  await expect.poll(posto).toBe(prima);
+
+  for (let i = 0; i < 3; i++) {
+    await riga.click();
+    await expect(finestra).toBeVisible();
+    await finestra.getByRole("button", { name: "Chiudi" }).click();
+    await expect(finestra).toBeHidden();
+    await expect(page).toHaveURL(/\/alerts(?!.*segnale)/);
+  }
+  expect(await page.evaluate(() => history.length), "nessun passo accumulato").toBe(passi);
+  await expect.poll(posto).toBe(prima);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/alerts/);
+
+  await page.goto(indirizzo, { waitUntil: "networkidle" });
+  await expect(finestra).toBeVisible();
+  await finestra.getByRole("button", { name: "Chiudi" }).click();
+  await expect(finestra).toBeHidden();
+  await expect(page).toHaveURL(/\/alerts(?!.*segnale)/);
+});

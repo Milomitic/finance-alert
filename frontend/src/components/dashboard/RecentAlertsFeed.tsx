@@ -1,5 +1,4 @@
 import { Clock } from "lucide-react";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { Alert } from "@/api/types";
@@ -12,6 +11,7 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import { formatMoney } from "@/lib/money";
 import { barraDiversaDalSegnale, giornoDelSegnale, isAlertDelayed } from "@/lib/alertDates";
 import { pianoDelSegnale, primoTarget } from "@/lib/tradePlaybook";
@@ -49,7 +49,7 @@ function variazione(pct: number): string {
  */
 
 export function RecentAlertsFeed({ alerts }: Props) {
-  const [openDetail, setOpenDetail] = useState<Alert | null>(null);
+  const segnale = useSegnaleAperto();
 
   if (alerts.length === 0) {
     return (
@@ -76,7 +76,7 @@ export function RecentAlertsFeed({ alerts }: Props) {
               <TableRow
                 key={a.id}
                 className="cursor-pointer hover:bg-accent/30"
-                onClick={() => setOpenDetail(a)}
+                onClick={() => segnale.apri(a)}
               >
                 {/* Titolo — identity; ticker links out and stops the row click.
                     max-w caps a very long name so it truncates instead of
@@ -170,7 +170,7 @@ export function RecentAlertsFeed({ alerts }: Props) {
           })}
         </TableBody>
       </Table>
-      <AlertDetailDialog alert={openDetail} onClose={() => setOpenDetail(null)} />
+      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
     </>
   );
 }

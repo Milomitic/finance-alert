@@ -1,9 +1,5 @@
 import { ArrowUpDown } from "lucide-react";
-import { useState } from "react";
-
 import type { AlertConflitto } from "@/api/types";
-import { AlertDetailDialog } from "@/components/AlertDetailDialog";
-import { useAlert } from "@/hooks/useAlerts";
 import { getAlertKindMeta } from "@/lib/alertMeta";
 import { Button } from "@/components/ui/button";
 
@@ -33,9 +29,11 @@ export function PastigliaConflitto({ c }: { c: AlertConflitto | null | undefined
 }
 
 /** La riga nel dialogo, col collegamento all'altro alert. */
-export function RigaConflitto({ c }: { c: AlertConflitto | null | undefined }) {
-  const [apri, setApri] = useState<number | null>(null);
-  const altro = useAlert(apri);
+export function RigaConflitto({ c, onApri }: {
+  c: AlertConflitto | null | undefined;
+  /** Apre l'altro al posto di questo (FA-228: non sopra). */
+  onApri?: (id: number) => void;
+}) {
   if (!c) return null;
   const nome = c.signal_name ? getAlertKindMeta(`signal:${c.signal_name}`).label : "un altro segnale";
   return (
@@ -45,15 +43,14 @@ export function RigaConflitto({ c }: { c: AlertConflitto | null | undefined }) {
         <span className="font-semibold">In conflitto:</span> {"sullo stesso titolo c'è un segnale "}
         {verso(c.tone)} ({nome}) nato entro un giorno. Quel giorno il motore non ha detto niente di netto.
       </span>
-      <Button
-        type="button"
-        variant="testo" size="testo" className="font-semibold"
-        onClick={() => setApri(c.alert_id)}
-      >
-        {"Apri l'altro"}
-      </Button>
-      {apri != null && (
-        <AlertDetailDialog alert={altro.data ?? null} onClose={() => setApri(null)} />
+      {onApri && (
+        <Button
+          type="button"
+          variant="testo" size="testo" className="font-semibold"
+          onClick={() => onApri(c.alert_id)}
+        >
+          {"Apri l'altro"}
+        </Button>
       )}
     </div>
   );

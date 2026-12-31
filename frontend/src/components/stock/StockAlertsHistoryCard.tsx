@@ -8,6 +8,7 @@ import type { Alert } from "@/api/types";
 import { AlertDetailDialog, type AlertChartLink } from "@/components/AlertDetailDialog";
 import { AlertsTable } from "@/components/AlertsTable";
 import { SegnaliRighe } from "@/components/stock/SegnaliRighe";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { CardErrorOverlay } from "@/components/stock/CardErrorOverlay";
 import { CardRefreshButton } from "@/components/stock/CardRefreshButton";
@@ -82,7 +83,7 @@ function computeStats(alerts: Alert[]): AlertStats {
  * since it's distinct context that the alerts page doesn't show.
  */
 export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
-  const [open, setOpen] = useState<Alert | null>(null);
+  const segnale = useSegnaleAperto();
   /* ─── Recenti / Storico completo ──────────────────────────────────────
    *
    * I RECENTI sono i non archiviati, che arrivano gia' col payload del
@@ -313,7 +314,7 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
             // count exceeds it. No more hardcoded max-h.
             <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto -mx-4 px-4">
               {telefono ? (
-                <SegnaliRighe alerts={righe} prezzoAttuale={prezzoAttuale} onRowClick={setOpen} />
+                <SegnaliRighe alerts={righe} prezzoAttuale={prezzoAttuale} onRowClick={segnale.apri} />
               ) : (
               <AlertsTable
                 embedded
@@ -321,7 +322,7 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
                 selectedIds={new Set()}
                 onSelect={noopSelect}
                 onSelectAll={noopSelect}
-                onRowClick={setOpen}
+                onRowClick={segnale.apri}
                 q=""
                 onQueryChange={noopSelect}
                 prezzoAttuale={prezzoAttuale}
@@ -358,7 +359,7 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
           )}
         </CardContent>
       </Card>
-      <AlertDetailDialog alert={open} onClose={() => setOpen(null)} chart={chart} />
+      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} chart={chart} />
     </>
   );
 }

@@ -49,8 +49,17 @@ export function useScrollRestoration(ref: RefObject<HTMLElement | null>) {
 
   useLayoutEffect(() => {
     const el = ref.current;
+    const precedente = chiaveCorrente.current;
     chiaveCorrente.current = location.key;
-    if (!el || tipo === "REPLACE") return;
+    if (!el) return;
+    // Una finestra aperta sopra la pagina (FA-228): la voce e' nuova ma la
+    // pagina e' la stessa, quindi resta dov'e' e la posizione vale per entrambe.
+    if ((location.state as { segnaleAggiunto?: boolean } | null)?.segnaleAggiunto && tipo !== "POP") {
+      if (tipo === "PUSH") posizioni.current.set(precedente, el.scrollTop);
+      posizioni.current.set(location.key, el.scrollTop);
+      return;
+    }
+    if (tipo === "REPLACE") return;
     if (tipo === "PUSH") {
       el.scrollTop = 0;
       return;
@@ -68,5 +77,5 @@ export function useScrollRestoration(ref: RefObject<HTMLElement | null>) {
     };
     prova();
     return () => clearTimeout(timer);
-  }, [ref, location.key, tipo]);
+  }, [ref, location.key, location.state, tipo]);
 }

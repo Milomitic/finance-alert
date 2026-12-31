@@ -1,7 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Alert } from "@/api/types";
 
@@ -18,10 +17,10 @@ const base = {
   snapshot: { tone: "bull" },
 } as unknown as Alert;
 
-function monta(alert: Alert, onNavigate?: () => void) {
+function monta(alert: Alert) {
   return render(
     <MemoryRouter>
-      <AlertSetupOrigin alert={alert} onNavigate={onNavigate} />
+      <AlertSetupOrigin alert={alert} />
     </MemoryRouter>,
   );
 }
@@ -68,12 +67,10 @@ describe("AlertSetupOrigin", () => {
     expect(document.body.textContent).not.toMatch(/conferm|probabilit|affidabil|rafforz/i);
   });
 
-  it("porta agli esiti dei setup di QUESTO titolo, e chiude chi lo ospita", async () => {
-    const onNavigate = vi.fn();
-    monta(origine(), onNavigate);
-    const link = screen.getByRole("link", { name: /esiti dei setup di ACME/i });
-    expect(link).toHaveAttribute("href", "/alerts?vista=esiti&esiti=setup&ticker=ACME");
-    await userEvent.click(link);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+
+  it("porta agli esiti dei setup di QUESTO titolo", () => {
+    monta(origine());
+    expect(screen.getByRole("link", { name: /esiti dei setup di ACME/i }))
+      .toHaveAttribute("href", "/alerts?vista=esiti&esiti=setup&ticker=ACME");
   });
 });

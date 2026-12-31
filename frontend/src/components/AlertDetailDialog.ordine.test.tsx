@@ -92,3 +92,19 @@ describe("AlertDetailDialog — mentre arrivano le barre", () => {
     expect(screen.queryByText(/Grafico non disponibile/)).toBeNull();
   });
 });
+
+describe("AlertDetailDialog — «Apri l'altro»", () => {
+  it("il nuovo segnale si legge dall'inizio, non da dove si era", () => {
+    const sali = vi.fn();
+    const prima = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = sali;
+    try {
+      const vista = monta();
+      sali.mockClear();
+      vista.rerender(finestra({ id: 2, ticker: "BBB" }));
+      expect(sali).toHaveBeenCalledWith({ top: 0 });
+    } finally {
+      HTMLElement.prototype.scrollTo = prima;
+    }
+  });
+});

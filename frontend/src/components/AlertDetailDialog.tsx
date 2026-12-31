@@ -14,7 +14,7 @@ import {
   Unplug,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { Alert, SignalChainStep, SignalSnapshot } from "@/api/types";
@@ -78,6 +78,11 @@ export type { AlertChartLink };
 interface Props {
   alert: Alert | null;
   onClose: () => void;
+  /** Chiude senza tornare indietro nella cronologia: per chi poi scorre la
+   *  pagina sotto, che il «indietro» riporterebbe dov'era. */
+  onLascia?: () => void;
+  /** Apre il segnale in conflitto al posto di questo. */
+  onApriAltro?: (id: number) => void;
   chart?: AlertChartLink;
 }
 
@@ -174,12 +179,17 @@ function SnapshotRow({
 
 const spazioGrafico = <div data-testid="spazio-grafico" className="aspect-[680/264] w-full" />;
 
-export function AlertDetailDialog({ alert, onClose, chart }: Props) {
+export function AlertDetailDialog({ alert, onClose, onLascia, onApriAltro, chart }: Props) {
   // Hooks run unconditionally, above the early-return guard. The OHLCV fetch is
   // gated on isSig so it fires only for signal alerts.
   const [showRaw, setShowRaw] = useState(false);
   const isSig = !!alert && isSignalKind(alert.rule_kind);
   const ohlcvQ = useSignalOhlcv(alert?.ticker, isSig);
+  // «Apri l'altro» cambia il contenuto della stessa finestra: si riparte dall'alto.
+  const finestra = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    finestra.current?.scrollTo?.({ top: 0 });
+  }, [alert?.id]);
   // Smart-money badge: batch endpoint with a single-ticker "batch".
   // Empty array = disabled query (hooks must run unconditionally).
   const holderCounts = useHolderCounts(alert?.ticker ? [alert.ticker] : []);
@@ -240,7 +250,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
 
   return (
     <Dialog open={alert !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent pienoSuTelefono titoloFisso={alert.ticker} className="sm:max-w-4xl p-0 sm:overflow-y-auto">
+      <DialogContent ref={finestra} pienoSuTelefono titoloFisso={alert.ticker} className="sm:max-w-4xl p-0 sm:overflow-y-auto">
         <DialogHeader
           className={cn("p-5 pb-4 space-y-2 border-l-4", TONE_BORDER_LEFT[meta.tone])}
         >
@@ -345,7 +355,6 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
             {alert.ticker ? (
               <Link
                 to={`/stocks/${encodeURIComponent(alert.ticker)}`}
-                onClick={onClose}
                 className="font-bold tracking-tight hover:underline decoration-2 underline-offset-4"
                 title="Vai al dettaglio stock"
               >
@@ -529,7 +538,6 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
             {dopoSegnale && (
               <Link
                 to={dopoSegnale}
-                onClick={onClose}
                 className="mt-1 inline-flex items-center gap-1 py-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
               >
                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -590,7 +598,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
               come un fatto del titolo o come una condizione di mercato. */}
           {alert.in_conflitto_con && (
             <div className="mb-3">
-              <RigaConflitto c={alert.in_conflitto_con} />
+              <RigaConflitto c={alert.in_conflitto_con} onApri={onApriAltro} />
             </div>
           )}
           <div className="mb-3">
@@ -606,8 +614,8 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
               leggere questo evento nella storia del titolo — prima dei numeri. */}
           {(alert.setup_origin || chart) && (
             <div className="mb-3 space-y-2">
-              <AlertSetupOrigin alert={alert} onNavigate={onClose} />
-              <AlertChartButton alert={alert} chart={chart} onClose={onClose} />
+              <AlertSetupOrigin alert={alert} />
+              <AlertChartButton alert={alert} chart={chart} onClose={onLascia ?? onClose} />
             </div>
           )}
           {isSignalKind(alert.rule_kind) ? (
