@@ -36,6 +36,7 @@ const RsiHistogramCard = lazy(() =>
 import { FirstPaintGate } from "@/components/ui/first-paint-gate";
 import { useDashboardSummary } from "@/hooks/useDashboardSummary";
 import { useEtoroVivo } from "@/hooks/useEtoro";
+import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { contoAtteso, ricordaConto } from "@/lib/contoAtteso";
 import { Button } from "@/components/ui/button";
@@ -183,6 +184,10 @@ function HomePageContent() {
   const contoVecchio = vecchia("etoro", "vivo");
   const market = useMarketSummary();
   const summary = useDashboardSummary();
+  // Coperti nastro e battito, qualcuno deve restare ad ascoltare i prezzi:
+  // `refetchQueries` scarta una query che ha solo osservatori spenti (la
+  // ricerca in alto), e lo scheletro restava per sempre (FA-226).
+  useLiveAssets();
   // Il conto eToro in cima (FA-127). La pagina lo ASPETTA: se si sapesse solo
   // dopo se il conto c'e', la sezione comparirebbe spingendo giu' tutto il
   // cruscotto (gate CLS, FA-106). Senza chiavi la risposta e' immediata.
@@ -242,12 +247,12 @@ function HomePageContent() {
           uno in testa, e l'unico h1 era il marchio della barra laterale. */}
       <h1 className="sr-only">Dashboard</h1>
       {prezziVecchi ? <NastroScheletro /> : <MarketTickerTape />}
-      <DatoFermo q={market} />
+      <DatoFermo q={summary.isRefetchError && !market.isRefetchError ? summary : market} />
       {/* Il tuo conto, prima di tutto il resto: quanto vale adesso, come si
           e' mosso, chi lo muove oggi. Altezza fissa per ogni larghezza. */}
       {/* FA-226: se l'aggiornamento fallisce i valori restano, detti «fermi»; senza
           dati il posto resta, con «Riprova», e non torna allo scheletro. */}
-      {contoVecchio && riservaConto ? (
+      {contoVecchio && (riservaConto || conto) ? (
         <ContoEtoroScheletro />
       ) : conto ? (
         <ContoEtoroHero v={etoro.isRefetchError ? { ...conto, in_ritardo: true } : conto} />
@@ -332,7 +337,7 @@ function HomePageContent() {
            nessun retry, nessuno spazio vuoto — si leggeva come "oggi non c'e'
            nessun segnale". Il ramo di errore del mercato esisteva gia' sopra;
            questo mancava. */
-        <MarketError label="dei segnali" onRetry={() => summary.refetch()} />
+        <MarketError label="dei segnali" onRetry={() => summary.refetch()} isRetrying={summary.isFetching} />
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
