@@ -325,3 +325,20 @@ test("su telefono il giorno del calendario scorre in un posto solo", async ({ pa
   const avanzo = await finestra.evaluate((d) => d.scrollHeight - d.clientHeight);
   expect(avanzo, "la finestra non deve scorrere oltre il pannello").toBeLessThanOrEqual(1);
 });
+
+/* FA-228: il piano stava a 2.641px dall'inizio della finestra, su telefono. */
+test("su telefono il piano comincia entro 900px dall'inizio della finestra", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "solo telefono");
+  await page.goto("/alerts", { waitUntil: "networkidle" });
+  await page.locator("main ul.divide-y li button").first().click();
+  const finestra = page.getByRole("dialog");
+  const titolo = finestra.getByText("Piano operativo", { exact: true });
+  await expect(titolo).toBeAttached();
+  await page.waitForTimeout(800);
+  const dove = await titolo.evaluate((t) => {
+    const d = t.closest('[role="dialog"]')!;
+    return t.getBoundingClientRect().top - d.getBoundingClientRect().top + d.scrollTop;
+  });
+  expect(dove).toBeGreaterThan(0);
+  expect(dove).toBeLessThanOrEqual(900);
+});

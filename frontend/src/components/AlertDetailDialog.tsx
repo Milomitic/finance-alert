@@ -29,6 +29,7 @@ import { OpenPlanBlock, PlanOutcomeBlock } from "@/components/alert/PlanOutcomeB
 import { ScalaStoricaBlock } from "@/components/alert/ScalaStoricaBlock";
 import { CostiEtoroPiano } from "@/components/CostiEtoroPiano";
 import { PlaybookView } from "@/components/PlaybookView";
+import { Dopo } from "@/components/ui/dopo";
 import { TrackTradeForm } from "@/components/TrackTradeForm";
 import { StockLogo } from "@/components/dashboard/StockLogo";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,7 @@ import {
 import { cn } from "@/lib/utils";
 import { urlDopoSegnale } from "@/lib/studio";
 import { conLivelloDelPiano } from "@/lib/annotazioni";
+import { ESITO_META, formatR } from "@/lib/planOutcome";
 import { ingressiDelPiano, pianoDelSegnale } from "@/lib/tradePlaybook";
 import { RigaConflitto } from "@/components/alert/SegnaleInConflitto";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -169,6 +171,8 @@ function SnapshotRow({
     </div>
   );
 }
+
+const spazioGrafico = <div data-testid="spazio-grafico" className="aspect-[680/264] w-full" />;
 
 export function AlertDetailDialog({ alert, onClose, chart }: Props) {
   // Hooks run unconditionally, above the early-return guard. The OHLCV fetch is
@@ -359,6 +363,12 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
               <HolderCountBadge count={holderCounts.data?.[alert.ticker]} />
             )}
           </DialogTitle>
+          {/* Per un segnale chiuso e' la prima cosa che si cerca (FA-228). */}
+          {alert.plan && (
+            <p data-testid="esito-in-testata" className="text-xs font-semibold text-muted-foreground">
+              Piano chiuso: {ESITO_META[alert.plan.esito]?.label ?? alert.plan.esito}, {formatR(alert.plan.r_multiple)}
+            </p>
+          )}
           <DialogDescription className="sr-only">
             Dettagli segnale {meta.label} per {alert.ticker ?? "ticker sconosciuto"}.
           </DialogDescription>
@@ -500,6 +510,150 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
           </div>
         </div>
 
+        {isSignalKind(alert.rule_kind) && (
+          <div className="px-5 pt-4">
+            <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
+              Grafico del segnale
+            </div>
+            {/* Lo spazio resta riservato finche' le barre arrivano: sotto ci
+                sono il piano e i suoi comandi, che non devono saltare. */}
+            <Dopo key={alert.id} riserva={spazioGrafico}>
+              {ohlcvQ.isLoading ? spazioGrafico : (
+                <SignalChartSvg
+                  bars={ohlcvQ.data ?? []}
+                  annotations={conLivelloDelPiano((alert.snapshot as { annotations?: SignalSnapshot["annotations"] }).annotations, invLevel)}
+                  chain={(alert.snapshot as { chain?: SignalChainStep[] }).chain ?? []}
+                />
+              )}
+            </Dopo>
+            {dopoSegnale && (
+              <Link
+                to={dopoSegnale}
+                onClick={onClose}
+                className="mt-1 inline-flex items-center gap-1 py-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Le altre volte su {alert.ticker}
+              </Link>
+            )}
+          </div>
+        )}
+
+        {isSignalKind(alert.rule_kind) && (() => {
+          // ⚠️ Sul prezzo della PRIMA emissione: e' l'ingresso che il
+          // magazzino dei piani misura, e mostrare una geometria mentre se ne
+          // misura un'altra e' peggio di non mostrarla.
+          const pb = pianoDelSegnale(alert);
+          return (
+            <div className="px-5 pt-2 pb-4">
+              <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
+                Piano operativo
+              </div>
+              {pb ? (
+                <>
+                  <PlaybookView playbook={pb} currency={alert.currency ?? null} />
+                  {/* Quanto costa davvero su eToro, con la leva del conto (FA-126). */}
+                  {alert.ticker && (
+                    <div className="mt-2">
+                      <CostiEtoroPiano ticker={alert.ticker} playbook={pb} />
+                    </div>
+                  )}
+                  {/* B3-6: persiste entry/stop/target del piano come
+                      posizione tracciata (P&L live + chiusura automatica
+                      su stop/target). Prefill dal playbook + alert_id. */}
+                  {alert.ticker && (
+                    <TrackTradeForm
+                      key={alert.id}
+                      ticker={alert.ticker}
+                      alertId={alert.id}
+                      playbook={pb}
+                    />
+                  )}
+                </>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground italic text-center">
+                  Piano non disponibile: manca un livello di stop strutturale per questo segnale.
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        <Dopo key={`perche-${alert.id}`}>
+        <div data-testid="perche-del-segnale" className="px-5 pt-4 pb-1">
+          {!isSignalKind(alert.rule_kind) && (
+            <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
+              Snapshot del trigger
+            </div>
+          )}
+          {/* Ampiezza prima dello snapshot: dice se leggere i numeri sotto
+              come un fatto del titolo o come una condizione di mercato. */}
+          {alert.in_conflitto_con && (
+            <div className="mb-3">
+              <RigaConflitto c={alert.in_conflitto_con} />
+            </div>
+          )}
+          <div className="mb-3">
+            <SignalBreadthRow
+              alertId={alert.id}
+              sameTone={alert.same_day_same_tone}
+              sameToneSector={alert.same_day_same_tone_sector}
+              oppositeTone={alert.same_day_opposite_tone}
+            />
+          </div>
+          {/* FA-066: da dove viene il segnale e dove sta sul grafico. Accanto
+              all'ampiezza, perche' rispondono alla stessa domanda — come
+              leggere questo evento nella storia del titolo — prima dei numeri. */}
+          {(alert.setup_origin || chart) && (
+            <div className="mb-3 space-y-2">
+              <AlertSetupOrigin alert={alert} onNavigate={onClose} />
+              <AlertChartButton alert={alert} chart={chart} onClose={onClose} />
+            </div>
+          )}
+          {isSignalKind(alert.rule_kind) ? (
+            <SignalSnapshotView
+              snapshot={alert.snapshot ?? {}}
+              showInvalidation={false}
+              detector={(alert.rule_kind ?? "").replace(/^signal:/, "") || undefined}
+            />
+          ) : hasResolvedRows ? (
+            <div className="rounded-lg border border-border/60 px-3 py-1">
+              {resolution.rows.map((r) => (
+                <SnapshotRow key={r.label} {...r} />
+              ))}
+            </div>
+          ) : hasRawData ? (
+            <pre className="rounded-lg border border-border/60 bg-muted/40 dark:bg-muted/15 p-3 text-xs overflow-auto max-h-48 leading-relaxed">
+              {JSON.stringify(alert.snapshot, null, 2)}
+            </pre>
+          ) : (
+            <div className="rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground italic text-center">
+              Nessun dato di snapshot per questo segnale.
+            </div>
+          )}
+
+          {(hasResolvedRows || isSignalKind(alert.rule_kind)) && hasRawData && (
+            <button
+              type="button"
+              onClick={() => setShowRaw((v) => !v)}
+              className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Code2 className="h-3 w-3" />
+              {showRaw ? "Nascondi" : "Mostra"} JSON grezzo
+              <ChevronDown
+                className={cn("h-3 w-3 transition-transform", showRaw && "rotate-180")}
+              />
+            </button>
+          )}
+          {(hasResolvedRows || isSignalKind(alert.rule_kind)) && hasRawData && showRaw && (
+            <pre className="mt-2 rounded-lg border border-border/60 bg-muted/40 dark:bg-muted/15 p-3 text-xs overflow-auto max-h-48 leading-relaxed">
+              {JSON.stringify(alert.snapshot, null, 2)}
+            </pre>
+          )}
+        </div>
+        </Dopo>
+
+        <Dopo key={`esito-${alert.id}`}>
         {/* Esito realizzato — dal warehouse signal_outcomes. Presente solo per
             segnali con signal_date: maturato → valori reali; altrimenti hint
             "in maturazione". I legacy senza signal_date non maturano mai →
@@ -623,10 +777,9 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground italic">
-                  Esito in attesa dell'orizzonte: non è ancora trascorso nei dati
-                  di mercato.
-                </div>
+                <p className="text-xs text-muted-foreground italic">
+                  Direzione: si misura a fine orizzonte.
+                </p>
               )
             )}
           </div>
@@ -651,140 +804,8 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
             </div>
           </div>
         )}
+        </Dopo>
 
-        {isSignalKind(alert.rule_kind) && (
-          <div className="px-5 pt-4">
-            <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
-              Grafico del segnale
-            </div>
-            <SignalChartSvg
-              bars={ohlcvQ.data ?? []}
-              annotations={conLivelloDelPiano((alert.snapshot as { annotations?: SignalSnapshot["annotations"] }).annotations, invLevel)}
-              chain={(alert.snapshot as { chain?: SignalChainStep[] }).chain ?? []}
-            />
-            {dopoSegnale && (
-              <Link
-                to={dopoSegnale}
-                onClick={onClose}
-                className="mt-1 inline-flex items-center gap-1 py-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
-              >
-                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                Le altre volte su {alert.ticker}
-              </Link>
-            )}
-          </div>
-        )}
-
-        <div className="px-5 pt-4 pb-1">
-          {!isSignalKind(alert.rule_kind) && (
-            <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
-              Snapshot del trigger
-            </div>
-          )}
-          {/* Ampiezza prima dello snapshot: dice se leggere i numeri sotto
-              come un fatto del titolo o come una condizione di mercato. */}
-          {alert.in_conflitto_con && (
-            <div className="mb-3">
-              <RigaConflitto c={alert.in_conflitto_con} />
-            </div>
-          )}
-          <div className="mb-3">
-            <SignalBreadthRow
-              alertId={alert.id}
-              sameTone={alert.same_day_same_tone}
-              sameToneSector={alert.same_day_same_tone_sector}
-              oppositeTone={alert.same_day_opposite_tone}
-            />
-          </div>
-          {/* FA-066: da dove viene il segnale e dove sta sul grafico. Accanto
-              all'ampiezza, perche' rispondono alla stessa domanda — come
-              leggere questo evento nella storia del titolo — prima dei numeri. */}
-          {(alert.setup_origin || chart) && (
-            <div className="mb-3 space-y-2">
-              <AlertSetupOrigin alert={alert} onNavigate={onClose} />
-              <AlertChartButton alert={alert} chart={chart} onClose={onClose} />
-            </div>
-          )}
-          {isSignalKind(alert.rule_kind) ? (
-            <SignalSnapshotView
-              snapshot={alert.snapshot ?? {}}
-              showInvalidation={false}
-              detector={(alert.rule_kind ?? "").replace(/^signal:/, "") || undefined}
-            />
-          ) : hasResolvedRows ? (
-            <div className="rounded-lg border border-border/60 px-3 py-1">
-              {resolution.rows.map((r) => (
-                <SnapshotRow key={r.label} {...r} />
-              ))}
-            </div>
-          ) : hasRawData ? (
-            <pre className="rounded-lg border border-border/60 bg-muted/40 dark:bg-muted/15 p-3 text-xs overflow-auto max-h-48 leading-relaxed">
-              {JSON.stringify(alert.snapshot, null, 2)}
-            </pre>
-          ) : (
-            <div className="rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground italic text-center">
-              Nessun dato di snapshot per questo segnale.
-            </div>
-          )}
-
-          {(hasResolvedRows || isSignalKind(alert.rule_kind)) && hasRawData && (
-            <button
-              type="button"
-              onClick={() => setShowRaw((v) => !v)}
-              className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <Code2 className="h-3 w-3" />
-              {showRaw ? "Nascondi" : "Mostra"} JSON grezzo
-              <ChevronDown
-                className={cn("h-3 w-3 transition-transform", showRaw && "rotate-180")}
-              />
-            </button>
-          )}
-          {(hasResolvedRows || isSignalKind(alert.rule_kind)) && hasRawData && showRaw && (
-            <pre className="mt-2 rounded-lg border border-border/60 bg-muted/40 dark:bg-muted/15 p-3 text-xs overflow-auto max-h-48 leading-relaxed">
-              {JSON.stringify(alert.snapshot, null, 2)}
-            </pre>
-          )}
-        </div>
-
-        {isSignalKind(alert.rule_kind) && (() => {
-          // ⚠️ Sul prezzo della PRIMA emissione: e' l'ingresso che il
-          // magazzino dei piani misura, e mostrare una geometria mentre se ne
-          // misura un'altra e' peggio di non mostrarla.
-          const pb = pianoDelSegnale(alert);
-          return (
-            <div className="px-5 pt-2 pb-4">
-              <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-2">
-                Piano operativo
-              </div>
-              {pb ? (
-                <>
-                  <PlaybookView playbook={pb} currency={alert.currency ?? null} />
-                  {/* Quanto costa davvero su eToro, con la leva del conto (FA-126). */}
-                  {alert.ticker && (
-                    <div className="mt-2">
-                      <CostiEtoroPiano ticker={alert.ticker} playbook={pb} />
-                    </div>
-                  )}
-                  {/* B3-6: persiste entry/stop/target del piano come
-                      posizione tracciata (P&L live + chiusura automatica
-                      su stop/target). Prefill dal playbook + alert_id. */}
-                  {alert.ticker && (
-                    <TrackTradeForm
-                      ticker={alert.ticker}
-                      alertId={alert.id}
-                      playbook={pb}
-                    />
-                  )}
-                </>
-              ) : (
-                <div className="rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground italic text-center">
-                  Piano non disponibile: manca un livello di stop strutturale per questo segnale.
-                </div>
-              )}
-            </div>
-          );
-        })()}
       </DialogContent>
     </Dialog>
   );
