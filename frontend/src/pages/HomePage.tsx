@@ -1,5 +1,5 @@
 import { AlertCircle, Clock, RefreshCw } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState, createContext, useContext } from "react";
 
 import { AlertsCompactPanel } from "@/components/dashboard/AlertsCompactPanel";
 import { BreadthMatrixTable } from "@/components/dashboard/BreadthMatrixTable";
@@ -103,27 +103,36 @@ function AlertsPanelSkeleton() {
  * per-section variants can never drift apart structurally.
  */
 function DashboardSkeleton() {
+  const [riservaConto] = useState(contoAtteso);
   return (
     <div className="space-y-4">
-      {/* Lo stesso ordine della pagina vera (A-07): i segnali stanno sopra il
-          battito dei mercati, e lo scheletro li metteva sotto. */}
-      <AlertsPanelSkeleton />
+      {/* Lo stesso ordine della pagina vera (A-07, FA-226): nastro, conto, le
+          due strisce, i tuoi titoli, battito, segnali, poi il resto. */}
+      <NastroScheletro />
+      {riservaConto && <ContoEtoroScheletro />}
+      <div aria-hidden className="h-9 animate-pulse rounded-md bg-muted/30" />
+      <div aria-hidden className="h-11 animate-pulse rounded-md bg-muted/30" />
+      <CardSkeleton label="SUI TUOI TITOLI" rows={4} strongHeader className="h-[188px]" />
       <JumbotronRowSkeleton />
+      <AlertsPanelSkeleton />
       <SpotlightRowSkeleton />
       <BreadthRowSkeleton />
       {/* Discovery row: [2fr_1fr_1fr] at lg+. */}
       <div className="grid grid-cols-1 dense-3:grid-cols-[2fr_1fr] gap-3 dense-3:h-[420px] [&>*]:min-w-0">
-        <CardSkeleton label="TOP PICKS" rows={10} strongHeader />
+        <CardSkeleton label="CLASSIFICA QUALITÀ" rows={10} strongHeader />
         <CardSkeleton label="VALUTAZIONI ANALISTI" rows={8} strongHeader />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 [&>*]:min-w-0">
         <CardSkeleton label="SUPERINVESTOR" rows={8} strongHeader className="lg:h-[420px]" />
         <CardSkeleton label="OPERAZIONI DEI FONDI" rows={8} strongHeader className="lg:h-[420px]" />
       </div>
-      {/* Footer (DataSources). */}
-      <CardSkeleton label="FONTI DATI" rows={3} className="h-[120px]" />
     </div>
   );
+}
+
+/** Alto quanto il nastro dei prezzi. */
+function NastroScheletro() {
+  return <div aria-label="Caricamento del nastro dei prezzi" className="h-9 animate-pulse rounded-md bg-muted/30" />;
 }
 
 function MarketUnavailable() {
@@ -162,7 +171,16 @@ function MarketError({
   );
 }
 
+/** Le chiavi oltre l'eta' massima (FA-179), in una stringa unica. */
+const Scadute = createContext("");
+
 function HomePageContent() {
+  const scadute = useContext(Scadute).split("|");
+  const vecchia = (...chiave: string[]) => scadute.includes(JSON.stringify(chiave));
+  const mercatoVecchio = vecchia("dashboard", "market-summary");
+  const segnaliVecchi = vecchia("dashboard", "summary");
+  const prezziVecchi = vecchia("live-assets");
+  const contoVecchio = vecchia("etoro", "vivo");
   const market = useMarketSummary();
   const summary = useDashboardSummary();
   // Il conto eToro in cima (FA-127). La pagina lo ASPETTA: se si sapesse solo
@@ -195,7 +213,7 @@ function HomePageContent() {
     return <DashboardSkeleton />;
   }
 
-  const summaryData = summary.data;
+  const summaryData = segnaliVecchi ? undefined : summary.data;
 
   // ⚠️ Un guasto del riepilogo di mercato toglie SOLO le schede che lo
   // leggono (C-09). Prima la pagina rendeva il messaggio d'errore e i
@@ -206,7 +224,7 @@ function HomePageContent() {
     mercatoFallito ||
     (m != null && m.available !== false && (!m.global || !m.by_index || !m.movers || !m.rsi_distribution || !m.sectors));
   const mercatoAssente = !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
-  const mercato = mercatoGuasto || mercatoAssente ? undefined : m;
+  const mercato = mercatoGuasto || mercatoAssente || mercatoVecchio ? undefined : m;
   const avvisoMercato = mercatoGuasto ? (
     <MarketError onRetry={() => market.refetch()} isRetrying={market.isFetching} />
   ) : mercatoAssente ? (
@@ -223,13 +241,15 @@ function HomePageContent() {
       {/* Il titolo della pagina (E-01): a schermo la dashboard non ne ha
           uno in testa, e l'unico h1 era il marchio della barra laterale. */}
       <h1 className="sr-only">Dashboard</h1>
-      <MarketTickerTape />
+      {prezziVecchi ? <NastroScheletro /> : <MarketTickerTape />}
       <DatoFermo q={market} />
       {/* Il tuo conto, prima di tutto il resto: quanto vale adesso, come si
           e' mosso, chi lo muove oggi. Altezza fissa per ogni larghezza. */}
       {/* FA-226: se l'aggiornamento fallisce i valori restano, detti «fermi»; senza
           dati il posto resta, con «Riprova», e non torna allo scheletro. */}
-      {conto ? (
+      {contoVecchio && riservaConto ? (
+        <ContoEtoroScheletro />
+      ) : conto ? (
         <ContoEtoroHero v={etoro.isRefetchError ? { ...conto, in_ritardo: true } : conto} />
       ) : riservaConto && fallitaSenzaDati(etoro) ? (
         <ContoEtoroErrore errore={etoro.error} inCorso={etoro.isFetching} onRiprova={() => etoro.refetch()} />
@@ -261,12 +281,16 @@ function HomePageContent() {
           domanda per cui questa pagina viene aperta la mattina: cosa sta
           succedendo adesso. Non fa nessuna richiesta nuova — riusa per chiave
           le stesse interrogazioni del nastro qui sopra e delle schede sotto. */}
-      <MarketPulseJumbotron
-        global={mercato?.global}
-        byIndex={mercato?.by_index}
-        computedAt={mercato?.computed_at}
-        movers={mercato?.movers}
-      />
+      {mercatoVecchio || prezziVecchi ? (
+        <JumbotronRowSkeleton />
+      ) : (
+        <MarketPulseJumbotron
+          global={mercato?.global}
+          byIndex={mercato?.by_index}
+          computedAt={mercato?.computed_at}
+          movers={mercato?.movers}
+        />
+      )}
       {/* Segnali, above the fold — di nuovo (C-01).
        *
        * Il commento qui sotto lo diceva da mesi, ma conto, battito,
@@ -300,7 +324,7 @@ function HomePageContent() {
             alertsPrev24h={summaryData.kpis.alerts_prev_24h}
           />
         </div>
-      ) : summary.isLoading && !summary.errorUpdateCount ? (
+      ) : segnaliVecchi || (summary.isLoading && !summary.errorUpdateCount) ? (
         <AlertsPanelSkeleton />
       ) : summary.isError || summary.errorUpdateCount ? (
         /* Spariva. In un'app che si chiama finance-ALERT il pannello dei
@@ -423,7 +447,7 @@ function HomePageContent() {
             <MarketEventsRail movers={mercato.movers} />
           </div>
         </div>
-      ) : market.isLoading && !mercatoFallito ? (
+      ) : mercatoVecchio || (market.isLoading && !mercatoFallito) ? (
         <SpotlightRowSkeleton />
       ) : null}
       {/* Lower row: breadth matrix (bottom-left, wide 2fr) + RSI + Sectors.
@@ -453,7 +477,7 @@ function HomePageContent() {
           </div>
           <div className="lg:h-[440px] dense-3:h-full min-h-0"><SectorsHeatmapCard sectors={mercato.sectors} /></div>
         </div>
-      ) : market.isLoading && !mercatoFallito ? (
+      ) : mercatoVecchio || (market.isLoading && !mercatoFallito) ? (
         <BreadthRowSkeleton />
       ) : null}
       {/* Alerts (left) + Top Picks (right) on the same row. The two are
@@ -537,9 +561,8 @@ function HomePageContent() {
  *  computer ha dormito) si vede lo scheletro e la si richiede subito, invece
  *  di mostrare i numeri di allora finche' non riparte il suo timer.
  *
- *  ⚠️ `refetchQueries`, non `invalidateQueries`: col contenuto sostituito
- *  dallo scheletro le query non hanno osservatori, e l'invalidazione delle
- *  sole attive non le richiederebbe mai. */
+ *  ⚠️ `refetchQueries`, non `invalidateQueries`: di chi e' coperto dallo
+ *  scheletro puo' non restare nessun osservatore attivo. */
 function CancelloFreschezza({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient();
   // FA-179, fase D: quanto ci mette la home ad avere i dati freschi.
@@ -556,8 +579,9 @@ function CancelloFreschezza({ children }: { children: React.ReactNode }) {
       if (qc.getQueryState(chiave)?.fetchStatus !== "fetching") void qc.refetchQueries({ queryKey: chiave });
     }
   }, [chiaviScadute, qc]);
-  if (scadute.length > 0) return <DashboardSkeleton />;
-  return <>{children}</>;
+  // FA-226: scadono le singole parti, non la pagina. Prima spariva tutto,
+  // comprese le schede coi dati ancora buoni.
+  return <Scadute.Provider value={chiaviScadute}>{children}</Scadute.Provider>;
 }
 
 export default function HomePage() {
