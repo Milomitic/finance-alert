@@ -14,7 +14,8 @@ import { freschezza } from "@/lib/freschezza";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { deriveMarketPhase } from "@/lib/marketPhase";
+import { useNowTick } from "@/hooks/useNowTick";
+import { deriveMarketPhase, faseMostrata } from "@/lib/marketPhase";
 import { fmtDollar, fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -111,10 +112,12 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
   // Aggregate phase across the polled tickers → drives the LIVE/PRE/Closed
   // badge so the user knows whether the % is regular-session, pre-market,
   // or last EOD close.
-  const phase = useMemo(
+  const faseServer = useMemo(
     () => deriveMarketPhase((liveQ.data?.quotes ?? []).map((q) => q.market_state)),
     [liveQ.data],
   );
+  const adesso = useNowTick(15_000);
+  const phase = faseMostrata(faseServer, liveQ.dataUpdatedAt, adesso);
 
   return (
     <Card className="h-full overflow-hidden">
@@ -127,7 +130,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
             label={isPhone ? "Volumi oggi" : "Volumi maggiori oggi"}
             right={
               <div className="flex items-center gap-2">
-                <MarketStateBadge phase={phase} pulsa={false} />
+                <MarketStateBadge phase={phase} pulsa={false} fermoDa={phase === "stale" && faseServer !== "stale" ? liveQ.dataUpdatedAt : null} />
                 <Segmentato<VolMode>
                   etichetta="Ordina per"
                   valore={mode}
@@ -160,7 +163,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
               const live = liveByTicker.get(r.ticker);
               const displayPrice = live?.price ?? r.last_close ?? null;
               const displayChange = live?.change_pct ?? r.change_pct ?? null;
-              const livePulse = !!live?.is_open && live?.price != null;
+              const livePulse = phase !== "stale" && !!live?.is_open && live?.price != null;
               // Both `top_volume` and `volume_spikes` rows carry these
               // (when using the new list). `volume_spikes` fallback has
               // vol_ratio but no vol_today — handle both shapes.

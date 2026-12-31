@@ -17,7 +17,8 @@ import { useFlipList } from "@/hooks/useFlipList";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { completaMover, daLiveMover } from "@/lib/liveMovers";
 import { cn } from "@/lib/utils";
-import { deriveMarketPhase } from "@/lib/marketPhase";
+import { useNowTick } from "@/hooks/useNowTick";
+import { deriveMarketPhase, faseMostrata } from "@/lib/marketPhase";
 import { fmtVolume } from "@/lib/volumeFormat";
 import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -520,10 +521,12 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
   // Aggregate market phase across the polled quotes → LIVE / PRE / Closed
   // badge. During pre-market the quotes carry market_state="PRE", so the
   // badge reads PRE and the user knows the % is the pre-open move.
-  const phase = useMemo(
+  const faseServer = useMemo(
     () => deriveMarketPhase((liveQ.data?.quotes ?? []).map((q) => q.market_state)),
     [liveQ.data],
   );
+  const adesso = useNowTick(15_000);
+  const phase = faseMostrata(faseServer, liveQ.dataUpdatedAt, adesso);
 
   return (
     <Card className="h-full overflow-hidden">
@@ -534,7 +537,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
             label="I più mossi"
             right={
               <div className="flex items-center gap-2">
-                {liveActive ? <MarketStateBadge phase={phase} pulsa={false} /> : null}
+                {liveActive ? <MarketStateBadge phase={phase} pulsa={false} fermoDa={phase === "stale" && faseServer !== "stale" ? liveQ.dataUpdatedAt : null} /> : null}
                 <Segmentato<Window>
                   etichetta="Periodo"
                   valore={window}
@@ -588,7 +591,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
                           live={liveActive && liveMap.has(m.ticker)}
                           computedAt={computedAt}
                           livePrice={lq?.price ?? null}
-                          livePulse={!!lq?.is_open && lq?.price != null}
+                          livePulse={phase !== "stale" && !!lq?.is_open && lq?.price != null}
                           wide={stacked}
                         />
                       );
