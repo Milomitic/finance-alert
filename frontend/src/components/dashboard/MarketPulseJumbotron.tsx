@@ -18,6 +18,7 @@ import { useCalendar } from "@/hooks/useCalendar";
 import { useLiveAssets, type LiveAsset } from "@/hooks/useLiveAssets";
 import { useFlipList } from "@/hooks/useFlipList";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza, giornoDelPrezzo } from "@/lib/freschezza";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useNowTick } from "@/hooks/useNowTick";
 import { usePremarketMovers } from "@/hooks/usePremarketMovers";
@@ -584,12 +585,14 @@ function Chip({ asset }: { asset: LiveAsset }) {
  *  non perche' e' nel paniere fisso: la sua variazione e' sul prezzo di
  *  pre-market, quella dei vicini sulla quotazione live. Due misure diverse
  *  affiancate senza dirlo si leggerebbero come la stessa. */
-function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false }: {
+function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false, vecchioAl }: {
   ticker: string;
   prezzo: number | null;
   cambio: number | null;
   titolo: string;
   pre?: boolean;
+  /** Prezzo di una seduta passata: si mostra in grigio con la data. */
+  vecchioAl?: string | null;
 }) {
   const forte = cambio != null && Math.abs(cambio) >= CONTESTO_RILEVANTE;
   return (
@@ -608,15 +611,17 @@ function ChipEtf({ ticker, prezzo, cambio, titolo, pre = false }: {
           </span>
         )}
       </span>
-      <span className="text-right text-sm font-semibold tabular-nums">
+      <span className={cn("text-right text-sm font-semibold tabular-nums", vecchioAl && "text-muted-foreground")}>
         {prezzo != null
           ? <FlashValue value={prezzo} format={(v) => formatLivello(v) ?? "—"} noTween />
           : <NoValue hint={`${ticker}: quotazione non disponibile`} />}
       </span>
-      <span className={cn("text-right text-xs tabular-nums", forte ? "font-bold" : "font-semibold", tono(cambio))}>
-        {cambio != null
-          ? <FlashValue value={cambio} format={(v) => formatVariazione(v) ?? "—"} noTween />
-          : ""}
+      <span className={cn("text-right text-xs tabular-nums", forte ? "font-bold" : "font-semibold", vecchioAl ? "text-muted-foreground" : tono(cambio))}>
+        {vecchioAl
+          ? vecchioAl
+          : cambio != null
+            ? <FlashValue value={cambio} format={(v) => formatVariazione(v) ?? "—"} noTween />
+            : ""}
       </span>
     </Link>
   );
@@ -822,7 +827,7 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
   const tickerSeguiti = useMemo(() => [...seguiti.keys()], [seguiti]);
   const quoteMieiQ = useLiveQuotes(tickerSeguiti, miei && tickerSeguiti.length > 0);
   const moversMiei = useMemo(
-    () => moversDeiMiei(seguiti, quoteMieiQ.data?.quotes ?? [], RIGHE_MOVERS),
+    () => moversDeiMiei(seguiti, (quoteMieiQ.data?.quotes ?? []).filter((q) => freschezza(q) !== "vecchia"), RIGHE_MOVERS),
     [seguiti, quoteMieiQ.data],
   );
   const liveQ = useLiveUniverseMovers(fase === "open");
@@ -1045,12 +1050,14 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
               <span className={ETICHETTA_GRUPPO}>ETF</span>
               {ETF_LEVA.map((t) => {
                 const q = perTicker.get(t);
+                const vecchia = q?.price != null && freschezza(q) === "vecchia";
                 return (
                   <ChipEtf
                     key={t}
                     ticker={t}
                     prezzo={q?.price ?? null}
-                    cambio={q?.change_pct ?? null}
+                    cambio={vecchia ? null : q?.change_pct ?? null}
+                    vecchioAl={vecchia ? giornoDelPrezzo(q) ?? "vecchio" : null}
                     titolo={
                       q
                         ? `${t} — ETF a leva, apri la scheda`

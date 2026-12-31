@@ -11,6 +11,7 @@ import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza } from "@/lib/freschezza";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useFlipList } from "@/hooks/useFlipList";
 import { projectVolRatio } from "@/lib/intradayVolume";
@@ -409,7 +410,9 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
     >();
     const todayISO = new Date().toISOString().slice(0, 10);
     for (const q of liveQ.data?.quotes ?? []) {
-      if (q.change_pct != null) {
+      // Una quotazione di una seduta passata non sostituisce la variazione
+      // dell'istantanea, che e' piu' recente.
+      if (q.change_pct != null && freschezza(q) !== "vecchia") {
         const isOpen = q.market_state === "OPEN" || q.market_state === "PRE";
         map.set(q.ticker, {
           change_pct: q.change_pct,

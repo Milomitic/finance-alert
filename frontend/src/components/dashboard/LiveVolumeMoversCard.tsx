@@ -10,6 +10,7 @@ import { FlashValue } from "@/components/ui/FlashValue";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Segmentato } from "@/components/ui/segmentato";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
+import { freschezza } from "@/lib/freschezza";
 import { projectVolRatio } from "@/lib/intradayVolume";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -95,6 +96,8 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
   const liveByTicker = useMemo(() => {
     const m = new Map<string, { price: number | null; change_pct: number | null; is_open: boolean }>();
     for (const q of liveQ.data?.quotes ?? []) {
+      // Di una seduta passata: valgono i numeri dell'istantanea.
+      if (freschezza(q) === "vecchia") continue;
       m.set(q.ticker, {
         price: q.price ?? null,
         change_pct: q.change_pct ?? null,
