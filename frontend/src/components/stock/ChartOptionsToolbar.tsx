@@ -9,8 +9,6 @@ import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
 
 interface Props {
-  chartType: ChartType;
-  onChartType: (t: ChartType) => void;
   benchmark: string;
   onBenchmark: (symbol: string) => void;
   compareTicker: string;
@@ -33,11 +31,20 @@ const TYPES: { key: ChartType; label: string; Icon: typeof LineChart }[] = [
   { key: "area", label: "Area", Icon: AreaChart },
 ];
 
-/** Chart render controls: candle / line / area style, a benchmark overlay
+/** Candele, linea o area. Sta fuori dalla barra: resta a vista anche con gli
+ *  strumenti chiusi (FA-227). */
+export function TipoGrafico({ chartType, onChartType }: { chartType: ChartType; onChartType: (t: ChartType) => void }) {
+  return (
+    <Segmentato etichetta="Tipo di grafico" taglia="media" valore={chartType} onCambia={onChartType}
+      voci={TYPES.map(({ key, label, Icon }) => ({ id: key, nome: label, titolo: label, label: <Icon className="h-4 w-4" aria-hidden /> }))} />
+  );
+}
+
+/** Chart overlay controls: a benchmark overlay
  *  picker, and PNG export. Segmented buttons match the RangeSelector's visual
  *  language. */
 export function ChartOptionsToolbar({
-  chartType, onChartType, benchmark, onBenchmark, compareTicker, onCompareTicker, onExport,
+  benchmark, onBenchmark, compareTicker, onCompareTicker, onExport,
   onResetZoom, avvisi = [],
 }: Props) {
   // Local input state; commit the compare ticker on Enter / blur so we don't
@@ -57,8 +64,6 @@ export function ChartOptionsToolbar({
 
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5">
-      <Segmentato etichetta="Tipo di grafico" taglia="media" valore={chartType} onCambia={onChartType}
-        voci={TYPES.map(({ key, label, Icon }) => ({ id: key, nome: label, titolo: label, label: <Icon className="h-4 w-4" aria-hidden /> }))} />
       <select
         value={benchmark}
         onChange={(e) => onBenchmark(e.target.value)}

@@ -216,3 +216,15 @@ test("a 1024px il grafico del titolo resta largo", async ({ page }, info) => {
   await expect(tela).toBeVisible();
   expect((await tela.boundingBox())!.width).toBeGreaterThan(500);
 });
+
+/* FA-227: a 1440 il grafico cominciava a 978px, sotto lo schermo. */
+for (const [larga, alta] of [[1440, 900], [1920, 1080]] as const) {
+  test(`a ${larga}px il grafico del titolo comincia nella prima schermata`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+    await page.setViewportSize({ width: larga, height: alta });
+    await page.goto("/stocks/AAPL");
+    const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+    await expect(tela).toBeVisible();
+    await expect.poll(async () => (await tela.boundingBox())!.y).toBeLessThan(600);
+  });
+}

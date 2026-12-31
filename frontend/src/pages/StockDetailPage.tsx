@@ -56,6 +56,7 @@ import { PriceChart, type ChartType } from "@/components/stock/PriceChart";
 import { cn } from "@/lib/utils";
 import {
   ChartOptionsToolbar,
+  TipoGrafico,
 } from "@/components/stock/ChartOptionsToolbar";
 import { BENCHMARKS } from "@/lib/benchmarks";
 import { PulsanteStrumenti } from "@/components/stock/PulsanteStrumenti";
@@ -533,7 +534,8 @@ export default function StockDetailPage() {
               {/* Phone-only disclosure. The timeframe stays out (it is the one
                   control that gets used on every visit); everything else hides
                   behind this until asked for. */}
-              <PulsanteStrumenti aperto={toolsOpen} onCambia={() => setToolsOpen((o) => !o)} />
+              <TipoGrafico chartType={chartType} onChartType={setChartType} />
+              <PulsanteStrumenti aperto={toolsOpen} onCambia={() => setToolsOpen((o) => !o)} nascosto="over-fhd:hidden" />
               {/* `sm:contents` is the crux: at sm+ this wrapper is removed from
                   layout entirely and its children become direct flex items of
                   the row above — i.e. the desktop toolbar is unchanged. On a
@@ -543,12 +545,10 @@ export default function StockDetailPage() {
                   toolsOpen
                     ? "flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
                     : "hidden",
-                  "sm:contents",
+                  "over-fhd:contents",
                 )}
               >
               <ChartOptionsToolbar
-                chartType={chartType}
-                onChartType={setChartType}
                 benchmark={benchmark}
                 onBenchmark={setBenchmark}
                 compareTicker={compareTicker}
