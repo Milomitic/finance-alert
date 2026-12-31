@@ -40,12 +40,14 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
  */
 
 /** Drive the rail's own scroll position, yielding to the user on contact. */
-function useAutoScroll(durationSeconds: number) {
+function useAutoScroll(durationSeconds: number, pronto: boolean) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // `pronto`: finche' i dati non ci sono il contenitore non esiste, e senza
+    // ripartire al loro arrivo il nastro restava fermo.
     const el = ref.current;
-    if (!el) return;
+    if (!el || !pronto) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
     let raf = 0;
@@ -65,18 +67,45 @@ function useAutoScroll(durationSeconds: number) {
     const onEnter = () => { hovering = true; };
     const onLeave = () => { hovering = false; };
 
+    // Leggere `scrollWidth` a ogni fotogramma costringe il browser a rifare i
+    // conti: si rilegge solo quando il contenuto cambia misura. Senza
+    // `ResizeObserver` (jsdom) si legge come prima.
+    let half = 0;
+    const misura =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => { half = el.scrollWidth / 2; })
+        : null;
+    misura?.observe(el);
+    for (const figlio of Array.from(el.children)) misura?.observe(figlio);
+
     const step = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
       if (!hovering && now >= resumeAt) {
-        const half = el.scrollWidth / 2;
+        const mezzo = misura ? half : el.scrollWidth / 2;
         el.scrollLeft = advanceScroll(
-          el.scrollLeft, half, half / durationSeconds, dt,
+          el.scrollLeft, mezzo, mezzo / durationSeconds, dt,
         );
       }
       raf = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(step);
+    const parti = () => {
+      cancelAnimationFrame(raf);
+      last = performance.now();
+      raf = requestAnimationFrame(step);
+    };
+    // Fuori dalla vista il nastro si ferma: scorreva anche con la pagina in
+    // fondo, tenendo acceso il processore (FA-222).
+    const vista =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((voci) => {
+            // Con il thread occupato arrivano piu' voci insieme: vale l'ultima.
+            if (voci[voci.length - 1].isIntersecting) parti();
+            else cancelAnimationFrame(raf);
+          })
+        : null;
+    if (vista) vista.observe(el);
+    else parti();
 
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("touchstart", onDown, { passive: true });
@@ -87,6 +116,8 @@ function useAutoScroll(durationSeconds: number) {
     el.addEventListener("pointerleave", onLeave);
     return () => {
       cancelAnimationFrame(raf);
+      vista?.disconnect();
+      misura?.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("touchstart", onDown);
       el.removeEventListener("pointerup", onUp);
@@ -95,7 +126,7 @@ function useAutoScroll(durationSeconds: number) {
       el.removeEventListener("pointerenter", onEnter);
       el.removeEventListener("pointerleave", onLeave);
     };
-  }, [durationSeconds]);
+  }, [durationSeconds, pronto]);
 
   return ref;
 }
@@ -163,13 +194,12 @@ function TickerItem({ asset, copia }: { asset: LiveAsset; copia: boolean }) {
       title={`${asset.name} — apri la pagina di dettaglio`}
       tabIndex={tabIndex}
     >
-      {/* Pulsing green dot for OPEN markets — the "live" tell.
+      {/* Green dot for OPEN markets — the "live" tell.
           When cash is closed but futures price is being shown, an
           amber "FUT" badge replaces the dot so the user understands
           the source. The two are mutually exclusive. */}
       {isLive ? (
         <span className="relative inline-flex h-1.5 w-1.5 shrink-0">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
         </span>
       ) : asset.using_futures ? (
@@ -211,8 +241,8 @@ export function MarketTickerTape() {
   // symbol crosses the narrow window faster than it can be read. 24s is where
   // it still feels alive and a name stays legible on the way past.
   const isPhone = useIsPhone();
-  const railRef = useAutoScroll(isPhone ? 24 : 60);
   const assets = q.data?.assets ?? [];
+  const railRef = useAutoScroll(isPhone ? 24 : 60, assets.length > 0);
 
   // Loading / empty: thin animated bar to keep the layout stable.
   // Empty isn't really expected (the dashboard auth gate already

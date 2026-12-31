@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, BarChart3, CalendarClock } from "lucide-react";
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
 
 import { stocks } from "@/api/stocks";
 import type { ChartPoint } from "./MiniTrendChart";
@@ -16,6 +16,7 @@ import { CardErrorOverlay } from "@/components/stock/CardErrorOverlay";
 import { SourceDegradedNote } from "@/components/stock/SourceDegradedNote";
 import { CardRefreshButton } from "@/components/stock/CardRefreshButton";
 import { CardUpdatedAt } from "@/components/stock/CardUpdatedAt";
+import { useScorreDiLato } from "@/hooks/useScorreDiLato";
 import { useCardRefresh } from "@/hooks/useCardRefresh";
 import { useNowTick } from "@/hooks/useNowTick";
 import { useStockFundamentals } from "@/hooks/useStockFundamentals";
@@ -100,6 +101,24 @@ interface Props {
 
 /* ─── Formatting helpers ────────────────────────────────────────────────── */
 
+
+/** Il riquadro delle tabelle dei conti. Scorre anche di lato: su telefono
+ *  «Surp» stava fuori dalla scheda, che taglia (FA-222). Il `tabIndex` c'e' solo
+ *  quando c'e' davvero qualcosa da scorrere. */
+function RiquadroConti({ children }: { children: ReactNode }) {
+  const [rif, scorre] = useScorreDiLato();
+  return (
+    <div
+      ref={rif}
+      className="mt-2 flex-1 min-h-0 overflow-x-auto overflow-y-auto pr-1 -mr-1"
+      tabIndex={scorre ? 0 : undefined}
+      role={scorre ? "region" : undefined}
+      aria-label={scorre ? "Conti, la tabella scorre di lato" : undefined}
+    >
+      {children}
+    </div>
+  );
+}
 
 function fmtPctSurp(v: number | null | undefined): { text: string; color: string } {
   if (v == null) return { text: "—", color: "text-muted-foreground" };
@@ -283,7 +302,7 @@ function AnnualTabBody({
           />
         </Suspense>
       </div>
-      <div className="mt-2 flex-1 min-h-0 overflow-y-auto pr-1 -mr-1">
+      <RiquadroConti>
         <table className={TABELLA}>
           <thead className="text-[0.7059rem] tracking-wide text-muted-foreground uppercase sticky top-0 bg-card z-10">
             <tr>
@@ -393,7 +412,7 @@ function AnnualTabBody({
             })}
           </tbody>
         </table>
-      </div>
+      </RiquadroConti>
     </>
   );
 }
@@ -494,7 +513,7 @@ function QuarterlyTabBody({
           />
         </Suspense>
       </div>
-      <div className="mt-2 flex-1 min-h-0 overflow-y-auto pr-1 -mr-1">
+      <RiquadroConti>
         <table className={TABELLA}>
           <thead className="text-[0.7059rem] tracking-wide text-muted-foreground uppercase sticky top-0 bg-card z-10">
             <tr>
@@ -627,7 +646,7 @@ function QuarterlyTabBody({
             })}
           </tbody>
         </table>
-      </div>
+      </RiquadroConti>
     </>
   );
 }

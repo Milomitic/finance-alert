@@ -43,6 +43,11 @@ describe("traboccamento orizzontale a 375px", () => {
   /* Ogni voce è stata misurata nel browser PRIMA e DOPO la correzione. */
   const PIN: { file: string; pattern: RegExp; misura: string }[] = [
     {
+      file: "pages/MarketDetailPage.tsx",
+      pattern: /className="lg:h-\[420px\]"/,
+      misura: "/markets/:simbolo: l'altezza fissa vale solo dove NewsCard e' assoluta (FA-222)",
+    },
+    {
       file: "components/calendar/MonthNav.tsx",
       pattern: /min-w-\[9rem\]\s+sm:min-w-\[13\.5rem\]/,
       misura: "/calendar +51px: il pavimento a 13.5rem rendeva la riga 412px",
@@ -101,7 +106,7 @@ describe("traboccamento orizzontale a 375px", () => {
   it("copre tutti i siti misurati", () => {
     // Se qualcuno cancella una voce invece di correggere il codice, il
     // conteggio lo dice.
-    expect(PIN).toHaveLength(9);
+    expect(PIN).toHaveLength(10);
   });
 
   it.each(PIN)("$file resta corretto — $misura", ({ file, pattern }) => {

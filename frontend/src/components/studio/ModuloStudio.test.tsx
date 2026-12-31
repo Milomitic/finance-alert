@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { type ParametriStudio, parametriDaUrl, urlDaParametri } from "@/lib/studio";
+import { MODELLI, type ParametriStudio, parametriDaUrl, urlDaParametri } from "@/lib/studio";
 
 /* FA-199: il modulo dello Studio scritto come la domanda. */
 
@@ -240,5 +240,22 @@ describe("ModuloStudio: rifiniture di «Confronta con…» (FA-203)", () => {
     expect(avviso()).not.toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Confronta con: simbolo 2" }), { target: { value: "msft" } });
     expect(avviso()).toBeNull();
+  });
+});
+
+/* FA-222: col passo implicito 1 e un minimo di 0,5 erano validi solo 0,5, 1,5,
+ * 2,5…: «Toccare prima» coi valori proposti non partiva. */
+describe("ModuloStudio — il modulo proposto si puo' inviare", () => {
+  const valido = () => document.querySelector("form")!.checkValidity();
+
+  it.each(MODELLI.map((m) => m.id))("%s parte coi valori di partenza", (modello) => {
+    monta(`simbolo=AAPL&modello=${modello}&serie=CPIAUCSL`);
+    expect(document.querySelector("form")).not.toBeNull();
+    expect(valido()).toBe(true);
+  });
+
+  it("anche con una soglia decimale arrivata da un collegamento", () => {
+    monta("simbolo=AAPL&modello=dopo_movimento&soglia=-9.5&sedute=5&orizzonte=21");
+    expect(valido()).toBe(true);
   });
 });

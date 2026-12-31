@@ -26,7 +26,10 @@ export function useTestataNascosta(
       if (y <= altezza) {
         setNascosta(false);
       } else if (y - ultimo > soglia) {
-        setNascosta(true);
+        // Uscendo, la testata allunga il contenitore: se sotto resta meno di
+        // cosi' il browser riporta indietro lo scorrimento, che si legge come
+        // «torna su», e la testata trema senza fermarsi (FA-222).
+        if (el.scrollHeight - el.clientHeight - y > altezza + soglia) setNascosta(true);
       } else if (ultimo - y > soglia) {
         setNascosta(false);
       } else {

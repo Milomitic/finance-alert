@@ -60,6 +60,6 @@ describe("etichette sr-only dentro i contenitori che scorrono", () => {
   it("la lista degli analisti, che ha causato il difetto, e' coperta", () => {
     const src = Object.entries(SORGENTI).find(([f]) => f.endsWith("AnalystActionsCard.tsx"))?.[1] ?? "";
     expect(src).toContain("sr-only");
-    expect((src.match(/<ul className="relative flex-1 min-h-0 overflow-y-auto">/g) ?? []).length).toBe(2);
+    expect((src.match(/<ul className="relative flex-1 min-h-0 overflow-y-auto"[^>]*>/g) ?? []).length).toBe(2);
   });
 });

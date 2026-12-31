@@ -438,9 +438,10 @@ export default function MarketDetailPage() {
 
       {/* News: per crypto e materie prime il prezzo segue un bene, e le
           notizie su quel bene sono il contesto che il grafico non da'.
-          Altezza fissa: NewsCard riempie il contenitore e scorre dentro. */}
+          Altezza fissa solo da `lg`, dove NewsCard riempie il contenitore e
+          scorre dentro; sotto cresce col contenuto (FA-222). */}
       {newsDelMercato(d.category) && (
-        <div className="h-[420px]">
+        <div className="lg:h-[420px]">
           <NewsCard ticker={d.symbol} />
         </div>
       )}

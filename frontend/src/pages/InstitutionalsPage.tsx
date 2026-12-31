@@ -56,15 +56,15 @@ function TickerNameCell({
   // better than dead text in the table.
   const isPlaceholder = ticker.startsWith("CUSIP:");
   const inner = (
-    <span className="inline-flex items-center gap-2 min-w-0">
+    <span className="inline-flex items-center gap-2 min-w-0 max-sm:flex">
       <StockLogo ticker={ticker} size="xs" />
       <span className="min-w-0">
-        <span className="block text-sm font-bold tabular-nums leading-tight">
+        <span className="block text-sm font-bold tabular-nums leading-tight max-sm:truncate">
           {ticker}
         </span>
         {name && (
           <span
-            className="block text-[0.7059rem] text-muted-foreground truncate leading-tight max-w-[180px]"
+            className="block text-[0.7059rem] text-muted-foreground truncate leading-tight max-w-[180px] max-sm:max-w-none"
             title={name}
           >
             {name}
@@ -143,17 +143,19 @@ function MostPickedRow({ row }: { row: TickerAggregate }) {
   // TopPicksCard pattern.
   return (
     <tr className="hover:bg-muted/30">
-      <td className="px-2 py-2">
+      {/* Su telefono la colonna prende lo spazio che resta e il nome si tronca
+          li': con un tetto fisso la larghezza dipendeva dai caratteri (FA-222). */}
+      <td className="px-1.5 py-2 max-sm:w-full max-sm:max-w-0 sm:px-2">
         <TickerNameCell ticker={row.ticker} name={row.company_name} />
       </td>
-      <td className="px-2 py-2 text-right tabular-nums font-semibold">
+      <td className="px-1.5 py-2 text-right tabular-nums font-semibold sm:px-2">
         {row.holder_count}
       </td>
-      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">
+      <td className="px-1.5 py-2 text-right tabular-nums text-muted-foreground sm:px-2">
         {fmtBig(row.total_value_usd)}
       </td>
       <td
-        className="px-2 py-2 text-sm text-muted-foreground truncate max-w-[260px]"
+        className="hidden px-2 py-2 text-sm text-muted-foreground truncate max-w-[260px] sm:table-cell"
         title={row.holders.join(", ")}
       >
         {row.holders.slice(0, 3).join(", ")}
@@ -574,10 +576,11 @@ export default function InstitutionalsPage() {
               <table className="w-full text-sm">
                 <thead className="text-[0.7647rem] uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="px-2 py-1.5 text-left">Ticker</th>
-                    <th className="px-2 py-1.5 text-right">N° fondi</th>
-                    <th className="px-2 py-1.5 text-right">Tot $</th>
-                    <th className="px-2 py-1.5 text-left">Holders</th>
+                    <th className="px-1.5 py-1.5 text-left sm:px-2">Ticker</th>
+                    <th className="px-1.5 py-1.5 text-right sm:px-2">N° fondi</th>
+                    <th className="px-1.5 py-1.5 text-right sm:px-2">Tot $</th>
+                    {/* Su telefono i nomi dei fondi spingevano fuori il totale (FA-222). */}
+                    <th className="hidden px-2 py-1.5 text-left sm:table-cell">Holders</th>
                   </tr>
                 </thead>
                 <tbody>

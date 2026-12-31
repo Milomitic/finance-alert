@@ -44,12 +44,16 @@ export function MarketStateBadge({
   size = "sm",
   className,
   title,
+  pulsa = true,
 }: {
   phase: MarketPhase;
   size?: BadgeSize;
   className?: string;
   /** Override the default tooltip (e.g. the hero injects a live-age string). */
   title?: string;
+  /** Il pallino pulsa. Sulla home solo quello della sessione: gli altri fermi,
+   *  o la pagina ferma tiene acceso il processore (FA-222). */
+  pulsa?: boolean;
 }) {
   const sz = SIZE_MAP[size];
   if (phase === "open") {
@@ -63,7 +67,7 @@ export function MarketStateBadge({
         title={title ?? "Almeno un mercato è aperto — prezzi in live update ogni 15s"}
       >
         <span className={cn("relative inline-flex", sz.dot)}>
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+          {pulsa && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />}
           <span className={cn("relative inline-flex rounded-full bg-emerald-500", sz.dot)} />
         </span>
         <Radio className={sz.icon} />
@@ -82,7 +86,7 @@ export function MarketStateBadge({
         title={title ?? "Pre-market USA — la variazione mostrata è il movimento pre-apertura rispetto alla chiusura di ieri (update ogni 15s)"}
       >
         <span className={cn("relative inline-flex", sz.dot)}>
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+          {pulsa && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />}
           <span className={cn("relative inline-flex rounded-full bg-amber-500", sz.dot)} />
         </span>
         <Sunrise className={sz.icon} />
