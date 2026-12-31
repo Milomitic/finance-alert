@@ -13,6 +13,7 @@ const stato = vi.hoisted(() => ({
   attesa: false,
   inCorso: false,
   giro: 0,
+  fallito: false,
   nascite: { prezzo: [] as (string | null)[], rsi: [] as (string | null)[], macd: [] as (string | null)[] },
 }));
 
@@ -54,7 +55,10 @@ function perGiro(n: number) {
 }
 
 vi.mock("@/hooks/useStockDetail", () => ({
-  useStockDetail: () => ({
+  useStockDetail: () => stato.fallito ? {
+    data: undefined, isLoading: false, isError: true, isPlaceholderData: false, isFetching: false,
+    error: new Error("giu'"), refetch: () => undefined,
+  } : ({
     // A ogni `giro` un oggetto nuovo con barre nuove, come un riaggiornamento.
     data: perGiro(stato.giro), isLoading: false, isError: false,
     isPlaceholderData: stato.attesa, isFetching: stato.attesa || stato.inCorso,
@@ -115,5 +119,32 @@ describe("StockDetailPage — i grafici al cambio di durata", () => {
     fireEvent.click(screen.getByTitle("candele settimanali"));
     const giro = [...pronte, "XXX|1d", "XXX|1w"];
     expect(stato.nascite).toEqual({ prezzo: giro, rsi: giro, macd: giro });
+  });
+
+  it("un cambio di durata che fallisce lascia pagina e selettore", () => {
+    stato.attesa = false;
+    const client = new QueryClient();
+    const albero = () => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/stocks/XXX?range=1w"]}>
+          <Routes><Route path="/stocks/:ticker" element={<Pagina />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(albero());
+    stato.nascite.prezzo = [];
+    stato.fallito = true;
+    rerender(albero());
+
+    expect(screen.getByRole("alert")).toHaveTextContent("del grafico a 1S");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("XXX · Prova");
+    expect(screen.getByTitle("candele giornaliere")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Riprova" })).toBeEnabled();
+
+    // Tornando buona la risposta, il grafico torna.
+    stato.fallito = false;
+    rerender(albero());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(stato.nascite.prezzo).toHaveLength(1);
   });
 });

@@ -7,6 +7,7 @@ import {
   Flame,
   Globe,
   type LucideIcon,
+  Loader2,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -38,6 +39,8 @@ import { DomandePronte } from "@/components/studio/DomandePronte";
 import { newsDelMercato } from "@/lib/schedeStrumento";
 import { cn } from "@/lib/utils";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
+import { useUltimoBuono } from "@/hooks/useUltimoBuono";
+import { etichettaDurata } from "@/lib/durate";
 import { percentuale } from "@/lib/numeri";
 import { nomeCategoria, prezzoMercato } from "@/lib/prezzoMercato";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -104,10 +107,15 @@ export default function MarketDetailPage() {
   const range = searchParams.get("range") ?? "1d";
   const decoded = decodeURIComponent(symbol);
   const q = useMarketDetail(decoded, range);
+  const d = useUltimoBuono(decoded, q.data, q.isPlaceholderData);
+  const graficoFallito = q.isError && q.data === undefined;
+  // Come nella scheda titolo: i grafici rinascono anche quando le barre passano
+  // da segnaposto a definitive.
+  const chiaveGrafico = `${range}|${q.isPlaceholderData ? "attesa" : "pronto"}`;
   const statistiche = useStatisticheMercato(decoded);
   // FA-186: solo un indice puo' avere costituenti; per gli altri niente richiesta.
-  const composizione = useComposizione(decoded, q.data?.category === "index");
-  useTitoloScheda(q.data?.name ?? decoded);
+  const composizione = useComposizione(decoded, d?.category === "index");
+  useTitoloScheda(d?.name ?? decoded);
 
   // Same convention as StockDetailPage: indicator visibility/style is
   // user-controllable via IndicatorToggles, and the price/RSI/MACD
@@ -119,7 +127,7 @@ export default function MarketDetailPage() {
     setIndicators((prev) => ({ ...prev, [key]: next }));
   const registerChart = useChartSync();
 
-  if (q.isError || (!q.isLoading && !q.data)) {
+  if (!d && !q.isLoading) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -130,7 +138,7 @@ export default function MarketDetailPage() {
     );
   }
 
-  if (q.isLoading || !q.data) {
+  if (!d) {
     // Header KPI strip + chart, mirroring the loaded layout. Was two
     // generic `animate-pulse` boxes — same dimensions, but the header
     // strip now hints at the real "Symbol · Price · Change%" content.
@@ -142,7 +150,6 @@ export default function MarketDetailPage() {
     );
   }
 
-  const d = q.data;
   // Quote takes precedence for "live" price; falls back to last_close
   // when the quote service couldn't produce one (rate limit, error).
   const livePrice = d.quote?.price ?? d.last_close;
@@ -175,7 +182,7 @@ export default function MarketDetailPage() {
 
   return (
     <div className="space-y-3">
-      <h1 className="sr-only">{q.data?.name ?? decoded}</h1>
+      <h1 className="sr-only">{d.name}</h1>
       {/* Il ritorno al contesto di provenienza.
           Modello copiato da `SectorDetailPage` e `InstitutionalDetailPage`,
           che lo avevano gia: un `<Link>` verso la pagina padre invece di un
@@ -334,15 +341,25 @@ export default function MarketDetailPage() {
               />
             </div>
           </div>
-          {d.bars.length < 2 ? (
+          {graficoFallito ? (
+            <div className="h-[460px] flex items-center justify-center rounded-md border border-border/50 text-center">
+              <QueryError message={`del grafico a ${etichettaDurata(range)}`} errore={q.error}
+                onRetry={() => q.refetch()} isRetrying={q.isFetching} />
+            </div>
+          ) : d.bars.length < 2 ? (
             <div className="h-[460px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
               Dati insufficienti per il chart
             </div>
           ) : (
-            <div className="h-[460px]">
-              {/* `key={range}` forces a clean remount on range switch */}
+            <div className={cn("relative h-[460px]", q.isPlaceholderData && "opacity-60")}>
+              {q.isFetching && q.isPlaceholderData && (
+                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground shadow-sm pointer-events-none">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  Aggiornamento…
+                </div>
+              )}
               <MarketChart
-                key={range}
+                key={chiaveGrafico}
                 bars={d.bars}
                 indicators={d.indicators}
                 styles={{
@@ -359,10 +376,10 @@ export default function MarketDetailPage() {
           )}
 
           {/* RSI subpanel — same convention as StockDetailPage. */}
-          {indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
+          {!graficoFallito && indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
             <div className="mt-3 h-[200px]">
               <RsiPanel
-                key={range}
+                key={chiaveGrafico}
                 rsi14={d.indicators.rsi14}
                 color={indicators.rsi.color}
                 width={indicators.rsi.width}
@@ -372,10 +389,10 @@ export default function MarketDetailPage() {
           )}
 
           {/* MACD subpanel — togglable. */}
-          {indicators.macd.visible && d.indicators.macd_line.length > 0 && (
+          {!graficoFallito && indicators.macd.visible && d.indicators.macd_line.length > 0 && (
             <div className="mt-3 h-[220px]">
               <MacdPanel
-                key={range}
+                key={chiaveGrafico}
                 line={d.indicators.macd_line}
                 signal={d.indicators.macd_signal}
                 hist={d.indicators.macd_hist}

@@ -27,6 +27,8 @@ import { useNowTick } from "@/hooks/useNowTick";
 import { useInvioAvviso } from "@/hooks/useInvioAvviso";
 import { useStockDetail } from "@/hooks/useStockDetail";
 import { useStockDrawings } from "@/hooks/useStockDrawings";
+import { useUltimoBuono } from "@/hooks/useUltimoBuono";
+import { etichettaDurata } from "@/lib/durate";
 import { AnalystTargetCard } from "@/components/stock/AnalystTargetCard";
 import { CompanyOverviewCard } from "@/components/stock/CompanyOverviewCard";
 import { DrawingToolbar, type DrawingMode } from "@/components/stock/DrawingToolbar";
@@ -99,6 +101,10 @@ export default function StockDetailPage() {
   const range = resolveRange(searchParams.get("range"));
 
   const detail = useStockDetail(ticker, range);
+  // Se la durata nuova fallisce la pagina resta su cio' che aveva; l'errore sta
+  // nel riquadro del grafico (FA-223).
+  const dati = useUltimoBuono(ticker, detail.data, detail.isPlaceholderData);
+  const graficoFallito = detail.isError && detail.data === undefined;
   // Fra i recenti (FA-112) solo quando il titolo esiste davvero: un indirizzo
   // sbagliato non deve finire nella lista della home e della ricerca.
   const caricato = detail.data !== undefined;
@@ -113,8 +119,10 @@ export default function StockDetailPage() {
   // duplicate the upstream yfinance request.
   const live = useLiveQuote(ticker);
   const mergedOhlcv = useMemo(
-    () => mergeLiveQuoteIntoOhlcv(detail.data?.ohlcv ?? [], live.data, range),
-    [detail.data?.ohlcv, live.data, range],
+    // Fallita la durata nuova, le barre sono di quella vecchia: la quotazione
+    // non si innesta.
+    () => mergeLiveQuoteIntoOhlcv(dati?.ohlcv ?? [], graficoFallito ? undefined : live.data, range),
+    [dati?.ohlcv, graficoFallito, live.data, range],
   );
   /* La SERIE a schermo, per i tre grafici. Decide quando rimettere la vista
    * d'apertura — cioe' quasi mai: `mergedOhlcv` cambia identita' a ogni
@@ -132,7 +140,7 @@ export default function StockDetailPage() {
   // banner above the chart names the cutoff date instead of letting the
   // chart silently end days in the past.
   const staleIntradayDate = useMemo(() => {
-    if (!(range === "5m" || range === "30m" || range === "1h")) return null;
+    if (graficoFallito || !(range === "5m" || range === "30m" || range === "1h")) return null;
     const last = mergedOhlcv[mergedOhlcv.length - 1];
     if (!last?.date) return null;
     const lastMs = new Date(last.date).getTime();
@@ -140,14 +148,14 @@ export default function StockDetailPage() {
     const ageDays = (now - lastMs) / 86_400_000;
     if (ageDays <= 3) return null;
     return new Date(lastMs).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-  }, [mergedOhlcv, range, now]);
+  }, [graficoFallito, mergedOhlcv, range, now]);
   // Extend the backend (EOD) indicator series with a live tail so EMA / BB /
   // RSI / MACD reach the same in-session candle the chart shows. Patches only
   // the last point — history is left exactly as the backend computed it.
   const liveIndicators = useMemo(
     () =>
-      detail.data ? liveExtendIndicators(detail.data.indicators, mergedOhlcv) : null,
-    [detail.data, mergedOhlcv],
+      dati ? liveExtendIndicators(dati.indicators, mergedOhlcv) : null,
+    [dati, mergedOhlcv],
   );
   /* ⚠️ Oltre il Full HD la pagina si RIORGANIZZA, non si limita a stirarsi.
    *
@@ -173,8 +181,8 @@ export default function StockDetailPage() {
   // so the user sees WHERE each detector fired (arrow per bar, tone by
   // majority) with a hover panel of detector · Forza · realized outcome.
   const signalOverlay = useMemo(
-    () => buildSignalOverlay(mergedOhlcv, detail.data?.alerts_history ?? []),
-    [mergedOhlcv, detail.data?.alerts_history],
+    () => buildSignalOverlay(mergedOhlcv, dati?.alerts_history ?? []),
+    [mergedOhlcv, dati?.alerts_history],
   );
   // Earnings "E" flags. Reuses the fundamentals query the FundamentalsCard
   // already loads (shared queryKey → no extra request); the earnings list is
@@ -322,7 +330,7 @@ export default function StockDetailPage() {
   // transition loaded→data fills in content rather than reflowing. The
   // page is essentially `[1fr_320px]` (main chart column + right
   // sidebar of context cards) under a sticky header.
-  if (detail.isLoading) {
+  if (detail.isLoading && !dati) {
     return (
       // ⚠️ La `key` NON e' decorativa (FA-106). Scheletro e pagina hanno la
       // stessa radice e un `<div className="grid…">` nella stessa posizione:
@@ -357,7 +365,7 @@ export default function StockDetailPage() {
     );
   }
 
-  if (detail.isError || !detail.data) {
+  if (!dati) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -368,7 +376,7 @@ export default function StockDetailPage() {
     );
   }
 
-  const d = detail.data;
+  const d = dati;
   // Un ETF non ha bilanci, consenso o insider propri (lib/schedeStrumento).
   const schede = schedeDelTitolo(ticker, d.stock.instrument_type);
   // ⚠️ Classi letterali, una per forma: il purger non vede quelle composte.
@@ -589,7 +597,12 @@ export default function StockDetailPage() {
               </div>
             )}
             {/* Price chart — resizable; defaults to 460px */}
-            {mergedOhlcv.length < 2 ? (
+            {graficoFallito ? (
+              <div className="h-[460px] flex items-center justify-center rounded-md border border-border/50 text-center">
+                <QueryError message={`del grafico a ${etichettaDurata(range)}`} errore={detail.error}
+                  onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
+              </div>
+            ) : mergedOhlcv.length < 2 ? (
               <div className="h-[460px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
                 Dati insufficienti per il chart
               </div>
@@ -666,7 +679,7 @@ export default function StockDetailPage() {
                 have room to breathe and the curve isn't squashed.
                 Label uses the live period from the API response (e.g.
                 "RSI(7)" on a 1m chart, "RSI(21)" on the all-time view). */}
-            {indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
+            {!graficoFallito && indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
               <div className="mt-3">
                 <ResizableSection
                   defaultHeight={200}
@@ -690,7 +703,7 @@ export default function StockDetailPage() {
                 (line, signal, histogram) that benefit from the extra
                 vertical room more than RSI.
                 Label reflects live (fast,slow,signal) periods. */}
-            {indicators.macd.visible && hasMacd && (
+            {!graficoFallito && indicators.macd.visible && hasMacd && (
               <div className="mt-3">
                 <ResizableSection
                   defaultHeight={220}
