@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { calendar, type CalendarParams } from "@/api/calendar";
 
@@ -23,6 +24,7 @@ export function useCalendar(params: CalendarParams) {
 export function useMacroDetail(seriesId: number | undefined) {
   return useQuery({
     queryKey: ["macro-detail", seriesId],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => calendar.macroDetail(seriesId as number, signal),
     enabled: seriesId != null,
     staleTime: 5 * 60_000,

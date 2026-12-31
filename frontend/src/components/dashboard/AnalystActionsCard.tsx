@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { dashboard, type AnalystAction } from "@/api/dashboard";
 import { StockLogo } from "@/components/dashboard/StockLogo";
 import { QueryError } from "@/components/ui/query-error";
+import { riprovaDaSola, statoStabile } from "@/lib/query-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { cn } from "@/lib/utils";
@@ -266,14 +267,16 @@ function RowSkeleton() {
 }
 
 export function AnalystActionsCard() {
-  const q = useQuery({
+  const interrogazione = useQuery({
     queryKey: ["analyst-actions"],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => dashboard.analystActions(40, signal),
     // Analyst actions only change when fundamentals are re-fetched
     // (weekly TTL). A 5-min client cache avoids re-pinging on every
     // dashboard revisit while staying fresh enough.
     staleTime: 5 * 60_000,
   });
+  const q = statoStabile(interrogazione);
   // FA-149: per difetto i tuoi titoli. Il server include sempre le loro
   // azioni, anche oltre il tetto di 40, quindi il filtro qui non perde niente.
   const [vista, setVista] = useState<"miei" | "tutti">("miei");

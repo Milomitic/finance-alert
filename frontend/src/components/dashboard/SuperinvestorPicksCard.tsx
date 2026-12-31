@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useInstitutionalsAggregate } from "@/hooks/useInstitutionals";
 import { fmtBig } from "@/lib/format";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
 
 import { StockLogo } from "./StockLogo";
@@ -33,13 +34,13 @@ export function SuperinvestorPicksCard() {
           />
         </div>
         <div className="flex-1 min-h-0 flex flex-col px-3 pb-3 pt-1">
-        {q.isLoading ? (
+        {q.isLoading && !fallitaSenzaDati(q) ? (
           <div className="space-y-1.5 flex-1">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-7 animate-pulse bg-muted/40 rounded" />
             ))}
           </div>
-        ) : q.isError ? (
+        ) : fallitaSenzaDati(q) ? (
           /* Il testo vuoto diceva "esegui il seed dei portafogli" — un
              consiglio falso quando il seed c'e' gia' e la fetch e' fallita. */
           <QueryError message="dei portafogli 13F" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />

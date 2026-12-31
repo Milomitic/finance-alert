@@ -18,6 +18,10 @@ import { coloreEsito, formatVariazioneMacro, tonoControStima, tonoEsito } from "
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { CLASSE_H1 } from "@/components/ui/titolo-pagina";
+import { useErrore404 } from "@/hooks/useErrore404";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { QueryError } from "@/components/ui/query-error";
+import { fallitaSenzaDati } from "@/lib/query-client";
 
 /* ─── /macro/:seriesId — Investing-style indicator detail page ─────────── *
  *
@@ -50,6 +54,7 @@ export default function MacroDetailPage() {
   const id = seriesId ? parseInt(seriesId, 10) : undefined;
   const detail = useMacroDetail(id);
   useTitoloScheda(detail.data?.label);
+  const nonTrovato = useErrore404(String(id), detail.error);
 
   const [range, setRange] = useState<RangeId>("5y");
 
@@ -128,7 +133,7 @@ export default function MacroDetailPage() {
     );
   }
 
-  if (detail.isLoading) {
+  if (detail.isLoading && !fallitaSenzaDati(detail)) {
     // Macro indicator detail = header KPIs + time-series chart. The
     // skeleton mirrors that two-block layout (was a spinner-line).
     return (
@@ -139,12 +144,16 @@ export default function MacroDetailPage() {
     );
   }
 
-  if (detail.isError || !detail.data) {
+  if (!detail.data) {
     return (
       <div className="p-8">
-        <div className="text-sm text-rose-600 dark:text-rose-400">
-          Indicatore non trovato.
-        </div>
+        {nonTrovato ? (
+          <div className="text-sm text-rose-600 dark:text-rose-400">
+            Indicatore non trovato.
+          </div>
+        ) : (
+          <QueryError message="dell'indicatore" errore={detail.error} onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -181,6 +190,7 @@ export default function MacroDetailPage() {
       ?.attuale_consenso ?? null;
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
+      <DatoFermo q={detail} />
       {/* Header bar with back link + indicator title + flag.
           ⚠️ Era un `navigate(-1)`, che non porta da nessuna parte quando la
           pagina si apre da un link ricevuto e la storia del browser e vuota —

@@ -33,6 +33,8 @@ import { useEtoroPortafoglio, useEtoroRischio } from "@/hooks/useEtoro";
 import { RischioPosizioniCard } from "@/components/positions/RischioPosizioniCard";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { STATO_VUOTO } from "@/lib/stati";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 
@@ -201,7 +203,8 @@ export default function PositionsPage() {
   const etoroQ = useEtoroPortafoglio();
   // Il rischio si chiede solo se ci sono posizioni eToro aperte (FA-144).
   const rischioQ = useEtoroRischio((etoroQ.data?.aperte?.length ?? 0) > 0);
-  const inAttesa = q.isLoading || etoroQ.isLoading;
+  const fallite = fallitaSenzaDati(q);
+  const inAttesa = (q.isLoading && !fallite) || (etoroQ.isLoading && !fallitaSenzaDati(etoroQ));
   const update = useUpdatePosition();
   const remove = useDeletePosition();
   // Il segnale da mostrare, per id. La lista alert e paginata e non serve a
@@ -229,7 +232,8 @@ export default function PositionsPage() {
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       )}
-      {q.isError && (
+      <DatoFermo q={q.isRefetchError ? q : etoroQ} />
+      {fallite && (
         <Card>
           <CardContent className="p-4">
             {/* Era in rose, il colore della direzione, senza un «Riprova» (B-72). */}
@@ -241,14 +245,15 @@ export default function PositionsPage() {
       {!inAttesa && (
         // Il conto eToro vero (FA-124), sopra le posizioni inserite a mano.
         // Fuori dal ramo d'errore di queste: un guasto dell'una non nasconde l'altra.
-        <EtoroPortafoglioCard d={etoroQ.data} errore={etoroQ.isError} />
+        <EtoroPortafoglioCard d={etoroQ.data} errore={fallitaSenzaDati(etoroQ)} />
       )}
 
       {!inAttesa && (etoroQ.data?.aperte?.length ?? 0) > 0 && (
-        <RischioPosizioniCard d={rischioQ.data} caricamento={rischioQ.isLoading} errore={rischioQ.isError} />
+        <RischioPosizioniCard d={rischioQ.data} errore={fallitaSenzaDati(rischioQ)}
+          caricamento={rischioQ.isLoading && !fallitaSenzaDati(rischioQ)} />
       )}
 
-      {!inAttesa && !q.isError && (
+      {!inAttesa && !fallite && (
         <>
           <PortfolioSummary open={open} closed={closed} />
           {/* Posizioni aperte — P&L live (poll 15s, quote condivise 10s) */}

@@ -45,6 +45,8 @@ import { percentuale } from "@/lib/numeri";
 import { nomeCategoria, prezzoMercato } from "@/lib/prezzoMercato";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 
 /* ─── Per-symbol icon overrides ──────────────────────────────────────────
  *
@@ -108,7 +110,9 @@ export default function MarketDetailPage() {
   const decoded = decodeURIComponent(symbol);
   const q = useMarketDetail(decoded, range);
   const d = useUltimoBuono(decoded, q.data, q.isPlaceholderData);
-  const graficoFallito = q.isError && q.data === undefined;
+  // Anche durante un nuovo tentativo della durata fallita, come nella scheda titolo.
+  const graficoFallito = (q.isError && q.data === undefined)
+    || (Boolean(q.isPlaceholderData) && (q.errorUpdateCount ?? 0) > 0);
   // Come nella scheda titolo: i grafici rinascono anche quando le barre passano
   // da segnaposto a definitive.
   const chiaveGrafico = `${range}|${q.isPlaceholderData ? "attesa" : "pronto"}`;
@@ -127,7 +131,7 @@ export default function MarketDetailPage() {
     setIndicators((prev) => ({ ...prev, [key]: next }));
   const registerChart = useChartSync();
 
-  if (!d && !q.isLoading) {
+  if (!d && (fallitaSenzaDati(q) || !q.isLoading)) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -183,6 +187,8 @@ export default function MarketDetailPage() {
   return (
     <div className="space-y-3">
       <h1 className="sr-only">{d.name}</h1>
+      {/* L'errore di un cambio di durata sta nel riquadro del grafico. */}
+      {!graficoFallito && <DatoFermo q={q} />}
       {/* Il ritorno al contesto di provenienza.
           Modello copiato da `SectorDetailPage` e `InstitutionalDetailPage`,
           che lo avevano gia: un `<Link>` verso la pagina padre invece di un

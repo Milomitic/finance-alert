@@ -4,6 +4,9 @@ import { Filter } from "lucide-react";
 
 import type { SearchParams, SortDir, StockSortBy } from "@/api/stocks";
 import { Button } from "@/components/ui/button";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { QueryError } from "@/components/ui/query-error";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -446,9 +449,14 @@ export default function StocksBrowserPage() {
   // pretenderlo lasciava la pagina vuota su /stocks e /stocks?min_score=60.
   const searchQ = useStockSearch(apiParams, { requireText: false });
 
-  const items = searchQ.data?.items ?? [];
-  const total = searchQ.data?.total ?? 0;
-  const hasMore = searchQ.data?.has_more ?? false;
+  // Un cambio di filtri fallito non ha righe sue: resta l'errore anche mentre
+  // riprova, invece di rimettere quelle dei filtri di prima (FA-226).
+  const ricercaFallita = fallitaSenzaDati(searchQ)
+    || (Boolean(searchQ.isPlaceholderData) && (searchQ.errorUpdateCount ?? 0) > 0);
+  const vista = ricercaFallita ? undefined : searchQ.data;
+  const items = vista?.items ?? [];
+  const total = vista?.total ?? 0;
+  const hasMore = vista?.has_more ?? false;
   const totalIndices = filtersQ.data?.indices.length ?? 0;
   const totalCountries = filtersQ.data?.countries.length ?? 0;
 
@@ -572,7 +580,7 @@ export default function StocksBrowserPage() {
             total={total}
             isColumnVisible={isColumnVisible}
           />
-          <MetricsAsOf iso={searchQ.data?.metrics_computed_at} />
+          <MetricsAsOf iso={vista?.metrics_computed_at} />
         </div>
         <PaginationStrip
           page={page}
@@ -586,10 +594,13 @@ export default function StocksBrowserPage() {
       </div>
 
       {/* Results */}
-      {searchQ.isLoading && !searchQ.data ? (
+      <DatoFermo q={searchQ} />
+      {searchQ.isLoading && !searchQ.data && !ricercaFallita ? (
         <Card><CardContent className="p-8 text-center text-sm text-muted-foreground">Caricamento…</CardContent></Card>
-      ) : searchQ.isError ? (
-        <Card><CardContent className="p-8 text-center text-sm text-destructive">Errore nel caricamento</CardContent></Card>
+      ) : ricercaFallita ? (
+        <Card><CardContent className="p-6">
+          <QueryError message="dello screener" errore={searchQ.error} onRetry={() => searchQ.refetch()} isRetrying={searchQ.isFetching} />
+        </CardContent></Card>
       ) : (
         <>
           <StockBrowserTable

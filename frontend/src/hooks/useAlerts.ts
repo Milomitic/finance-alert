@@ -1,10 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { alerts, type AlertListParams } from "@/api/alerts";
 
 export function useAlertsList(params: AlertListParams) {
   return useQuery({
     queryKey: ["alerts", params],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => alerts.list(params, signal),
     placeholderData: keepPreviousData,
   });
@@ -45,6 +47,7 @@ export function useAlertPeers(id: number, enabled: boolean) {
 export function useConfluence(days = 7, enabled = true) {
   return useQuery({
     queryKey: ["confluence", days],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => alerts.confluence(days, signal),
     enabled,
     staleTime: 60_000,

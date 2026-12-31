@@ -15,21 +15,23 @@ export function NotaTitolo({ ticker }: { ticker: string }) {
   const { q, salva } = useNota(ticker);
   const testo = q.data?.testo ?? "";
   const [aperta, setAperta] = useState(false);
-  const [bozza, setBozza] = useState("");
+  // `null` finche' non si scrive: la nota che arriva dopo «Riprova» riempie il campo.
+  const [scritta, setScritta] = useState<string | null>(null);
+  const bozza = scritta ?? testo;
   const presente = testo.length > 0;
 
   return (
     <Popover
       open={aperta}
       onOpenChange={(o) => {
-        if (o) setBozza(testo);
+        if (o) setScritta(null);
         setAperta(o);
       }}
     >
       <PopoverTrigger asChild>
         <Button
           type="button"
-          disabled={q.isLoading}
+          disabled={q.isLoading && !q.errorUpdateCount}
           aria-label={`Nota su ${ticker}`}
           variant="ghost" size="icon" className="shrink-0"
         >
@@ -42,13 +44,23 @@ export function NotaTitolo({ ticker }: { ticker: string }) {
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] space-y-2 p-3" collisionPadding={16}>
+        {/* FA-226: senza aver letto la nota non si scrive, o «Salva» la sostituirebbe. */}
+        {q.data === undefined ? (
+          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+            <span>Nota non caricata.</span>
+            <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}
+              className="min-h-8 font-semibold underline underline-offset-2 disabled:opacity-50">
+              Riprova
+            </button>
+          </div>
+        ) : (<>
         <label htmlFor={`nota-${ticker}`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           La tua nota
         </label>
         <textarea
           id={`nota-${ticker}`}
           value={bozza}
-          onChange={(e) => setBozza(e.target.value)}
+          onChange={(e) => setScritta(e.target.value)}
           maxLength={4000}
           rows={5}
           className="w-full resize-y rounded-md border border-input bg-background p-2 text-sm"
@@ -68,6 +80,7 @@ export function NotaTitolo({ ticker }: { ticker: string }) {
             {bozza.trim() === "" && presente ? "Togli" : "Salva"}
           </button>
         </div>
+        </>)}
       </PopoverContent>
     </Popover>
   );
