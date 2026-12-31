@@ -29,7 +29,22 @@ export function isIntraday(timeframe: string | undefined): boolean {
  * The user can still pan/zoom freely afterwards; this only sets the
  * initial visible logical range right after `setData()`.
  */
-export function defaultVisibleBars(timeframe: string | undefined): number | null {
+export function defaultVisibleBars(timeframe: string | undefined, larghezza?: number): number | null {
+  const barre = barrePerDurata(timeframe);
+  /* Giornaliere e settimanali: non piu' di una candela ogni 3px, o su telefono
+   * un anno sta in 248px e ogni candela e' larga meno di un pixel (FA-223).
+   * Le altre durate hanno gia' finestre corte: a 3px il 5 minuti mostrerebbe
+   * meno di una seduta. Larghezza ignota o zero: resta il numero pieno. */
+  if (barre === null || !(timeframe === "1d" || timeframe === "1w") || !larghezza || larghezza <= 0) {
+    return barre;
+  }
+  return Math.min(barre, Math.max(MINIMO_A_SCHERMO, Math.floor(larghezza / PIXEL_PER_CANDELA)));
+}
+
+const PIXEL_PER_CANDELA = 3;
+const MINIMO_A_SCHERMO = 60;
+
+function barrePerDurata(timeframe: string | undefined): number | null {
   switch (timeframe) {
     case "5m":
       return 200;  // ~2.5 trading days × ~78 5-min bars/day
@@ -51,4 +66,10 @@ export function defaultVisibleBars(timeframe: string | undefined): number | null
       // Legacy keys (1y/3m/6m/5y) and unknown timeframes — fit all.
       return null;
   }
+}
+
+/** La larghezza dell'area di disegno, se il grafico la sa gia'. */
+export function larghezzaGrafico(chart: { timeScale: () => { width?: () => unknown } } | null | undefined): number | undefined {
+  const w = chart?.timeScale().width?.();
+  return typeof w === "number" && w > 0 ? w : undefined;
 }

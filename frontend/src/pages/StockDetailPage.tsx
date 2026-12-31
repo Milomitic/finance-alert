@@ -10,7 +10,7 @@ import { useChartSync } from "@/hooks/useChartSync";
 import { liveExtendIndicators } from "@/lib/liveIndicators";
 import { mergeLiveQuoteIntoOhlcv } from "@/lib/liveOhlcvMerge";
 import { alertBarIndex, buildEarningsMarkers, buildSignalOverlay } from "@/lib/signalMarkers";
-import { rebaseBenchmark } from "@/lib/benchmarkOverlay";
+import { avvisoConfronto, rebaseConfronto, voceConfronto } from "@/lib/benchmarkOverlay";
 import { defaultVisibleRange } from "@/lib/chartClamp";
 import { serieVisibile } from "@/lib/chartInitialView";
 import { DEFAULT_RANGE, resolveRange, writeRange } from "@/lib/chartPrefs";
@@ -27,6 +27,8 @@ import { useNowTick } from "@/hooks/useNowTick";
 import { useInvioAvviso } from "@/hooks/useInvioAvviso";
 import { useStockDetail } from "@/hooks/useStockDetail";
 import { useStockDrawings } from "@/hooks/useStockDrawings";
+import { useUltimoBuono } from "@/hooks/useUltimoBuono";
+import { etichettaDurata } from "@/lib/durate";
 import { AnalystTargetCard } from "@/components/stock/AnalystTargetCard";
 import { CompanyOverviewCard } from "@/components/stock/CompanyOverviewCard";
 import { DrawingToolbar, type DrawingMode } from "@/components/stock/DrawingToolbar";
@@ -99,6 +101,10 @@ export default function StockDetailPage() {
   const range = resolveRange(searchParams.get("range"));
 
   const detail = useStockDetail(ticker, range);
+  // Se la durata nuova fallisce la pagina resta su cio' che aveva; l'errore sta
+  // nel riquadro del grafico (FA-223).
+  const dati = useUltimoBuono(ticker, detail.data, detail.isPlaceholderData);
+  const graficoFallito = detail.isError && detail.data === undefined;
   // Fra i recenti (FA-112) solo quando il titolo esiste davvero: un indirizzo
   // sbagliato non deve finire nella lista della home e della ricerca.
   const caricato = detail.data !== undefined;
@@ -113,8 +119,10 @@ export default function StockDetailPage() {
   // duplicate the upstream yfinance request.
   const live = useLiveQuote(ticker);
   const mergedOhlcv = useMemo(
-    () => mergeLiveQuoteIntoOhlcv(detail.data?.ohlcv ?? [], live.data, range),
-    [detail.data?.ohlcv, live.data, range],
+    // Fallita la durata nuova, le barre sono di quella vecchia: la quotazione
+    // non si innesta.
+    () => mergeLiveQuoteIntoOhlcv(dati?.ohlcv ?? [], graficoFallito ? undefined : live.data, range),
+    [dati?.ohlcv, graficoFallito, live.data, range],
   );
   /* La SERIE a schermo, per i tre grafici. Decide quando rimettere la vista
    * d'apertura — cioe' quasi mai: `mergedOhlcv` cambia identita' a ogni
@@ -123,12 +131,16 @@ export default function StockDetailPage() {
    * ancora le barre del timeframe precedente, altrimenti la finestra si
    * calcolerebbe sul numero di barre sbagliato. Vedi `lib/chartInitialView`. */
   const serieGrafico = serieVisibile(ticker, range, !detail.isPlaceholderData);
+  /* La `key` dei tre grafici. La sola durata non bastava: il grafico nasceva con
+   * le barre di PRIMA, all'arrivo delle nuove l'asse conteneva per un istante le
+   * due serie insieme e la sincronia «correggeva» la vista a 8 candele. */
+  const chiaveGrafico = `${range}|${detail.isPlaceholderData ? "attesa" : "pronto"}`;
   // Stale-intraday detection: last sub-daily bar older than 3 calendar days
   // while the (DB-served) daily feed is fine → upstream intraday gap. The
   // banner above the chart names the cutoff date instead of letting the
   // chart silently end days in the past.
   const staleIntradayDate = useMemo(() => {
-    if (!(range === "5m" || range === "30m" || range === "1h")) return null;
+    if (graficoFallito || !(range === "5m" || range === "30m" || range === "1h")) return null;
     const last = mergedOhlcv[mergedOhlcv.length - 1];
     if (!last?.date) return null;
     const lastMs = new Date(last.date).getTime();
@@ -136,14 +148,14 @@ export default function StockDetailPage() {
     const ageDays = (now - lastMs) / 86_400_000;
     if (ageDays <= 3) return null;
     return new Date(lastMs).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-  }, [mergedOhlcv, range, now]);
+  }, [graficoFallito, mergedOhlcv, range, now]);
   // Extend the backend (EOD) indicator series with a live tail so EMA / BB /
   // RSI / MACD reach the same in-session candle the chart shows. Patches only
   // the last point — history is left exactly as the backend computed it.
   const liveIndicators = useMemo(
     () =>
-      detail.data ? liveExtendIndicators(detail.data.indicators, mergedOhlcv) : null,
-    [detail.data, mergedOhlcv],
+      dati ? liveExtendIndicators(dati.indicators, mergedOhlcv) : null,
+    [dati, mergedOhlcv],
   );
   /* ⚠️ Oltre il Full HD la pagina si RIORGANIZZA, non si limita a stirarsi.
    *
@@ -169,8 +181,8 @@ export default function StockDetailPage() {
   // so the user sees WHERE each detector fired (arrow per bar, tone by
   // majority) with a hover panel of detector · Forza · realized outcome.
   const signalOverlay = useMemo(
-    () => buildSignalOverlay(mergedOhlcv, detail.data?.alerts_history ?? []),
-    [mergedOhlcv, detail.data?.alerts_history],
+    () => buildSignalOverlay(mergedOhlcv, dati?.alerts_history ?? []),
+    [mergedOhlcv, dati?.alerts_history],
   );
   // Earnings "E" flags. Reuses the fundamentals query the FundamentalsCard
   // already loads (shared queryKey → no extra request); the earnings list is
@@ -185,6 +197,9 @@ export default function StockDetailPage() {
   // price so the divergence reads as relative performance.
   const [benchmark, setBenchmark] = useState(""); // "" = no overlay
   const chartApiRef = useRef<IChartApi | null>(null);
+  // Le dice il grafico quando apre la finestra: su telefono sono meno (FA-223).
+  const [barreAperte, setBarreAperte] = useState<number | null>();
+  const barreInVista = barreAperte === undefined ? defaultVisibleBars(range) : barreAperte;
   /* Riporta la vista dove il grafico si apre. Usa `defaultVisibleRange`, cioe
    * LA STESSA funzione dell'effetto di caricamento: un reset che atterra dove
    * il grafico non parte mai non e un reset.
@@ -194,10 +209,10 @@ export default function StockDetailPage() {
   const resetZoom = useCallback(() => {
     const ts = chartApiRef.current?.timeScale();
     if (!ts) return;
-    const rest = defaultVisibleRange(mergedOhlcv.length, defaultVisibleBars(range));
+    const rest = defaultVisibleRange(mergedOhlcv.length, barreInVista);
     if (rest) ts.setVisibleLogicalRange(rest as never);
     else ts.fitContent();
-  }, [mergedOhlcv.length, range]);
+  }, [mergedOhlcv.length, barreInVista]);
   /* FA-066 — «Mostra sul grafico» dal dialogo di un segnale. La barra viene da
    * `alertBarIndex`, cioe' la stessa regola che posa la freccia; la finestra e'
    * larga quanto quella d'apertura del timeframe, cosi' il segnale si legge
@@ -209,7 +224,7 @@ export default function StockDetailPage() {
         const chart = chartApiRef.current;
         const i = alertBarIndex(mergedOhlcv, a);
         if (!chart || i === null) return;
-        const meta = Math.round((defaultVisibleBars(range) ?? mergedOhlcv.length) / 2);
+        const meta = Math.round((barreInVista ?? mergedOhlcv.length) / 2);
         chart.timeScale().setVisibleLogicalRange({ from: i - meta, to: i + meta } as never);
         // Il grafico e la scheda dei segnali non stanno nella stessa
         // schermata: misurato nel collaudo in browser (2026-09-16), a 375px il
@@ -219,12 +234,19 @@ export default function StockDetailPage() {
         chart.chartElement().scrollIntoView({ block: "nearest", behavior: "smooth" });
       },
     }),
-    [mergedOhlcv, range],
+    [mergedOhlcv, barreInVista],
   );
   const benchmarkDetail = useMarketDetail(benchmark, range);
-  const benchmarkLine = useMemo(
-    () => (benchmark ? rebaseBenchmark(mergedOhlcv, benchmarkDetail.data?.bars ?? []) : []),
-    [benchmark, mergedOhlcv, benchmarkDetail.data?.bars],
+  // Le barre con cui il grafico si apre: la base dei confronti sta li' dentro.
+  // Le due serie devono essere della STESSA durata: durante un cambio (o se e'
+  // fallito) una delle due ha ancora le barre di prima, e le percentuali in
+  // legenda sarebbero di due scale diverse.
+  const titoloIndietro = detail.isPlaceholderData || graficoFallito;
+  const barreIndice = benchmark && !titoloIndietro && !benchmarkDetail.isPlaceholderData
+    ? benchmarkDetail.data?.bars : undefined;
+  const confrontoIndice = useMemo(
+    () => rebaseConfronto(mergedOhlcv, barreIndice ?? [], barreInVista),
+    [mergedOhlcv, barreIndice, barreInVista],
   );
   const benchmarkLabel = BENCHMARKS.find((b) => b.symbol === benchmark)?.label;
   // Multi-ticker compare: overlay another stock, rebased the same way. Its
@@ -232,10 +254,20 @@ export default function StockDetailPage() {
   // a ticker is entered).
   const [compareTicker, setCompareTicker] = useState("");
   const compareDetail = useStockDetail(compareTicker, range, !!compareTicker);
-  const compareLine = useMemo(
-    () => (compareTicker ? rebaseBenchmark(mergedOhlcv, compareDetail.data?.ohlcv ?? []) : []),
-    [compareTicker, mergedOhlcv, compareDetail.data?.ohlcv],
+  const barreConfronto = compareTicker && !titoloIndietro && !compareDetail.isPlaceholderData
+    ? compareDetail.data?.ohlcv : undefined;
+  const confrontoTitolo = useMemo(
+    () => rebaseConfronto(mergedOhlcv, barreConfronto ?? [], barreInVista),
+    [mergedOhlcv, barreConfronto, barreInVista],
   );
+  const vociConfronto = [
+    voceConfronto(benchmarkLabel ?? benchmark, ticker.toUpperCase(), confrontoIndice),
+    voceConfronto(compareTicker, ticker.toUpperCase(), confrontoTitolo),
+  ].filter((v): v is string => v !== null);
+  const avvisiConfronto = [
+    benchmark && !titoloIndietro ? avvisoConfronto(benchmarkLabel ?? benchmark, benchmarkDetail, confrontoIndice.punti.length) : null,
+    compareTicker && !titoloIndietro ? avvisoConfronto(compareTicker, compareDetail, confrontoTitolo.punti.length) : null,
+  ].filter((v) => v !== null);
 
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
   const [chartType, setChartType] = useState<ChartType>("candle");
@@ -308,7 +340,7 @@ export default function StockDetailPage() {
   // transition loaded→data fills in content rather than reflowing. The
   // page is essentially `[1fr_320px]` (main chart column + right
   // sidebar of context cards) under a sticky header.
-  if (detail.isLoading) {
+  if (detail.isLoading && !dati) {
     return (
       // ⚠️ La `key` NON e' decorativa (FA-106). Scheletro e pagina hanno la
       // stessa radice e un `<div className="grid…">` nella stessa posizione:
@@ -343,7 +375,7 @@ export default function StockDetailPage() {
     );
   }
 
-  if (detail.isError || !detail.data) {
+  if (!dati) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -354,7 +386,7 @@ export default function StockDetailPage() {
     );
   }
 
-  const d = detail.data;
+  const d = dati;
   // Un ETF non ha bilanci, consenso o insider propri (lib/schedeStrumento).
   const schede = schedeDelTitolo(ticker, d.stock.instrument_type);
   // ⚠️ Classi letterali, una per forma: il purger non vede quelle composte.
@@ -443,7 +475,7 @@ export default function StockDetailPage() {
               resterebbe con la meta' sinistra vuota. */}
           {oltreFhd && (
             <div className="flex-1 min-h-[220px]">
-              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={grafico} />
+              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
             </div>
           )}
         </div>
@@ -510,6 +542,7 @@ export default function StockDetailPage() {
                 onBenchmark={setBenchmark}
                 compareTicker={compareTicker}
                 onCompareTicker={setCompareTicker}
+                avvisi={avvisiConfronto}
                 onExport={() =>
                   downloadChartPng(chartApiRef.current, `${ticker}-${range}.png`)
                 }
@@ -574,7 +607,12 @@ export default function StockDetailPage() {
               </div>
             )}
             {/* Price chart — resizable; defaults to 460px */}
-            {mergedOhlcv.length < 2 ? (
+            {graficoFallito ? (
+              <div className="h-[460px] flex items-center justify-center rounded-md border border-border/50 text-center">
+                <QueryError message={`del grafico a ${etichettaDurata(range)}`} errore={detail.error}
+                  onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
+              </div>
+            ) : mergedOhlcv.length < 2 ? (
               <div className="h-[460px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
                 Dati insufficienti per il chart
               </div>
@@ -591,15 +629,13 @@ export default function StockDetailPage() {
                     Aggiornamento…
                   </div>
                 )}
-                {/* `key={range}` forces a clean remount on range switch
-                    (1m / 3m / 6m / 1y / 5y / all). Without it, the data
-                    effects of all three charts fire fitContent() in
-                    arbitrary order and cross-propagate stale logical
-                    ranges to each other, "shrinking" the visible window
-                    until it stabilizes. Remounting kills the race
-                    entirely — fresh chart, fresh data, fit once. */}
+                {/* `chiaveGrafico` rimonta i tre grafici a ogni cambio di durata:
+                    senza, gli effetti sui dati girano in ordine arbitrario e si
+                    propagano a vicenda finestre vecchie. Cambia anche quando le
+                    barre passano da segnaposto a definitive (FA-223): grafico
+                    nuovo, dati nuovi, una finestra sola. */}
                 <PriceChart
-                  key={range}
+                  key={chiaveGrafico}
                   ohlcv={mergedOhlcv}
                   serie={serieGrafico}
                   currency={d.stock.currency}
@@ -620,9 +656,11 @@ export default function StockDetailPage() {
                   signalsByTime={signalOverlay.byTime}
                   earningsMarkers={earningsMarkers}
                   chartType={chartType}
-                  benchmarkLine={benchmarkLine}
+                  benchmarkLine={confrontoIndice.punti}
                   benchmarkLabel={benchmarkLabel}
-                  compareLine={compareLine}
+                  compareLine={confrontoTitolo.punti}
+                  confronti={vociConfronto}
+                  onApertura={setBarreAperte}
                   compareLabel={compareTicker || undefined}
                   chartApiRef={chartApiRef}
                   eraseMode={mode === "erase"}
@@ -652,7 +690,7 @@ export default function StockDetailPage() {
                 have room to breathe and the curve isn't squashed.
                 Label uses the live period from the API response (e.g.
                 "RSI(7)" on a 1m chart, "RSI(21)" on the all-time view). */}
-            {indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
+            {!graficoFallito && indicators.rsi.visible && d.indicators.rsi14.length > 0 && (
               <div className="mt-3">
                 <ResizableSection
                   defaultHeight={200}
@@ -660,8 +698,10 @@ export default function StockDetailPage() {
                   label={`RSI(${d.indicators.periods?.rsi ?? 14})`}
                 >
                   <RsiPanel
-                    key={range}
+                    key={chiaveGrafico}
                     serie={serieGrafico}
+                    timeframe={range}
+                    exchangeTz={d.exchange_tz ?? "UTC"}
                     rsi14={ind.rsi14}
                     color={indicators.rsi.color}
                     width={indicators.rsi.width}
@@ -676,7 +716,7 @@ export default function StockDetailPage() {
                 (line, signal, histogram) that benefit from the extra
                 vertical room more than RSI.
                 Label reflects live (fast,slow,signal) periods. */}
-            {indicators.macd.visible && hasMacd && (
+            {!graficoFallito && indicators.macd.visible && hasMacd && (
               <div className="mt-3">
                 <ResizableSection
                   defaultHeight={220}
@@ -688,8 +728,10 @@ export default function StockDetailPage() {
                   }
                 >
                   <MacdPanel
-                    key={range}
+                    key={chiaveGrafico}
                     serie={serieGrafico}
+                    timeframe={range}
+                    exchangeTz={d.exchange_tz ?? "UTC"}
                     line={ind.macd_line ?? []}
                     signal={ind.macd_signal ?? []}
                     hist={ind.macd_hist ?? []}
@@ -766,7 +808,7 @@ export default function StockDetailPage() {
             can never collapse to zero. */}
         <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
           <div className="lg:h-auto lg:flex-1 lg:min-h-[220px]">
-            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={grafico} />
+            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
           </div>
         </div>
       </div>
