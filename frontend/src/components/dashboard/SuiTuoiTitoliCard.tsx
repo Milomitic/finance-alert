@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, CalendarClock, ChevronDown, ChevronUp, Gavel, Newspaper, Star } from "lucide-react";
-import { Children, cloneElement, isValidElement, type ReactNode, useEffect, useState } from "react";
+import { Children, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { dashboard, type AnalistaMio, type NotiziaMia, type TrimestraleMia } from "@/api/dashboard";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryError } from "@/components/ui/query-error";
 import { SectionTitle } from "@/components/ui/section-title";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { quandoTrimestrale, tempoFa } from "@/lib/suiTuoiTitoli";
 import { ICONA_COLONNA, PULSANTE_COMPRIMI, TESTATA_COLONNA, compattaSalvata, salvaCompatta } from "@/lib/stileScheda";
 import { cn } from "@/lib/utils";
@@ -53,11 +54,13 @@ function ricordaAveaTitoli(v: boolean): void {
  *  Su telefono le sezioni crescono, ma mostrano le prime cinque voci. */
 // ⚠️ Altezza fissa a OGNI larghezza: e' anche quella dello scheletro, e senza
 // la sezione nasceva alta 0 e il contenuto spingeva giu' la home (CLS 0,26 nel
-// gate a 375px). Sotto lg cinque righe da 20px + 4 spazi + «+N altre» = 136px.
+// gate a 375px). Sotto lg cinque righe + 4 spazi + «+N altre» = 145px (radice a 17px).
 // Lo scorrimento interno solo da lg: sotto, la regola globale lo spegne, e
 // `overflow-hidden` tiene il contenuto dentro la sua sezione.
-const SEZIONE = "h-[140px] overflow-hidden lg:h-[188px] lg:overflow-y-auto";
+const SEZIONE = "h-[146px] overflow-hidden lg:h-[188px] lg:overflow-y-auto";
 const PRIME_SU_TELEFONO = 5;
+/** Una notizia occupa due righe: in 140px ne entrano tre. */
+const NOTIZIE_SU_TELEFONO = 3;
 
 function Segno({ r }: { r: string }) {
   return (
@@ -80,9 +83,10 @@ function Ticker({ t }: { t: string }) {
   );
 }
 
-function Sezione({ icona, titolo, vuoto, children, n }: {
-  icona: ReactNode; titolo: string; vuoto: string; children: ReactNode; n: number;
+function Sezione({ icona, titolo, vuoto, children, n, prime = PRIME_SU_TELEFONO }: {
+  icona: ReactNode; titolo: string; vuoto: string; children: ReactNode; n: number; prime?: number;
 }) {
+  const impilata = useMediaQuery("(max-width: 1023px)");
   return (
     <div className="min-w-0">
       <div className={cn("mb-1", TESTATA_COLONNA)}>
@@ -92,17 +96,13 @@ function Sezione({ icona, titolo, vuoto, children, n }: {
       <div className={SEZIONE}>
         {n === 0 ? <p className="py-2 text-xs text-muted-foreground">{vuoto}</p> : (
           <>
-            {/* Oltre la quinta voce le righe spariscono sotto lg. In JS e non
-                con una variante arbitraria di Tailwind, che il purger non ha
-                generato (verificato sul CSS prodotto). */}
+            {/* Sotto lg le voci oltre il taglio non si disegnano: con una classe
+                passata alle righe restavano tutte a schermo (FA-222). */}
             <ul className="space-y-1">
-              {Children.map(children, (c, i) =>
-                i >= PRIME_SU_TELEFONO && isValidElement<{ className?: string }>(c)
-                  ? cloneElement(c, { className: cn(c.props.className, "max-lg:hidden") })
-                  : c)}
+              {impilata ? Children.toArray(children).slice(0, prime) : children}
             </ul>
-            {n > PRIME_SU_TELEFONO && (
-              <p className="pt-1 text-xs text-muted-foreground lg:hidden">+{n - PRIME_SU_TELEFONO} altre</p>
+            {impilata && n > prime && (
+              <p className="pt-1 text-xs text-muted-foreground">+{n - prime} altre</p>
             )}
           </>
         )}
@@ -258,7 +258,8 @@ export function SuiTuoiTitoliCard() {
               {d.analisti.map((a, i) => <RigaAnalista key={`${a.ticker}-${a.data}-${a.societa}-${i}`} a={a} />)}
             </Sezione>
             <Sezione icona={<Newspaper className="h-3.5 w-3.5" aria-hidden />} titolo="Notizie"
-              vuoto="Nessuna notizia negli ultimi 3 giorni." n={d.notizie.length}>
+              vuoto="Nessuna notizia negli ultimi 3 giorni." n={d.notizie.length}
+              prime={NOTIZIE_SU_TELEFONO}>
               {d.notizie.map((n, i) => <RigaNotizia key={`${n.ticker}-${i}`} n={n} adesso={adesso} />)}
             </Sezione>
           </div>

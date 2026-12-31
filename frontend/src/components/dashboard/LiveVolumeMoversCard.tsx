@@ -124,7 +124,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
             label={isPhone ? "Volumi oggi" : "Volumi maggiori oggi"}
             right={
               <div className="flex items-center gap-2">
-                <MarketStateBadge phase={phase} />
+                <MarketStateBadge phase={phase} pulsa={false} />
                 <Segmentato<VolMode>
                   etichetta="Ordina per"
                   valore={mode}
@@ -199,7 +199,7 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
                         Previously the "is this row being polled
                         live?" signal was a dotted-underline on the
                         PRICE (only visible on hover). The user asked
-                        to surface it explicitly: a classic pulsing
+                        to surface it explicitly: a still
                         green dot sits IMMEDIATELY right of the
                         ticker, visible at a glance for every row
                         whose 15s polling is currently active. */}
@@ -211,7 +211,6 @@ export function LiveVolumeMoversCard({ movers, computedAt }: Props) {
                           title="Pollato live (refresh ogni 15s)"
                           aria-label="live"
                         >
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
                           <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                         </span>
                       )}

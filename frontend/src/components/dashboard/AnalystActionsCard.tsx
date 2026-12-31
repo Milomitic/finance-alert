@@ -13,6 +13,10 @@ import { formatMoney } from "@/lib/money";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
+import { MostraAltre } from "@/components/ui/mostra-altre";
+import { useATappe } from "@/hooks/useATappe";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { INIZIALI_PC, INIZIALI_TELEFONO } from "@/lib/elenchi";
 import { percentuale } from "@/lib/numeri";
 import { plAtteso, VALUTA_TARGET } from "@/lib/analisti";
 import { TESTATA_SCHEDA } from "@/lib/stileScheda";
@@ -277,9 +281,13 @@ export function AnalystActionsCard() {
   const cambi = (q.data ?? []).filter((a) => CHANGE_ACTIONS.has(a.action));
   const items = vista === "miei" ? cambi.filter((a) => a.rilevanza) : cambi;
   const isEmpty = !q.isLoading && items.length === 0;
+  // FA-222: coi titoli seguiti le righe sono centinaia, e sotto `lg` la scheda
+  // non ha un'altezza: la home diventava lunga decine di schermate.
+  const iniziali = useMediaQuery("(max-width: 1023px)") ? INIZIALI_TELEFONO : INIZIALI_PC;
+  const { visibili, radice, altre } = useATappe(items, iniziali, vista);
 
   return (
-    <Card className="h-full overflow-hidden flex flex-col">
+    <Card ref={radice} className="h-full overflow-hidden flex flex-col">
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">
         <div className={TESTATA_SCHEDA}>
           <SectionTitle
@@ -326,10 +334,18 @@ export function AnalystActionsCard() {
             </div>
           </div>
         ) : (
-          <ul className="relative flex-1 min-h-0 overflow-y-auto">
-            {items.map((a, i) => (
+          <ul className="relative flex-1 min-h-0 overflow-y-auto" data-tappe>
+            {visibili.map((a, i) => (
               <ActionRow key={`${a.ticker}-${a.date}-${a.firm}-${i}`} a={a} />
             ))}
+            {items.length > iniziali && (
+              <li className="p-2">
+                {/* In «Tutti» il server manda solo le piu' recenti del
+                    catalogo: il numero non e' un totale. */}
+                <MostraAltre mostrate={visibili.length} totale={items.length} iniziali={iniziali}
+                  coda={vista === "tutti" ? "recenti" : "in tutto"} onAltre={altre} />
+              </li>
+            )}
           </ul>
         )}
       </CardContent>

@@ -35,7 +35,7 @@ export function useStockSearch(
   const debouncedQ = useDebounced(params.q ?? "", DEBOUNCE_MS);
   const effective: SearchParams = { ...params, q: debouncedQ || undefined };
 
-  return useQuery({
+  const query = useQuery({
     // The whole params object, not a hand-listed projection of it.
     //
     // This used to spell out all 39 fields — every one correct, as it happens,
@@ -60,10 +60,18 @@ export function useStockSearch(
     // richiesta a casella vuota (il risultato sarebbe [] e verrebbe buttato),
     // lo screener deve interrogare comunque perche' i suoi filtri vivono
     // altrove.
-    enabled: requireText ? (params.q ?? "").trim().length > 0 : true,
+    // Sul testo ATTESO e non su quello appena scritto: altrimenti partiva una
+    // richiesta a testo vuoto.
+    enabled: requireText ? debouncedQ.trim().length > 0 : true,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
+
+  // `fresca`: cio' che c'e' in `data` risponde al testo scritto adesso. Fra
+  // l'attesa di 300 ms e `keepPreviousData` i risultati di prima restano a
+  // portata di Invio (FA-222).
+  const fresca = debouncedQ === (params.q ?? "") && !query.isPlaceholderData && !query.isPending;
+  return { ...query, fresca };
 }
 
 export function useStockFilters() {

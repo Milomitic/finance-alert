@@ -52,6 +52,13 @@ const PASTIGLIA: Record<string, string> = {
   sold_out: "border border-rose-600 bg-rose-100 text-rose-700 dark:border-rose-400 dark:bg-rose-950/60 dark:text-rose-300",
 };
 
+/* Sotto `sm` le quattro colonne non lasciano posto al nome del fondo, che
+ * andava a zero, e il valore usciva dal riquadro perdendo la B o la M: la
+ * riga va su due livelli, col fondo sotto (FA-222). La testata usa la stessa
+ * griglia, o le colonne non si allineano. */
+const GRIGLIA_TELEFONO = "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_4.5rem_3rem_3.5rem] max-sm:gap-x-2";
+const RIGA_TELEFONO = "max-sm:grid max-sm:h-11 max-sm:grid-cols-[minmax(0,1fr)_4.5rem_3rem_3.5rem] max-sm:content-center max-sm:gap-x-2 max-sm:gap-y-0";
+
 function Riga({ o, primo }: { o: OperazioneFondo; primo: boolean }) {
   const su = o.delta_pp >= 0;
   // Un 13F identifica a volte un titolo solo col CUSIP (gli ETF, in
@@ -63,21 +70,21 @@ function Riga({ o, primo }: { o: OperazioneFondo; primo: boolean }) {
       {o.company_name ?? o.ticker}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 font-semibold">
+    <span className="inline-flex items-center gap-1.5 font-semibold max-sm:max-w-full">
       <StockLogo ticker={o.ticker} size="xs" />
-      {o.ticker}
+      <span className="max-sm:truncate">{o.ticker}</span>
     </span>
   );
   return (
-    <li className={cn("flex h-7 items-center gap-2 text-sm", !primo && "border-t border-border/40")}>
+    <li className={cn("flex h-7 items-center gap-2 text-sm", RIGA_TELEFONO, !primo && "border-t border-border/40")}>
       {o.stock_id != null ? (
-        <Link to={`/stocks/${encodeURIComponent(o.ticker)}`} className="shrink-0 hover:underline">{ticker}</Link>
+        <Link to={`/stocks/${encodeURIComponent(o.ticker)}`} className="shrink-0 hover:underline max-sm:min-w-0">{ticker}</Link>
       ) : (
-        <span className="shrink-0">{ticker}</span>
+        <span className="shrink-0 max-sm:min-w-0">{ticker}</span>
       )}
       <Link
         to={`/institutionals/${encodeURIComponent(o.institutional_slug)}`}
-        className="min-w-0 flex-1 truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
+        className="min-w-0 flex-1 truncate text-xs text-muted-foreground hover:text-foreground hover:underline max-sm:order-last max-sm:col-span-4"
         title={o.institutional_name}
       >
         {o.institutional_name}
@@ -114,7 +121,7 @@ type Interrogazione = ReturnType<typeof useOperazioniFondi>;
  *  mentre carica: alta uguale, niente salto. */
 function Intestazioni() {
   return (
-    <div aria-hidden className="flex h-5 items-end gap-2 text-[0.65rem] uppercase tracking-wider text-muted-foreground">
+    <div aria-hidden className={cn("flex h-5 items-end gap-2 text-[0.65rem] uppercase tracking-wider text-muted-foreground", GRIGLIA_TELEFONO)}>
       <span className="flex-1">Titolo · fondo</span>
       <span className="w-[4.5rem] shrink-0 text-center">Azione</span>
       <span className="w-12 shrink-0 text-right" title="Di quanto e' cambiato il peso della posizione nel portafoglio del fondo">
@@ -135,7 +142,7 @@ function Righe({ q, n, vuoto }: { q: Interrogazione; n: number; vuoto: string })
       <Intestazioni />
       <ul aria-hidden>
         {Array.from({ length: n }).map((_, i) => (
-          <li key={i} className={cn("flex h-7 items-center", i > 0 && "border-t border-border/40")}>
+          <li key={i} className={cn("flex h-7 items-center max-sm:h-11", i > 0 && "border-t border-border/40")}>
             <div className="h-4 w-full animate-pulse rounded bg-muted/40" />
           </li>
         ))}

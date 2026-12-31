@@ -115,11 +115,15 @@ export function CampoSimbolo({ valore, onCambia, etichetta = "Simbolo: un titolo
   );
 }
 
-function Numero({ etichetta, valore, min, max, onCambia, largo = "w-14" }: {
-  etichetta: string; valore: number; min: number; max: number; onCambia: (v: number) => void; largo?: string;
+/* `passo`: senza, il browser conta i valori validi da `min` di uno in uno, e
+ * con un minimo di 0,5 rifiutava 8, 5 e 10 senza far partire il modulo
+ * (FA-222). Le percentuali prendono «any», sedute e anni restano interi. */
+function Numero({ etichetta, valore, min, max, passo = 1, onCambia, largo = "w-14" }: {
+  etichetta: string; valore: number; min: number; max: number; passo?: number | "any";
+  onCambia: (v: number) => void; largo?: string;
 }) {
   return (
-    <input type="number" aria-label={`${etichetta} (da ${min} a ${max})`} min={min} max={max} value={valore}
+    <input type="number" aria-label={`${etichetta} (da ${min} a ${max})`} min={min} max={max} step={passo} value={valore}
       onChange={(e) => onCambia(Number(e.target.value))} className={cn(CAMPO, largo, "text-center")} />
   );
 }
@@ -197,7 +201,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
               <option value="su">salito</option>
             </select>
             <span>del</span>
-            <Numero etichetta="Entità del movimento in percentuale" valore={entita} min={1} max={sceso ? 90 : 500}
+            <Numero passo="any" etichetta="Entità del movimento in percentuale" valore={entita} min={1} max={sceso ? 90 : 500}
               onCambia={(v) => imposta({ soglia: (sceso ? -1 : 1) * Math.max(1, v) })} />
             <span>% o più in</span>
             <Numero etichetta="Sedute del movimento" valore={bozza.sedute} min={1} max={63} onCambia={(v) => imposta({ sedute: v })} />
@@ -315,9 +319,9 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
             </select>
             {simbolo}
             <span>con un obiettivo a</span>
-            <Numero etichetta="Obiettivo in percentuale" valore={bozza.target} min={0.5} max={200} onCambia={(v) => imposta({ target: v })} />
+            <Numero passo="any" etichetta="Obiettivo in percentuale" valore={bozza.target} min={0.5} max={200} onCambia={(v) => imposta({ target: v })} />
             <span>% e uno stop a</span>
-            <Numero etichetta="Stop in percentuale" valore={bozza.stop} min={0.5} max={90} onCambia={(v) => imposta({ stop: v })} />
+            <Numero passo="any" etichetta="Stop in percentuale" valore={bozza.stop} min={0.5} max={90} onCambia={(v) => imposta({ stop: v })} />
             <span>%, cosa è stato toccato prima entro</span>
             <Numero etichetta="Sedute" valore={bozza.orizzonte} min={1} max={252} onCambia={(v) => imposta({ orizzonte: v })} />
             <span>sedute?</span>
@@ -327,7 +331,7 @@ export function ModuloStudio({ bozza, onBozza, onCalcola, onSalva, salvando = fa
           <>
             {/* FA-198 */}
             <span>Quali cali oltre il</span>
-            <Numero etichetta="Soglia del calo in percentuale" valore={bozza.sogliaCali} min={2} max={90}
+            <Numero passo="any" etichetta="Soglia del calo in percentuale" valore={bozza.sogliaCali} min={2} max={90}
               onCambia={(v) => imposta({ sogliaCali: v })} />
             <span>% ha avuto</span>{simbolo}<span>, e in quanto tempo ha recuperato?</span>
           </>

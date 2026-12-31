@@ -274,8 +274,10 @@ export default function Layout() {
   // trap Tab, close on Escape, and return focus to the hamburger on close.
   useEffect(() => {
     if (!mobileNavOpen) {
-      const trigger = previouslyFocusedRef.current ?? mobileMenuTriggerRef.current;
-      if (trigger && document.contains(trigger)) trigger.focus();
+      // Il fuoco si restituisce solo dopo un'apertura vera: al primo montaggio
+      // restava sul bottone del menu, e la testata non usciva piu' (FA-222).
+      const trigger = previouslyFocusedRef.current;
+      if (trigger && document.contains(trigger)) trigger.focus({ preventScroll: true });
       previouslyFocusedRef.current = null;
       return;
     }
@@ -450,12 +452,13 @@ export default function Layout() {
           content. Same trick applied on `<main>`. */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* ⚠️ Esce col margine, non con una trasformazione: cosi' `<main>`
-            si allunga davvero e i 56px vanno ai dati. `focus-within` la
-            tiene visibile mentre si scrive nella ricerca. */}
+            si allunga davvero e i 56px vanno ai dati. La tiene visibile solo
+            un fuoco VISIBILE (ricerca, tastiera): un bottone toccato col dito
+            la terrebbe ferma. */}
         <header
           className={cn(
             "flex h-14 shrink-0 items-center gap-2 border-b px-3 transition-[margin-top] duration-200 motion-reduce:transition-none sm:gap-4 sm:px-6",
-            testataNascosta && "max-lg:-mt-14 focus-within:!mt-0",
+            testataNascosta && "max-lg:-mt-14 has-[:focus-visible]:!mt-0",
           )}
         >
           {/* Hamburger — only on screens without the persistent

@@ -29,11 +29,17 @@ interface Props {
   /** Assente = nessun comando di eliminazione. Compare solo in modifica: in
    *  creazione non c'e' ancora nulla da distruggere. */
   onDelete?: (id: number) => void;
+  /** Richiesta al server in corso: i comandi aspettano. */
+  inviando?: boolean;
+  /** Quella in corso e' un'eliminazione. */
+  eliminando?: boolean;
+  /** Il rifiuto del server, in parole: la finestra resta aperta coi valori. */
+  errore?: string | null;
 }
 
 export function PriceAlertDialog({
   open, initialPrice, initialDirection, editing, onClose, onSubmit, onDelete,
-  currency = null,
+  currency = null, inviando = false, eliminando = false, errore = null,
 }: Props) {
   const unit = currencySymbol(currency);
   const [price, setPrice] = useState<string>("");
@@ -89,6 +95,7 @@ export function PriceAlertDialog({
       setError("Inserisci un prezzo positivo");
       return;
     }
+    setError("");
     onSubmit({ target_price: num, direction, note: note.trim() || null });
   };
 
@@ -136,7 +143,9 @@ export function PriceAlertDialog({
               maxLength={255}
             />
           </div>
-          {error && <div className="text-sm text-destructive">{error}</div>}
+          {(error || errore) && (
+            <div role="alert" className="text-sm text-destructive">{error || errore}</div>
+          )}
         </div>
         <DialogFooter className="sm:justify-between">
           {editing && onDelete ? (
@@ -146,6 +155,7 @@ export function PriceAlertDialog({
                 "min-h-[36px]",
                 !confirmingDelete && "text-destructive hover:text-destructive",
               )}
+              disabled={inviando}
               onClick={() => {
                 if (!confirmingDelete) {
                   setConfirmingDelete(true);
@@ -154,17 +164,17 @@ export function PriceAlertDialog({
                 onDelete(editing.id);
               }}
             >
-              {confirmingDelete ? "Confermi? Elimina" : "Elimina"}
+              {eliminando ? "Elimino…" : confirmingDelete ? "Confermi? Elimina" : "Elimina"}
             </Button>
           ) : (
             <span />
           )}
           <div className="flex items-center gap-2">
-            <Button variant="ghost" className="min-h-[36px]" onClick={onClose}>
+            <Button variant="ghost" className="min-h-[36px]" onClick={onClose} disabled={inviando}>
               Annulla
             </Button>
-            <Button className="min-h-[36px]" onClick={submit}>
-              {editing ? "Salva" : "Crea"}
+            <Button className="min-h-[36px]" onClick={submit} disabled={inviando}>
+              {inviando && !eliminando ? (editing ? "Salvo…" : "Creo…") : editing ? "Salva" : "Crea"}
             </Button>
           </div>
         </DialogFooter>

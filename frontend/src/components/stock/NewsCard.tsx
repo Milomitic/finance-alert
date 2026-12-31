@@ -1,7 +1,9 @@
 import { ExternalLink, Newspaper, TrendingDown, TrendingUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { stocks } from "@/api/stocks";
 import type { StockNewsItem } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { SourceDegradedNote } from "@/components/stock/SourceDegradedNote";
@@ -9,6 +11,7 @@ import { CardErrorOverlay } from "@/components/stock/CardErrorOverlay";
 import { CardRefreshButton } from "@/components/stock/CardRefreshButton";
 import { CardUpdatedAt } from "@/components/stock/CardUpdatedAt";
 import { useCardRefresh } from "@/hooks/useCardRefresh";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useStockNews } from "@/hooks/useStockNews";
 import { cn } from "@/lib/utils";
 import { STATO_VUOTO } from "@/lib/stati";
@@ -43,6 +46,9 @@ const SENTIMENT_META: Record<NonNullable<StockNewsItem["sentiment"]>, SentimentC
 interface Props {
   ticker: string;
 }
+
+/** Quante notizie si vedono sotto i 1024px prima di chiedere le altre. */
+const PRIME_SOTTO_LG = 5;
 
 /**
  * Format a timestamp as a short relative-time string with a tone hint.
@@ -118,7 +124,20 @@ export function NewsCard({ ticker }: Props) {
     return tb - ta;
   });
 
-  // Layout trick: NewsCard's natural content (25 items × ~80px = ~2000px)
+  // Sotto `lg` la riga non ha un'altezza: la scheda cresce col contenuto, e
+  // l'elenco si mostra a pezzi. `max-width` e non `min-width`: dove
+  // `matchMedia` manca vale il ramo con tutto a schermo.
+  const impilata = useMediaQuery("(max-width: 1023px)");
+  const [tutte, setTutte] = useState(false);
+  const visibili = impilata && !tutte ? sorted.slice(0, PRIME_SOTTO_LG) : sorted;
+  const altre = sorted.length - visibili.length;
+  // Il bottone sparisce col tocco: il fuoco va alla prima notizia nuova.
+  const elenco = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (tutte) elenco.current?.querySelectorAll("a")[PRIME_SOTTO_LG]?.focus();
+  }, [tutte]);
+
+  // Layout trick (da `lg` in su): NewsCard's natural content (25 items × ~80px = ~2000px)
   // would otherwise force the entire grid row to that height. We don't want
   // that — per user spec, only Fundamentals + Valuations should "command"
   // the row height. So we wrap the actual Card in a `relative` container
@@ -134,9 +153,9 @@ export function NewsCard({ ticker }: Props) {
   // contribute to its sizing" — same trick used for full-bleed images
   // inside fixed-aspect containers.
   return (
-    <div className="relative h-full">
-      <Card className="absolute inset-0 overflow-hidden flex flex-col">
-        <CardContent className="p-4 h-full flex flex-col min-h-0">
+    <div className="relative lg:h-full">
+      <Card className="overflow-hidden flex flex-col lg:absolute lg:inset-0">
+        <CardContent className="p-4 flex flex-col min-h-0 lg:h-full">
         <SectionTitle
           icon={Newspaper}
           label="News"
@@ -200,8 +219,8 @@ export function NewsCard({ ticker }: Props) {
               </div>
             </div>
           ) : (
-            <ul className="space-y-1">
-              {sorted.map((n) => {
+            <ul ref={elenco} className="space-y-1">
+              {visibili.map((n) => {
                 const rel = relativeTime(n.published_at);
                 return (
                   <li key={n.link}>
@@ -277,6 +296,11 @@ export function NewsCard({ ticker }: Props) {
                 );
               })}
             </ul>
+          )}
+          {altre > 0 && !refreshError && (
+            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => setTutte(true)}>
+              {altre === 1 ? "Mostra l'altra" : `Mostra le altre ${altre}`}
+            </Button>
           )}
         </div>
       </CardContent>

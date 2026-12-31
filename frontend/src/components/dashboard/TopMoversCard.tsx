@@ -116,7 +116,7 @@ function MoverRow({ m, field, window, live, computedAt, livePrice, livePulse, fl
    *  the snapshot's `last_close`. Undefined → fall back to last_close. */
   livePrice?: number | null;
   /** True when this row is being polled live AND its market is open/pre —
-   *  drives the pulsing green dot next to the ticker (same as the Volumi
+   *  drives the green dot next to the ticker (same as the Volumi
    *  maggiori card). */
   livePulse?: boolean;
   /** FLIP register-ref from useFlipList — animates rank changes. */
@@ -198,7 +198,7 @@ function MoverRow({ m, field, window, live, computedAt, livePrice, livePulse, fl
             : "grid-cols-[minmax(0,2fr)_minmax(46px,0.62fr)_minmax(52px,0.66fr)_auto] row-full:grid-cols-[minmax(0,1.9fr)_minmax(46px,0.6fr)_minmax(52px,0.62fr)_minmax(48px,0.56fr)_minmax(30px,0.42fr)_auto]",
         )}
       >
-        {/* Col 1: identity + per-row live-poll dot. A classic pulsing green
+        {/* Col 1: identity + per-row live-poll dot. A still green
             dot sits right of the ticker for every row whose 15s polling is
             active AND whose market is open/pre — surfaces "this price is
             live" at a glance (same treatment as the Volumi maggiori card). */}
@@ -210,7 +210,6 @@ function MoverRow({ m, field, window, live, computedAt, livePrice, livePulse, fl
               title="Pollato live (refresh ogni 15s)"
               aria-label="live"
             >
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
           )}
@@ -532,7 +531,7 @@ export function TopMoversCard({ movers, computedAt, layout = "split" }: Props) {
             label="I più mossi"
             right={
               <div className="flex items-center gap-2">
-                {liveActive ? <MarketStateBadge phase={phase} /> : null}
+                {liveActive ? <MarketStateBadge phase={phase} pulsa={false} /> : null}
                 <Segmentato<Window>
                   etichetta="Periodo"
                   valore={window}
