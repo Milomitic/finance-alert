@@ -502,7 +502,9 @@ export default function StockDetailPage() {
           card dilated past the viewport and dragged the chart (and its right
           price scale) off-screen with it. This is invisible in the class list
           because it is a CSS default, not a utility. */}
-      <div className="grid lg:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+      {/* Due colonne solo da 1400px (FA-227): fra 1024 e 1399, con la barra laterale e 480px
+          a destra, il grafico si riduceva a 124px e i comandi finivano sotto. */}
+      <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
         <Card className="min-w-0">
           <CardContent className="p-4">
             {/* Single-row toolbar with three balanced clusters: timeframe
@@ -755,7 +757,7 @@ export default function StockDetailPage() {
           </CardContent>
         </Card>
 
-        <div className="space-y-3">
+        <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
           {/* Stock score + Technical score moved up to the hero row. */}
           <TechnicalKpiCard ticker={ticker} />
           {/* Institutional / superinvestor holders sit ABOVE insiders

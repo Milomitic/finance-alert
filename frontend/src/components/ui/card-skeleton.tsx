@@ -59,7 +59,7 @@ export function CardSkeleton({
           {Array.from({ length: rows }).map((_, i) => (
             <div
               key={i}
-              className="h-3 rounded bg-muted/50 animate-pulse"
+              className="h-3 rounded bg-foreground/10 animate-pulse"
               style={{
                 // Stagger widths slightly so the skeleton reads as
                 // varied list rows rather than a uniform bar stack.

@@ -326,7 +326,9 @@ export default function MarketDetailPage() {
 
       {/* Chart (left) + sidebar (right). Same 1fr+480px split as
           /stocks/:ticker so the visual rhythm aligns. */}
-      <div className="grid lg:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+      {/* Due colonne solo da 1400px (FA-227): fra 1024 e 1399, con la barra laterale e 480px
+          a destra, il grafico si riduceva a 124px e i comandi finivano sotto. */}
+      <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
       <Card>
         <CardContent className="p-4">
           {/* Su telefono gli indicatori stanno dietro «Strumenti», chiusi di
@@ -419,7 +421,7 @@ export default function MarketDetailPage() {
           V3.5 alignment with stock-detail layout: the cross-timeframe
           matrix lives in TechnicalKpiCard (same component used by
           StockDetailPage) instead of the deprecated -3..+3 strip. */}
-      <div className="space-y-3">
+      <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
         <TechnicalKpiCard ticker={d.symbol} kind="market" />
         {/* FA-185: le statistiche al posto dei «KPI di prezzo» (massimi e
             minimi senza la distanza) e del riquadro «Meta». Altezza riservata:
