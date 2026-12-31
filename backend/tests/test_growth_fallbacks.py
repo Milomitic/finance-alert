@@ -325,8 +325,10 @@ def test_base_sbagliata_si_ricalcola_dall_ultimo_bilancio():
 @pytest.mark.parametrize("caso", [
     # ricavi definiti in un altro modo (assicurazioni): la ricavata e' assurda
     {"stima": 30.0, "crescita": 0.17, "ultimo": 1000.0},
-    # crescita enorme ma vera: la base coincide col bilancio
-    {"stima": 2900.0, "crescita": 28.0, "ultimo": 100.0},
+    # crescita enorme ma vera: la base e' vicina al bilancio
+    {"stima": 2900.0, "crescita": 28.0, "ultimo": 105.0},
+    # base lontana, ma la ricavata supera il +60%: non e' credibile
+    {"stima": 2900.0, "crescita": 28.0, "ultimo": 200.0},
     # base appena sopra la soglia di 0,8
     {"stima": 1000.0, "crescita": 0.23, "ultimo": 1000.0},
     # valute diverse o non dichiarate: niente confronto
@@ -339,3 +341,12 @@ def test_in_ogni_altro_caso_resta_yahoo(caso):
     f = _scheda(**caso)
     _ricalcola_crescite(f)
     assert f.micro.revenue_growth == caso["crescita"]
+
+
+def test_la_base_sull_anno_prima_resta_yahoo():
+    """Appena chiuso l'anno, i bilanci lo hanno gia' e la stima `0y` e' ancora
+    su di esso: la base di Yahoo e' il bilancio PRECEDENTE, ed e' giusta."""
+    f = _scheda(stima=150.0, crescita=0.5, ultimo=150.0)
+    f.annual[1].revenue = 100.0
+    _ricalcola_crescite(f)
+    assert f.micro.revenue_growth == 0.5

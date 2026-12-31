@@ -868,6 +868,8 @@ def innesta_bilanci(ticker: str, letti: dict[str, Any]) -> None:
         f = replace(prima, **letti, micro=replace(prima.micro))
         if "annual" in letti:
             _ricalcola_crescite(f)
+        else:
+            _correggi_ricavi(f)   # anche le valute decidono il confronto
         _CACHE[ticker] = f
     try:
         from app.core.db import SessionLocal
@@ -1449,6 +1451,7 @@ def _fill_growth_fallbacks(f: "Fundamentals") -> None:
 # FA-224: quando la base di Yahoo per i ricavi non e' l'ultimo bilancio.
 _BASE_SOSPETTA = 0.8
 _CRESCITA_CREDIBILE = (-0.30, 0.60)
+_TOLLERANZA_BASE = 0.02
 
 
 def _crescita_ricavi_fy(f: "Fundamentals") -> float | None:
@@ -1471,12 +1474,25 @@ def _crescita_ricavi_fy(f: "Fundamentals") -> float | None:
     bilanci = [a for a in f.annual or [] if a.revenue is not None and a.revenue > 0]
     if not bilanci:
         return yahoo
-    ultimo = max(bilanci, key=lambda a: a.fiscal_year_end).revenue
+    per_data = sorted(bilanci, key=lambda a: a.fiscal_year_end, reverse=True)
+    ultimo = per_data[0].revenue
     ricavata = stima / ultimo - 1
+    base = stima / (1 + yahoo)
     minimo, massimo = _CRESCITA_CREDIBILE
-    if stima / (1 + yahoo) < _BASE_SOSPETTA * ultimo and minimo <= ricavata <= massimo:
+    # Anno appena chiuso: la stima e' ancora su di esso e la base giusta e' il
+    # bilancio PRIMA.
+    if any(abs(base / a.revenue - 1) <= _TOLLERANZA_BASE for a in per_data[1:2]):
+        return yahoo
+    if base < _BASE_SOSPETTA * ultimo and minimo <= ricavata <= massimo:
         return ricavata
     return yahoo
+
+
+def _correggi_ricavi(f: "Fundamentals") -> None:
+    """La sola crescita dei ricavi dell'anno, per le schede gia' calcolate: un
+    ricalcolo intero toccherebbe anche le altre crescite (FA-224)."""
+    if f.micro.revenue_growth_curr_fy is not None:
+        f.micro.revenue_growth = _crescita_ricavi_fy(f)
 
 
 def _ricalcola_crescite(f: "Fundamentals") -> None:
@@ -1497,8 +1513,7 @@ def _ricalcola_crescite(f: "Fundamentals") -> None:
     # automatically — apples-to-apples, with no score_service change.
     if f.micro.eps_growth_curr_fy is not None:
         f.micro.earnings_growth = f.micro.eps_growth_curr_fy
-    if f.micro.revenue_growth_curr_fy is not None:
-        f.micro.revenue_growth = _crescita_ricavi_fy(f)
+    _correggi_ricavi(f)
 
 
 def _extract_profile(info: dict | None) -> CompanyProfile:
@@ -2298,6 +2313,7 @@ def get_fundamentals_cached(db, ticker: str) -> "Fundamentals | None":
     from app.services import fetch_cache_store
     from_db = fetch_cache_store.read_fundamentals(db, ticker, _TTL_SECONDS)
     if from_db is not None:
+        _correggi_ricavi(from_db)   # la scheda puo' precedere la correzione
         _CACHE[ticker] = from_db
         return from_db
     return None
@@ -2343,6 +2359,7 @@ def get_fundamentals(ticker: str, *, force_refresh: bool = False) -> Fundamental
                     db, ticker, _TTL_SECONDS
                 )
             if from_db is not None and _is_cached_fresh(from_db):
+                _correggi_ricavi(from_db)
                 # Hydrate L1 so subsequent requests in this process skip
                 # the DB round-trip.
                 with _CACHE_LOCK:
@@ -2408,6 +2425,8 @@ def hydrate_l1_from_db() -> tuple[int, int]:
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"[fund] L1 hydration failed: {exc}")
         return 0, 0
+    for scheda in entries.values():
+        _correggi_ricavi(scheda)
     with _CACHE_LOCK:
         _CACHE.update(entries)
     loaded = len(entries)
