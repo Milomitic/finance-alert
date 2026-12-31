@@ -207,13 +207,12 @@ test("la legenda del grafico sta sopra il disegno, non sopra le candele", async 
 });
 
 /* FA-227: fra 1024 e 1399px il grafico si riduceva a una striscia (124px a 1024). */
-for (const rotta of ["/stocks/AAPL", "/markets/%5EGSPC"]) {
-  test(`a 1024px il grafico di ${rotta} resta largo`, async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
-    await page.setViewportSize({ width: 1024, height: 800 });
-    await page.goto(rotta);
-    const tela = page.locator("main canvas").first();
-    await expect(tela).toBeVisible();
-    expect((await tela.boundingBox())!.width).toBeGreaterThan(500);
-  });
-}
+// Solo il titolo: il seme non ha barre per gli indici, e il gate gira senza rete.
+test("a 1024px il grafico del titolo resta largo", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/stocks/AAPL");
+  const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+  await expect(tela).toBeVisible();
+  expect((await tela.boundingBox())!.width).toBeGreaterThan(500);
+});

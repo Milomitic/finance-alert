@@ -54,7 +54,12 @@ Impatto 3/5 · sforzo S
 - **Secondo controllo:** non ha avuto un secondo controllo; ritrovare il difetto nel codice prima di correggerlo.
 - **Già noto:** no (A-53, già corretta, ha spostato i valori delle medie in legenda e l'ha resa più alta)
 
-### Fetta 2: Testata bassa e grafico subito sotto
+### Fetta 2: Il grafico largo fra 1024 e 1399 px
+
+Staccata dalla fetta 3 in costruzione: è il rilievo scuro/TA2 (riportato sotto, nella fetta 3) più le
+barre dello scheletro di stati/ST13. Testata e scheletro restano alla fetta 3.
+
+### Fetta 3: Testata bassa e grafico subito sotto
 
 Testata a tutta larghezza, alta quanto il suo contenuto; sotto, da `dense-3` (1400 px) grafico a sinistra e punteggi a destra; fra 1024 e 1399 px una colonna sola, col grafico a tutta larghezza e i punteggi sotto: con la barra laterale aperta due colonne gli lascerebbero circa 350 px. Lo scheletro e il dettaglio indice prendono la stessa forma.
 
@@ -92,7 +97,7 @@ Impatto 2/5 · sforzo M
 - **Correzione alla proposta (vale questa):** La griglia va bene. Le barre no: `bg-muted` pieno arriva solo a 1,10:1 in chiaro, `dark:bg-muted/80` a 1,15 in scuro, quindi resterebbero quasi invisibili. Usare `bg-foreground/10`, che dà 1,25:1 in chiaro e 1,31 in scuro, con un solo cambio in card-skeleton.tsx:62. `motion-reduce:animate-none` è superfluo: index.css:428-436 ferma già ogni animazione. La correzione delle barre è S e si può fare da sola.
 - **Già noto:** C-53 e B-57, dichiarate chiuse: ancora vere oggi
 
-### Fetta 3: Strumenti dietro un pulsante
+### Fetta 4: Strumenti dietro un pulsante
 
 Fuori restano durata, tipo e «Strumenti». Sotto i 1921 px il pulsante si vede (`over-fhd:hidden`) e il contenitore si apre con lui (`over-fhd:contents`); la scelta candele, linea o area esce da ChartOptionsToolbar, che oggi sta dentro quel contenitore. Su telefono aprirlo non allarga la pagina.
 
@@ -107,7 +112,7 @@ Impatto 3/5 · sforzo S · stesso difetto: telefono/T5
 - **Correzione alla proposta (vale questa):** Ok `flex flex-wrap min-w-0` nei due componenti: provato, basta. Reimposta zoom fuori dal pannello è un miglioramento a parte e facoltativo: rilevare che la finestra è diversa da quella d'apertura chiede un ascolto in più. Utile il controllo nel gate a 375 con il pannello aperto.
 - **Già noto:** no (FA-046 aveva chiuso gli sbordi a 375 a pannello chiuso)
 
-### Fetta 4: Segnali e Profilo sotto il grafico
+### Fetta 5: Segnali e Profilo sotto il grafico
 
 I segnali del titolo usano la larghezza del grafico e mostrano tutte le colonne; il disegno di sfondo non passa sul testo del profilo.
 
@@ -133,7 +138,7 @@ Impatto 2/5 · sforzo S
 - **Correzione alla proposta (vale questa):** Ok non disegnarla quando c'è `sotto` (una condizione). Toglierla del tutto rompe e2e/stock-detail-riassetto.spec.ts, che trova l'intestazione da quel svg proprio nel viewport oltre 1920: serve comunque un data-testid sull'intestazione e l'aggiornamento del test. HeaderSparkline non va cancellato: lo usa anche MarketDetailPage.tsx:213.
 - **Già noto:** A-48 in parte (area ridotta a un terzo); la sovrapposizione col profilo è nuova
 
-### Fetta 5: Schede basse due per fila
+### Fetta 6: Schede basse due per fila
 
 Sotto i 1920 px due per fila; barre dei cinque pilastri visibili; ogni azione degli analisti con la sua banca.
 
@@ -173,7 +178,7 @@ Impatto 3/5 · sforzo S · stesso difetto: design/H2
 
 Differenze rispetto al commit `5411b5f3`, provate a schermo il 30/12 (`tsc -b` pulito, misure prima e dopo a
 375, 768, 1440, 1920 e 2560 px). Non hanno test e non sono passate dal gate: sono un punto di
-partenza, non la soluzione da incollare. Nella copia grafico e punteggi stanno affiancati già da `lg`: la fetta 2 li vuole affiancati solo da `dense-3`.
+partenza, non la soluzione da incollare. Nella copia grafico e punteggi stanno affiancati già da `lg`: la fetta 3 li vuole affiancati solo da `dense-3`.
 
 ```diff
 --- a/frontend/src/pages/StockDetailPage.tsx
