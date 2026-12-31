@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import type { EtoroAndamento, EtoroStrumentoOggi, EtoroVivo } from "@/api/etoro";
 import { FlashValue } from "@/components/ui/FlashValue";
 import { InfoHint } from "@/components/ui/info-hint";
+import { QueryError } from "@/components/ui/query-error";
 import { useEtoroAndamento } from "@/hooks/useEtoro";
 import { fmtPct } from "@/lib/etoroPortafoglio";
 import { formatMoneyGrouped as formatMoney, formatMoneyGroupedSigned as formatMoneySigned } from "@/lib/money";
@@ -331,6 +332,39 @@ export function ContoEtoroScheletro() {
     >
       <div className="h-full w-full animate-pulse rounded-xl bg-muted/30" />
     </div>
+  );
+}
+
+/** Il conto non ha risposto e non c'e' niente da mostrare (FA-226): il posto
+ *  resta, alto quanto lo scheletro, anche mentre riprova. Prima spariva e la
+ *  pagina saliva di 700px, e a ogni tentativo scendeva e risaliva. */
+export function ContoEtoroErrore({ errore, inCorso, onRiprova }: {
+  errore: unknown; inCorso: boolean; onRiprova: () => unknown;
+}) {
+  const [compatto] = useState(contoCompattoSalvato);
+  return (
+    <section
+      aria-label="Il tuo conto eToro"
+      className={cn(
+        "flex items-center justify-center gap-3 rounded-xl border bg-card px-4 text-card-foreground shadow-sm",
+        compatto ? ALTEZZA_COMPATTA : cn("flex-col", ALTEZZA),
+      )}
+    >
+      <span className="text-[0.6765rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Conto eToro
+      </span>
+      {compatto ? (
+        <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+          <span className="truncate">non caricato</span>
+          <button type="button" onClick={() => onRiprova()} disabled={inCorso}
+            className="min-h-6 shrink-0 font-semibold underline underline-offset-2 disabled:opacity-50">
+            Riprova
+          </button>
+        </span>
+      ) : (
+        <QueryError message="del conto" errore={errore} onRetry={onRiprova} isRetrying={inCorso} />
+      )}
+    </section>
   );
 }
 

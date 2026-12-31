@@ -8,12 +8,20 @@ import { queryClient, riprovaDaSola, riprovaSeHaDati } from "@/lib/query-client"
 
 /* FA-226: un aggiornamento fallito toglieva dalla home tutto il mercato. */
 
-const stato = vi.hoisted(() => ({ mercato: {} as Record<string, unknown> }));
+const stato = vi.hoisted(() => ({
+  mercato: {} as Record<string, unknown>,
+  etoro: { data: undefined, isLoading: false } as Record<string, unknown>,
+}));
 const vuoto = () => null;
 
 vi.mock("@/hooks/useMarketSummary", () => ({ useMarketSummary: () => stato.mercato }));
 vi.mock("@/hooks/useDashboardSummary", () => ({ useDashboardSummary: () => ({ data: undefined, isLoading: true }) }));
-vi.mock("@/hooks/useEtoro", () => ({ useEtoroVivo: () => ({ data: undefined, isLoading: false }) }));
+vi.mock("@/hooks/useEtoro", () => ({ useEtoroVivo: () => stato.etoro }));
+vi.mock("@/lib/contoAtteso", () => ({ contoAtteso: () => true, ricordaConto: () => undefined }));
+vi.mock("@/components/dashboard/ContoEtoroHero", async () => ({
+  ...(await vi.importActual<typeof import("@/components/dashboard/ContoEtoroHero")>("@/components/dashboard/ContoEtoroHero")),
+  ContoEtoroHero: ({ v }: { v: { in_ritardo: boolean } }) => <p>{v.in_ritardo ? "conto fermo" : "conto dal vivo"}</p>,
+}));
 vi.mock("@/hooks/useMisuraFreschezza", () => ({ useMisuraFreschezza: () => undefined }));
 
 vi.mock("@/components/dashboard/AlertsCompactPanel", () => ({ AlertsCompactPanel: vuoto }));
@@ -93,5 +101,42 @@ describe("la query in errore riprova da sola", () => {
     expect(queryClient.getDefaultOptions().queries?.refetchInterval).toBe(riprovaSeHaDati);
     expect(riprovaSeHaDati(q(new ApiError(503, "x")))).toBe(false);
     expect(riprovaSeHaDati({ state: { error: new ApiError(503, "x"), errorUpdateCount: 1, data: {} } })).toBe(15_000);
+  });
+});
+
+/* FA-226, fetta 4: con eToro guasto il conto spariva e la pagina saliva di 700px,
+ * poi a ogni tentativo scendeva e risaliva. */
+describe("il conto quando eToro non risponde", () => {
+  const mercato = { data: buono, isLoading: false, isError: false, refetch: () => undefined };
+  // La pagina sta sotto la barra di avvio (`inert`): per etichetta, non per ruolo.
+  const alto = () => screen.getByLabelText("Il tuo conto eToro");
+
+  it.each([
+    ["dopo l'errore", { data: undefined, isLoading: false, isError: true, errorUpdateCount: 1, isFetching: false }],
+    ["mentre riprova", { data: undefined, isLoading: true, isError: false, errorUpdateCount: 2, isFetching: true }],
+  ])("%s il posto resta, alto uguale, senza scheletro", async (_nome, q) => {
+    stato.mercato = mercato;
+    stato.etoro = { ...q, refetch: () => undefined };
+    monta();
+    await screen.findByText("mercato presente");
+    expect(alto().className).toContain("h-[700px]");
+    expect(screen.queryByLabelText("Caricamento del conto eToro")).toBeNull();
+  });
+
+  it("al primo tentativo c'e' lo scheletro", async () => {
+    stato.mercato = mercato;
+    stato.etoro = { data: undefined, isLoading: true, isError: false, errorUpdateCount: 0 };
+    monta();
+    expect(await screen.findByLabelText("Caricamento del conto eToro")).toBeInTheDocument();
+  });
+
+  it("con il conto in memoria e l'aggiornamento fallito i valori restano, detti fermi", async () => {
+    stato.mercato = mercato;
+    stato.etoro = {
+      data: { configurato: true, valore: 1, in_ritardo: false }, isLoading: false, isError: true,
+      isRefetchError: true, errorUpdateCount: 1,
+    };
+    monta();
+    expect(await screen.findByText("conto fermo")).toBeInTheDocument();
   });
 });

@@ -11,7 +11,7 @@ import { MarketEventsRail } from "@/components/dashboard/MarketEventsRail";
 import { MarketTickerTape } from "@/components/dashboard/MarketTickerTape";
 import { MarketPulseJumbotron } from "@/components/dashboard/MarketPulseJumbotron";
 import { AnalystActionsCard } from "@/components/dashboard/AnalystActionsCard";
-import { ContoEtoroHero, ContoEtoroScheletro } from "@/components/dashboard/ContoEtoroHero";
+import { ContoEtoroHero, ContoEtoroScheletro, ContoEtoroErrore } from "@/components/dashboard/ContoEtoroHero";
 import { ScanHeaderButton } from "@/components/dashboard/ScanHeaderButton";
 import { TopMoversCard } from "@/components/dashboard/TopMoversCard";
 import { TopPicksCard } from "@/components/dashboard/TopPicksCard";
@@ -22,6 +22,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CardUpdatedAt } from "@/components/stock/CardUpdatedAt";
 import { CardSkeleton } from "@/components/ui/card-skeleton";
 import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 
 // Il grafico RSI resta caricato pigramente. Era l'unico consumatore di
 // recharts del cruscotto (~331 kB); da FA-137 e' SVG scritto a mano e la
@@ -226,7 +227,15 @@ function HomePageContent() {
       <DatoFermo q={market} />
       {/* Il tuo conto, prima di tutto il resto: quanto vale adesso, come si
           e' mosso, chi lo muove oggi. Altezza fissa per ogni larghezza. */}
-      {conto ? <ContoEtoroHero v={conto} /> : etoro.isLoading && riservaConto ? <ContoEtoroScheletro /> : null}
+      {/* FA-226: se l'aggiornamento fallisce i valori restano, detti «fermi»; senza
+          dati il posto resta, con «Riprova», e non torna allo scheletro. */}
+      {conto ? (
+        <ContoEtoroHero v={etoro.isRefetchError ? { ...conto, in_ritardo: true } : conto} />
+      ) : riservaConto && fallitaSenzaDati(etoro) ? (
+        <ContoEtoroErrore errore={etoro.error} inCorso={etoro.isFetching} onRiprova={() => etoro.refetch()} />
+      ) : etoro.isLoading && riservaConto ? (
+        <ContoEtoroScheletro />
+      ) : null}
       {/* Che cosa e' cambiato dall'ultima visita: il cruscotto si apre ~17
           volte al giorno, e lo stato e' quasi tutto gia' visto. Altezza fissa. */}
       <DallUltimaVisitaStrip />
