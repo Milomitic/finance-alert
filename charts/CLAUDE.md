@@ -6,9 +6,10 @@ docs/lezioni/cancelli-verifica.md e docs/lezioni/infrastruttura.md.
 ## Valori e segreti
 Storia: docs/lezioni/comuni.md § «Commit & push automatically»; docs/lezioni/infrastruttura.md § «Telegram».
 
-- In `values-oci.yaml` la riga `tag:` la scrive la CI (job `bump`, commit
-  `chore(cd): image <sha> [skip ci]`): non editarla a mano. Per questo `origin/cloud`
-  si sposta da solo dopo ogni rilascio.
+- In `values-oci.yaml` la riga `tag:` è un segnaposto: quella vera la scrive la CI (job
+  `bump`) sul ramo `deploy`, che è ciò che ArgoCD legge. Deve restare UNA riga `  tag: `:
+  `scripts/ci/ramo-deploy.sh` si ferma se ne trova zero o due. Una modifica del chart
+  arriva in produzione solo a CI verde. Guida: `docs/runbooks/ramo-deploy.md`.
 - In cloud i segreti NON stanno nel chart (ArgoCD rende solo da git): una chiave nuova
   si referenzia dal Secret durevole `finance-alert-prod`, con `optional` dove può
   mancare. Una chiave configurata e mai referenziata nello StatefulSet è già successa
