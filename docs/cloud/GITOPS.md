@@ -11,12 +11,12 @@ GitHub Actions (.github/workflows/ci.yml)
    ├─ frontend: tsc + vite build
    ├─ audit:    pip-audit + npm audit (advisory, never blocks)
    └─ image:    buildx linux/arm64 → ghcr.io/milomitic/finance-alert:<sha>
-                → trivy (advisory) → bump job rewrites image.tag in
-                  charts/finance-alert/values-oci.yaml  ("[skip ci]" commit)
+                → trivy (advisory) → bump job publishes the verified code +
+                  image.tag on the `deploy` branch  (docs/runbooks/ramo-deploy.md)
    │
    ▼
 ArgoCD (running INSIDE the k3s cluster, ns argocd)
-   polls this public repo (targetRevision cloud, path charts/finance-alert),
+   polls this public repo (targetRevision deploy, path charts/finance-alert),
    renders the chart with values-oci.yaml, and auto-syncs the diff
    (automated: selfHeal on, prune off).
    │
@@ -46,7 +46,7 @@ kubectl apply -f infra/gitops/finance-alert-app.yaml   # the Application CR
 The `ghcr.io/milomitic/finance-alert` package is **public**, so the k3s node
 pulls each new `<sha>` anonymously (`pullPolicy: IfNotPresent` → pull once per
 immutable sha, cached after). Nothing manual: a `cloud` push builds the image,
-the bump job points `values-oci.yaml` at the new sha, ArgoCD syncs, the kubelet
+the bump job publishes the new sha on `deploy`, ArgoCD syncs, the kubelet
 pulls it from public GHCR. Verified end-to-end on 2026-07-15.
 
 > Historical fallback (only if the package is ever made private again): seed the
