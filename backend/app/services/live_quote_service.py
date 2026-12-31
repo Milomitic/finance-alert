@@ -1064,21 +1064,49 @@ def _riserva(ticker: str) -> LiveQuote | None:
     return q
 
 
+def _ultima_barra(ticker: str) -> date | None:
+    """La data dell'ultima barra giornaliera in database, o None."""
+    from sqlalchemy import func, select
+
+    from app.core.db import SessionLocal
+    from app.models import OhlcvDaily, Stock
+
+    try:
+        with SessionLocal() as db:
+            return db.execute(
+                select(func.max(OhlcvDaily.date))
+                .join(Stock, Stock.id == OhlcvDaily.stock_id)
+                .where(Stock.ticker == ticker)
+            ).scalar()
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"[live_quote] _ultima_barra failed for {ticker}: {e}")
+        return None
+
+
+def _superata(ticker: str, q: LiveQuote) -> bool:
+    """Vero se la quotazione e' di una seduta PRECEDENTE all'ultima barra
+    (FA-225): prezzi di otto giorni prima uscivano come quelli di adesso. Si
+    guarda la data, non lo stato: la chiusura di oggi di Hong Kong o Tokyo
+    resta buona. Quella di oggi non costa la lettura del database."""
+    if q.as_of_date is None or q.as_of_date >= _market_today(ticker).isoformat():
+        return False
+    barra = _ultima_barra(ticker)
+    return barra is not None and q.as_of_date < barra.isoformat()
+
+
 def _warm_or_eod(ticker: str) -> LiveQuote:
     """Best answer obtainable WITHOUT touching yfinance, in descending
     freshness: TTL-expired cache → last good live quote → persisted L2
-    snapshot → EOD close from stored bars. Used whenever the live path can't
-    answer in time; the point is that a request NEVER blocks on Yahoo."""
+    snapshot → EOD close from stored bars. A saved quote older than the last
+    stored bar is skipped. Used whenever the live path can't answer in time;
+    the point is that a request NEVER blocks on Yahoo."""
     with _CACHE_LOCK:
         cached = _CACHE.get(ticker)
         last_live = _LAST_LIVE.get(ticker)
         snap = _L2_SNAPSHOT.get(ticker)
-    if cached is not None:
-        return cached
-    if last_live is not None:
-        return last_live
-    if snap is not None:
-        return _quote_from_l2_payload(ticker, snap)
+    for q in (cached, last_live, _quote_from_l2_payload(ticker, snap) if snap is not None else None):
+        if q is not None and not _superata(ticker, q):
+            return q
     return _eod_fallback_quote(ticker)
 
 
