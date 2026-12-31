@@ -2,6 +2,7 @@
 historical series when yfinance's `info` left them null."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from app.services.stock_fundamentals_service import (
     AnnualPoint,
@@ -14,6 +15,7 @@ from app.services.stock_fundamentals_service import (
     _fy_growth_estimates,
     _fy_growth_from_estimate_df,
     _growth,
+    _ricalcola_crescite,
 )
 
 
@@ -292,3 +294,48 @@ def test_fy_growth_none_on_nan():
 def test_fy_growth_none_on_non_numeric():
     df = _estimate_df({"0y": None})
     assert _fy_growth_from_estimate_df(df) is None
+
+
+# ── FA-224: la base su cui Yahoo calcola la crescita dei ricavi ─────────────
+
+
+def _scheda(*, stima: float, crescita: float, ultimo: float | None,
+            conti: str = "JPY", stima_in: str = "JPY") -> Fundamentals:
+    """Cifre inventate. La base di Yahoo e' `stima / (1 + crescita)`."""
+    f = Fundamentals(ticker="X")
+    f.micro = MicroData(revenue_growth_curr_fy=crescita)
+    f.curr_fy_revenue_estimate = stima
+    f.valuta_conti, f.valuta_stima_ricavi = conti, stima_in
+    f.annual = [] if ultimo is None else [
+        AnnualPoint(fiscal_year_end="2025-03-31", revenue=ultimo, net_income=None, eps=None),
+        AnnualPoint(fiscal_year_end="2024-03-31", revenue=ultimo / 2, net_income=None, eps=None),
+    ]
+    return f
+
+
+def test_base_sbagliata_si_ricalcola_dall_ultimo_bilancio():
+    # base di Yahoo 100 contro un bilancio di 950: la crescita vera e' +5,3%
+    f = _scheda(stima=1000.0, crescita=9.0, ultimo=950.0)
+    _ricalcola_crescite(f)
+    assert f.micro.revenue_growth == pytest.approx(1000 / 950 - 1)
+    # il valore grezzo resta com'era: lo legge l'archivio dei dati non-prezzo
+    assert f.micro.revenue_growth_curr_fy == 9.0
+
+
+@pytest.mark.parametrize("caso", [
+    # ricavi definiti in un altro modo (assicurazioni): la ricavata e' assurda
+    {"stima": 30.0, "crescita": 0.17, "ultimo": 1000.0},
+    # crescita enorme ma vera: la base coincide col bilancio
+    {"stima": 2900.0, "crescita": 28.0, "ultimo": 100.0},
+    # base appena sopra la soglia di 0,8
+    {"stima": 1000.0, "crescita": 0.23, "ultimo": 1000.0},
+    # valute diverse o non dichiarate: niente confronto
+    {"stima": 1000.0, "crescita": 9.0, "ultimo": 950.0, "stima_in": "USD"},
+    {"stima": 1000.0, "crescita": 9.0, "ultimo": 950.0, "conti": None, "stima_in": None},
+    # bilancio assente
+    {"stima": 1000.0, "crescita": 9.0, "ultimo": None},
+])
+def test_in_ogni_altro_caso_resta_yahoo(caso):
+    f = _scheda(**caso)
+    _ricalcola_crescite(f)
+    assert f.micro.revenue_growth == caso["crescita"]
