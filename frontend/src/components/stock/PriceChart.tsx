@@ -17,6 +17,7 @@ import type { SignalHoverItem } from "@/lib/signalMarkers";
 import { EDGE_MARGIN_BARS, defaultVisibleRange } from "@/lib/chartClamp";
 import { deveAprireLaFinestra } from "@/lib/chartInitialView";
 import { defaultVisibleBars, isIntraday } from "@/lib/timeframeZoom";
+import { formatiOraDiBorsa, fusoDiverso } from "@/lib/asseTempo";
 import { coloriAssi, conAlfa, GIU, SU, temaScuroOra } from "@/lib/coloriGrafico";
 import { useAssiDelTema } from "@/hooks/useAssiDelTema";
 
@@ -219,22 +220,7 @@ export function PriceChart({
     // correct). lightweight-charts renders UTCTimestamps as UTC by default, so
     // without this a US 09:35 bar showed the UTC "13:35". Daily+ keeps the
     // library's default date formatter.
-    const intradayTick = (time: Time, tickType: number): string => {
-      const d = new Date((time as unknown as number) * 1000);
-      const tz = exchangeTzRef.current;
-      if (tickType <= 2) {
-        // Year | Month | DayOfMonth boundary → show the date.
-        return d.toLocaleDateString("it-IT", { day: "2-digit", month: "short", timeZone: tz });
-      }
-      return d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: tz });
-    };
-    const intradayCrosshair = (time: Time): string => {
-      const d = new Date((time as unknown as number) * 1000);
-      return d.toLocaleString("it-IT", {
-        day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-        timeZone: exchangeTzRef.current,
-      });
-    };
+    const { tacca: intradayTick, mirino: intradayCrosshair } = formatiOraDiBorsa(() => exchangeTzRef.current);
     const assi = coloriAssi(temaScuroOra());
     const chart = createChart(containerRef.current, {
       // Touch handling. `vertTouchDrag` defaults to TRUE in
@@ -743,6 +729,9 @@ export function PriceChart({
           below the legend regardless of how many lines the legend wraps to. */}
       <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
         <OhlcLegend legend={legend} inline currency={currency} medie={medie} />
+        {isIntraday(timeframe) && fusoDiverso(exchangeTz) && (
+          <span className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground">{fusoDiverso(exchangeTz)}</span>
+        )}
         {confronti?.map((v) => (
           <span key={v} className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground tabular-nums">{v}</span>
         ))}

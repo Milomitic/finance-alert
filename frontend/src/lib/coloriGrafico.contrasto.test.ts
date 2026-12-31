@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { coloriAssi } from "./coloriGrafico";
+import { coloriAssi, RSI_SCURO, SERIE, VELI_RSI } from "./coloriGrafico";
 
 /* Il testo degli assi dei grafici canvas sopra 4,5:1 in entrambi i temi
  * (FA-175, A-51): in scuro era #374151 su #1a1a1a, 1,7:1. Il canvas non e'
@@ -30,5 +30,24 @@ describe("contrasto degli assi dei grafici", () => {
   });
   it("controllo negativo: il vecchio colore in scuro non passava", () => {
     expect(contrasto("#374151", "#1a1a1a")).toBeLessThan(2);
+  });
+});
+
+/* FA-223: la linea dell'RSI in scuro, sul fondo e sopra le sue fasce. */
+function velo(colore: string, fondo: string, alfa: number): string {
+  const a = Number.parseInt(colore.slice(1), 16);
+  const b = Number.parseInt(fondo.slice(1), 16);
+  const canale = (s: number) => Math.round(((a >> s) & 255) * alfa + ((b >> s) & 255) * (1 - alfa));
+  return `#${[16, 8, 0].map((s) => canale(s).toString(16).padStart(2, "0")).join("")}`;
+}
+
+describe("contrasto della linea dell'RSI in scuro", () => {
+  it("sopra 4,5:1 al centro e nelle fasce estreme", () => {
+    for (const alfa of [VELI_RSI.scuro.centro, VELI_RSI.scuro.lati]) {
+      expect(contrasto(RSI_SCURO, velo(RSI_SCURO, "#1a1a1a", alfa))).toBeGreaterThan(4.5);
+    }
+  });
+  it("controllo negativo: il viola del chiaro non passava", () => {
+    expect(contrasto(SERIE.rsi, velo(SERIE.rsi, "#1a1a1a", VELI_RSI.chiaro.lati))).toBeLessThan(3);
   });
 });

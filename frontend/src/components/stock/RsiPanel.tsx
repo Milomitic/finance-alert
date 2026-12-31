@@ -7,8 +7,10 @@ import {
 import type { IndicatorPoint } from "@/api/types";
 import type { RegisterChart } from "@/hooks/useChartSync";
 import { deveAprireLaFinestra } from "@/lib/chartInitialView";
-import { AVVISO, coloriAssi, temaScuroOra } from "@/lib/coloriGrafico";
-import { useAssiDelTema } from "@/hooks/useAssiDelTema";
+import { AVVISO, coloriAssi, RSI_SCURO, SERIE, temaScuroOra, VELI_RSI } from "@/lib/coloriGrafico";
+import { useAssiDelTema, useTemaScuro } from "@/hooks/useAssiDelTema";
+import { formatiOraDiBorsa } from "@/lib/asseTempo";
+import { isIntraday } from "@/lib/timeframeZoom";
 
 interface Props {
   rsi14: IndicatorPoint[];
@@ -21,6 +23,10 @@ interface Props {
    *  ancora quelli precedenti: decide QUANDO rimettere la vista d'apertura.
    *  Vedi `lib/chartInitialView`. */
   serie?: string | null;
+  /** La durata: sulle durate a minuti l'asse scrive l'ora. */
+  timeframe?: string;
+  /** Il fuso della borsa, per quell'ora. Senza, UTC. */
+  exchangeTz?: string;
 }
 
 function dateToTime(d: string): UTCTimestamp {
@@ -39,12 +45,6 @@ function withAlpha(color: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-// Alpha values tuned for visual hierarchy:
-//   center 30-70 → faint wash, "neutral territory"
-//   sides <30 / >70 → ~3× the alpha, "alert territory" pops
-const ALPHA_CENTER = 0.08;
-const ALPHA_SIDES = 0.24;
-
 /* ⚠️ Il colore e lo spessore di DEFAULT vivono qui, non solo nella firma.
  *
  * L'effetto che CREA il grafico li usa come valori iniziali, e l'effetto dello
@@ -62,10 +62,12 @@ const SPESSORE_RSI = 2;
 
 export function RsiPanel({
   rsi14, color = COLORE_RSI, width = SPESSORE_RSI, onReady, serie = null,
+  timeframe, exchangeTz = "UTC",
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   useAssiDelTema(chartRef);
+  const scuro = useTemaScuro();
   // La serie per cui la vista d'apertura e' gia' stata messa.
   const finestraPer = useRef<string | null>(null);
   const lineRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -107,8 +109,8 @@ export function RsiPanel({
 
     // Valori iniziali col default: l'effetto dello stile li riapplica subito
     // con le prop vere, nello stesso commit.
-    const centerFill = withAlpha(COLORE_RSI, ALPHA_CENTER);
-    const sideFill = withAlpha(COLORE_RSI, ALPHA_SIDES);
+    const centerFill = withAlpha(COLORE_RSI, VELI_RSI.chiaro.centro);
+    const sideFill = withAlpha(COLORE_RSI, VELI_RSI.chiaro.lati);
 
     // === Background bands first (lowest z) ===
 
@@ -200,6 +202,15 @@ export function RsiPanel({
     };
   }, [onReady]);
 
+  useEffect(() => {
+    const ore = isIntraday(timeframe);
+    const { tacca, mirino } = formatiOraDiBorsa(() => exchangeTz);
+    chartRef.current?.applyOptions({
+      timeScale: { timeVisible: ore, secondsVisible: false, tickMarkFormatter: ore ? tacca : undefined },
+      localization: ore ? { timeFormatter: mirino } : {},
+    });
+  }, [timeframe, exchangeTz]);
+
   // Apply style updates without recreating the chart. The band fills
   // also need to track the line color so all three slabs stay in the
   // same hue family.
@@ -210,9 +221,13 @@ export function RsiPanel({
       || !overboughtRef.current
       || !oversoldRef.current
     ) return;
-    lineRef.current.applyOptions({ color, lineWidth: width as 1 | 2 | 3 | 4 });
-    const centerFill = withAlpha(color, ALPHA_CENTER);
-    const sideFill = withAlpha(color, ALPHA_SIDES);
+    // Un colore scelto dall'utente resta quello: si schiarisce solo il viola
+    // predefinito, e solo in scuro.
+    const linea = scuro && color === SERIE.rsi ? RSI_SCURO : color;
+    const veli = scuro ? VELI_RSI.scuro : VELI_RSI.chiaro;
+    lineRef.current.applyOptions({ color: linea, lineWidth: width as 1 | 2 | 3 | 4 });
+    const centerFill = withAlpha(linea, veli.centro);
+    const sideFill = withAlpha(linea, veli.lati);
     neutralRef.current.applyOptions({
       topFillColor1: centerFill, topFillColor2: centerFill,
     });
@@ -222,7 +237,7 @@ export function RsiPanel({
     oversoldRef.current.applyOptions({
       bottomFillColor1: sideFill, bottomFillColor2: sideFill,
     });
-  }, [color, width]);
+  }, [color, width, scuro]);
 
   useEffect(() => {
     if (

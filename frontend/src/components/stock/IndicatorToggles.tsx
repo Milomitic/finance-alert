@@ -184,6 +184,7 @@ export function IndicatorToggles({ state, onChange, periods }: Props) {
             <button
               type="button"
               onClick={() => onChange(meta.key, { ...s, visible: !on })}
+              aria-pressed={on}
               className={cn(
                 "h-full px-2 text-xs font-semibold transition-colors flex items-center gap-1.5",
                 on ? "text-foreground" : "text-muted-foreground",
@@ -204,7 +205,8 @@ export function IndicatorToggles({ state, onChange, periods }: Props) {
                   size="sm"
                   className="h-full px-1.5 rounded-none"
                   style={{ borderLeft: `1px solid ${on ? withAlpha(s.color, 0.5) : "hsl(var(--border))"}` }}
-                  title="Personalizza colore e spessore"
+                  title={`Colore e spessore di ${live.label}`}
+                  aria-label={`Colore e spessore di ${live.label}`}
                 >
                   <Settings2 className="h-3 w-3" />
                 </Button>

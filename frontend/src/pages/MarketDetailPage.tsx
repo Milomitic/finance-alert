@@ -382,6 +382,7 @@ export default function MarketDetailPage() {
             <div className="mt-3 h-[200px]">
               <RsiPanel
                 key={chiaveGrafico}
+                timeframe={range}
                 rsi14={d.indicators.rsi14}
                 color={indicators.rsi.color}
                 width={indicators.rsi.width}
@@ -395,6 +396,7 @@ export default function MarketDetailPage() {
             <div className="mt-3 h-[220px]">
               <MacdPanel
                 key={chiaveGrafico}
+                timeframe={range}
                 line={d.indicators.macd_line}
                 signal={d.indicators.macd_signal}
                 hist={d.indicators.macd_hist}

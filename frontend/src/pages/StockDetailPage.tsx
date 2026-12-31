@@ -697,6 +697,8 @@ export default function StockDetailPage() {
                   <RsiPanel
                     key={chiaveGrafico}
                     serie={serieGrafico}
+                    timeframe={range}
+                    exchangeTz={d.exchange_tz ?? "UTC"}
                     rsi14={ind.rsi14}
                     color={indicators.rsi.color}
                     width={indicators.rsi.width}
@@ -725,6 +727,8 @@ export default function StockDetailPage() {
                   <MacdPanel
                     key={chiaveGrafico}
                     serie={serieGrafico}
+                    timeframe={range}
+                    exchangeTz={d.exchange_tz ?? "UTC"}
                     line={ind.macd_line ?? []}
                     signal={ind.macd_signal ?? []}
                     hist={ind.macd_hist ?? []}
