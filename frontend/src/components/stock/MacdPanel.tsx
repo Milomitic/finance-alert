@@ -9,6 +9,8 @@ import type { RegisterChart } from "@/hooks/useChartSync";
 import { deveAprireLaFinestra } from "@/lib/chartInitialView";
 import { coloriAssi, conAlfa, GIU, SU, temaScuroOra } from "@/lib/coloriGrafico";
 import { useAssiDelTema } from "@/hooks/useAssiDelTema";
+import { formatiOraDiBorsa } from "@/lib/asseTempo";
+import { isIntraday } from "@/lib/timeframeZoom";
 
 interface Props {
   line: IndicatorPoint[];
@@ -23,6 +25,10 @@ interface Props {
    *  ancora quelli precedenti: decide QUANDO rimettere la vista d'apertura.
    *  Vedi `lib/chartInitialView`. */
   serie?: string | null;
+  /** La durata: sulle durate a minuti l'asse scrive l'ora. */
+  timeframe?: string;
+  /** Il fuso della borsa, per quell'ora. Senza, UTC. */
+  exchangeTz?: string;
 }
 
 function dateToTime(d: string): UTCTimestamp {
@@ -52,6 +58,7 @@ const SPESSORE_MACD = 2;
 export function MacdPanel({
   line, signal, hist, color = COLORE_MACD, width = SPESSORE_MACD, onReady,
   serie = null,
+  timeframe, exchangeTz = "UTC",
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -121,6 +128,15 @@ export function MacdPanel({
       histRef.current = null;
     };
   }, [onReady]);
+
+  useEffect(() => {
+    const ore = isIntraday(timeframe);
+    const { tacca, mirino } = formatiOraDiBorsa(() => exchangeTz);
+    chartRef.current?.applyOptions({
+      timeScale: { timeVisible: ore, secondsVisible: false, tickMarkFormatter: ore ? tacca : undefined },
+      localization: ore ? { timeFormatter: mirino } : {},
+    });
+  }, [timeframe, exchangeTz]);
 
   // Apply style updates without recreating the chart
   useEffect(() => {

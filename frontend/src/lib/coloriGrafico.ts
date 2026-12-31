@@ -44,6 +44,14 @@ export const SERIE = {
   macd: "#d946ef",
 } as const;
 
+/** La linea dell'RSI in scuro e la trasparenza delle sue fasce: il viola del
+ *  chiaro vale 2,6:1 sulle fasce estreme, proprio dove si guarda (FA-223). */
+export const RSI_SCURO = "#a78bfa";
+export const VELI_RSI = {
+  chiaro: { centro: 0.08, lati: 0.24 },
+  scuro: { centro: 0.05, lati: 0.14 },
+} as const;
+
 /** FA-187: sei colori per serie diverse dello stesso grafico (il confronto
  *  fra mercati). Lontani dalla coppia smeraldo/rosa, che in questo progetto
  *  significa direzione: una linea del confronto non e' «su» o «giu'». */

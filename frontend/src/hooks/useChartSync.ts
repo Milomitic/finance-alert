@@ -35,7 +35,7 @@ import { clampLogicalRange } from "@/lib/chartClamp";
  *     effect calls `fitContent()` which fires a range change. If chart
  *     A fits before B has new data, A's range is propagated onto B's
  *     stale dataset and visually "shrinks" B. → Mitigated at the call
- *     site (StockDetailPage uses `key={range}` to force a clean
+ *     site (StockDetailPage uses `chiaveGrafico` to force a clean
  *     remount on range switch) plus the idempotency check below.
  *   - **Idempotency**: skip the `setVisibleLogicalRange` call when the
  *     receiver is already at the requested range (with floating-point
@@ -55,6 +55,8 @@ export type RegisterChart = (
 interface ChartEntry {
   series?: ISeriesApi<SeriesType>;
   getBarCount?: () => number;
+  /** Appena aggiunto ad altri: per poco non comanda, si allinea (FA-223). */
+  inArrivo: boolean;
 }
 
 /** Two ranges are "the same" when their endpoints differ by less than
@@ -66,6 +68,10 @@ function rangeEqual(a: LogicalRange, b: LogicalRange): boolean {
 }
 
 const ECHO_GUARD_MS = 50;
+
+/** Un pannello che nasce accanto ad altri (RSI o MACD riacceso) emette la SUA
+ *  finestra d'apertura, che propagata buttava lo zoom di chi c'era gia'. */
+const ARRIVO_MS = 300;
 
 export function useChartSync(): RegisterChart {
   const charts = useRef<Map<IChartApi, ChartEntry>>(new Map());
@@ -81,11 +87,39 @@ export function useChartSync(): RegisterChart {
   const chGuardTimer = useRef<number | null>(null);
 
   return useCallback((chart: IChartApi, opts?: { series?: ISeriesApi<SeriesType>; getBarCount?: () => number }) => {
-    charts.current.set(chart, { series: opts?.series, getBarCount: opts?.getBarCount });
+    const voce: ChartEntry = {
+      series: opts?.series, getBarCount: opts?.getBarCount, inArrivo: charts.current.size > 0,
+    };
+    charts.current.set(chart, voce);
+    const fineArrivo = voce.inArrivo
+      ? window.setTimeout(() => { voce.inArrivo = false; }, ARRIVO_MS)
+      : null;
+
+    /* La finestra del primo grafico gia' assestato, stretta sulle barre di
+     * questo. Falso se non c'e' nessuno da cui prenderla. */
+    const allinea = (): boolean => {
+      for (const [altro, entry] of charts.current) {
+        if (altro === chart || entry.inArrivo) continue;
+        try {
+          const loro = altro.timeScale().getVisibleLogicalRange();
+          if (!loro) continue;
+          const tgt = clampLogicalRange(loro.from, loro.to, voce.getBarCount?.() ?? 0) ?? loro;
+          const cur = chart.timeScale().getVisibleLogicalRange();
+          if (!cur || !rangeEqual(cur, tgt as LogicalRange)) {
+            chart.timeScale().setVisibleLogicalRange(tgt as unknown as LogicalRange);
+          }
+          return true;
+        } catch {
+          // grafico gia' tolto — si prova col prossimo.
+        }
+      }
+      return false;
+    };
 
     // ── 1. Time-scale (pan/zoom) sync ──────────────────────────────────
     const handler = (range: LogicalRange | null) => {
       if (!range) return;
+      if (voce.inArrivo && allinea()) return;
       // We're inside someone else's propagation cycle — this is just an
       // echo of the value that originator pushed onto us. Ignore.
       if (originator.current && originator.current !== chart) return;
@@ -195,6 +229,7 @@ export function useChartSync(): RegisterChart {
         // already removed.
       }
       charts.current.delete(chart);
+      if (fineArrivo != null) window.clearTimeout(fineArrivo);
       // If this chart was the active originator on either channel, clear
       // so a future remount can claim the cycle cleanly.
       if (originator.current === chart) {

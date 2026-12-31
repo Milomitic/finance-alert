@@ -16,7 +16,8 @@ import type { LinePoint } from "@/lib/benchmarkOverlay";
 import type { SignalHoverItem } from "@/lib/signalMarkers";
 import { EDGE_MARGIN_BARS, defaultVisibleRange } from "@/lib/chartClamp";
 import { deveAprireLaFinestra } from "@/lib/chartInitialView";
-import { defaultVisibleBars, isIntraday } from "@/lib/timeframeZoom";
+import { defaultVisibleBars, isIntraday, larghezzaGrafico } from "@/lib/timeframeZoom";
+import { formatiOraDiBorsa, fusoDiverso } from "@/lib/asseTempo";
 import { coloriAssi, conAlfa, GIU, SU, temaScuroOra } from "@/lib/coloriGrafico";
 import { useAssiDelTema } from "@/hooks/useAssiDelTema";
 
@@ -65,7 +66,7 @@ interface Props {
   /** Price-series render style (candle / line / area). Default candle. */
   chartType?: ChartType;
   /** Benchmark overlay line, rebased to the stock's starting price (empty =
-   *  none). See `rebaseBenchmark`. */
+   *  none). See `rebaseConfronto`. */
   benchmarkLine?: LinePoint[];
   /** Benchmark line colour + label (badge). */
   benchmarkColor?: string;
@@ -75,6 +76,10 @@ interface Props {
   compareLine?: LinePoint[];
   compareColor?: string;
   compareLabel?: string;
+  /** Una riga per confronto disegnato: quanto ha fatto, e da che data. */
+  confronti?: string[];
+  /** Quante barre mostra la finestra d'apertura appena messa. */
+  onApertura?: (barre: number | null) => void;
   /** Exposes the chart instance to the parent for PNG export. */
   chartApiRef?: MutableRefObject<IChartApi | null>;
   /** IANA timezone of the stock's exchange. Intraday axis + legend render in
@@ -91,6 +96,9 @@ interface Props {
 /** Price-series render style. "candle" is the OHLC default; "line" / "area"
  *  plot the close, for a cleaner read over long ranges. */
 export type ChartType = "candle" | "line" | "area";
+
+/** La scala dei prezzi a destra, per stimare l'area di disegno. */
+const SCALA_PREZZI_PX = 60;
 
 function dateToTime(d: string): UTCTimestamp {
   return (Date.parse(d) / 1000) as UTCTimestamp;
@@ -110,7 +118,7 @@ export function PriceChart({
   signalMarkers = [], signalsByTime, earningsMarkers = [],
   chartType = "candle",
   benchmarkLine = [], benchmarkColor = "#7c3aed", benchmarkLabel, chartApiRef,
-  compareLine = [], compareColor = "#ea580c", compareLabel,
+  compareLine = [], compareColor = "#ea580c", compareLabel, confronti, onApertura,
   exchangeTz = "UTC",
   eraseMode = false, onDeleteHorizontal, onDeleteTrend,
 }: Props) {
@@ -179,6 +187,10 @@ export function PriceChart({
   const compareRef = useRef<ISeriesApi<"Line"> | null>(null);
   const chartTypeRef = useRef<ChartType>(chartType);
   const onChartClickRef = useRef(onChartClick);
+  const onAperturaRef = useRef(onApertura);
+  useEffect(() => {
+    onAperturaRef.current = onApertura;
+  }, [onApertura]);
   // Erase-mode state kept in refs so the mount-once click handler hit-tests
   // against the LIVE drawings + callbacks.
   const eraseRef = useRef(eraseMode);
@@ -217,22 +229,7 @@ export function PriceChart({
     // correct). lightweight-charts renders UTCTimestamps as UTC by default, so
     // without this a US 09:35 bar showed the UTC "13:35". Daily+ keeps the
     // library's default date formatter.
-    const intradayTick = (time: Time, tickType: number): string => {
-      const d = new Date((time as unknown as number) * 1000);
-      const tz = exchangeTzRef.current;
-      if (tickType <= 2) {
-        // Year | Month | DayOfMonth boundary → show the date.
-        return d.toLocaleDateString("it-IT", { day: "2-digit", month: "short", timeZone: tz });
-      }
-      return d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: tz });
-    };
-    const intradayCrosshair = (time: Time): string => {
-      const d = new Date((time as unknown as number) * 1000);
-      return d.toLocaleString("it-IT", {
-        day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-        timeZone: exchangeTzRef.current,
-      });
-    };
+    const { tacca: intradayTick, mirino: intradayCrosshair } = formatiOraDiBorsa(() => exchangeTzRef.current);
     const assi = coloriAssi(temaScuroOra());
     const chart = createChart(containerRef.current, {
       // Touch handling. `vertTouchDrag` defaults to TRUE in
@@ -270,7 +267,7 @@ export function PriceChart({
         // user reads "09:35" instead of just the date. Daily+ timeframes keep
         // the date-only axis. The custom tickMarkFormatter renders that time
         // in the exchange's local zone (see intradayTick). Toggled via the
-        // `timeframe` prop, re-applied at chart creation (key={range} forces a
+        // `timeframe` prop, re-applied at chart creation (the chart key forces a
         // fresh mount when this flips).
         timeVisible: intraday,
         secondsVisible: false,
@@ -319,12 +316,18 @@ export function PriceChart({
       priceLineVisible: false, lastValueVisible: true,
       crosshairMarkerVisible: false,
       title: benchmarkLabel ?? "",
+      // Fuori dalla scala automatica: un confronto molto piu' mosso del titolo
+      // schiacciava le candele (FA-223). La variazione si legge in legenda.
+      autoscaleInfoProvider: () => null,
     });
     compareRef.current = chart.addLineSeries({
       color: compareColor, lineWidth: 1, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: true,
       crosshairMarkerVisible: false,
       title: compareLabel ?? "",
+      // Fuori dalla scala automatica: un confronto molto piu' mosso del titolo
+      // schiacciava le candele (FA-223). La variazione si legge in legenda.
+      autoscaleInfoProvider: () => null,
     });
     if (chartApiRef) chartApiRef.current = chart;
     // Indicator series: `lastValueVisible: true` shows a colored badge
@@ -532,7 +535,13 @@ export function PriceChart({
     if (!ts) return;
     if (!deveAprireLaFinestra(finestraPer.current, serie, ohlcv.length)) return;
     finestraPer.current = serie;
-    const rest = defaultVisibleRange(ohlcv.length, defaultVisibleBars(timeframe));
+    // Al primo caricamento, con autoSize, il grafico puo' non sapere ancora
+    // quanto e' largo: si misura il riquadro, meno la scala dei prezzi.
+    const larghezza = larghezzaGrafico(chartRef.current)
+      ?? Math.max(0, (containerRef.current?.clientWidth ?? 0) - SCALA_PREZZI_PX);
+    const barre = defaultVisibleBars(timeframe, larghezza);
+    onAperturaRef.current?.(barre);
+    const rest = defaultVisibleRange(ohlcv.length, barre);
     if (rest) ts.setVisibleLogicalRange(rest as never);
     else ts.fitContent();
   }, [ohlcv, timeframe, serie]);
@@ -626,6 +635,8 @@ export function PriceChart({
         }),
       );
     return () => {
+      // Allo smontaggio il grafico e' gia' stato tolto dal primo effetto (FA-223).
+      if (!chartRef.current) return;
       created.forEach((line) => series.removePriceLine(line));
     };
   }, [priceAlerts, chartType, currency]);
@@ -645,6 +656,8 @@ export function PriceChart({
       }),
     );
     return () => {
+      // Allo smontaggio il grafico e' gia' stato tolto dal primo effetto (FA-223).
+      if (!chartRef.current) return;
       created.forEach((line) => series.removePriceLine(line));
     };
   }, [horizontalDrawings, chartType, currency]);
@@ -705,6 +718,7 @@ export function PriceChart({
     return () => {
       // Clear on unmount / before re-apply so a timeframe switch (which
       // remounts) or a style switch never leaves orphaned markers behind.
+      if (!chartRef.current) return;
       series.setMarkers([]);
     };
   }, [signalMarkers, earningsMarkers, ohlcv, chartType]);
@@ -730,6 +744,12 @@ export function PriceChart({
           below the legend regardless of how many lines the legend wraps to. */}
       <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
         <OhlcLegend legend={legend} inline currency={currency} medie={medie} />
+        {isIntraday(timeframe) && fusoDiverso(exchangeTz) && (
+          <span className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground">{fusoDiverso(exchangeTz)}</span>
+        )}
+        {confronti?.map((v) => (
+          <span key={v} className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground tabular-nums">{v}</span>
+        ))}
         <SignalHoverPanel signals={hoverSignals} />
       </div>
     </div>
