@@ -207,7 +207,7 @@ function SortableHeader({
  * `amber-600` vale 3,19:1 su fondo scheda, sotto la soglia AA; resta il
  * grassetto e il titolo.
  */
-function PianoCell({ plan }: { plan: PlanBrief | null }) {
+export function PianoCell({ plan }: { plan: PlanBrief | null }) {
   if (!plan) {
     return (
       <span

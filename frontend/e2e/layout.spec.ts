@@ -228,3 +228,18 @@ for (const [larga, alta] of [[1440, 900], [1920, 1080]] as const) {
     await expect.poll(async () => (await tela.boundingBox())!.y).toBeLessThan(600);
   });
 }
+
+/* FA-227: a 1440 Prezzo, P/L e Piano erano fuori vista e i pilastri larghi 1px. */
+test("a 1440px i segnali del titolo hanno tutte le colonne e i pilastri una barra", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/stocks/AAPL");
+  const piano = page.locator("main th", { hasText: "Piano" }).first();
+  await expect(piano).toBeVisible();
+  const scheda = (await piano.locator("xpath=ancestor::*[@data-card][1]").boundingBox())!;
+  const colonna = (await piano.boundingBox())!;
+  expect(colonna.x + colonna.width).toBeLessThanOrEqual(scheda.x + scheda.width);
+  const barra = page.getByText("Sostenibilit\u00e0", { exact: true }).first().locator("xpath=following-sibling::*[1]");
+  await expect(barra).toBeVisible();
+  expect((await barra.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+});

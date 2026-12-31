@@ -395,10 +395,10 @@ export default function StockDetailPage() {
   // ⚠️ Classi letterali, una per forma: il purger non vede quelle composte.
   const rigaSchede =
     schede.fondamentali && schede.analisti
-      ? "lg:grid-cols-[1.5fr_1fr_1fr_1fr]"
+      ? "lg:grid-cols-[3fr_2fr] lg:auto-rows-[520px] over-fhd:grid-cols-[1.5fr_1fr_1fr_1fr]"
       : schede.news
-        ? "lg:grid-cols-2"
-        : "lg:grid-cols-1";
+        ? "lg:grid-cols-2 lg:h-[520px]"
+        : "lg:grid-cols-1 lg:h-[520px]";
   // Live-extended indicator series (falls back to the raw backend series).
   const ind = liveIndicators ?? d.indicators;
   const priceAlerts: PriceAlert[] = priceAlertsQuery.data ?? [];
@@ -506,6 +506,9 @@ export default function StockDetailPage() {
       {/* Due colonne solo da 1400px (FA-227): fra 1024 e 1399, con la barra laterale e 480px
           a destra, il grafico si riduceva a 124px e i comandi finivano sotto. */}
       <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+        {/* FA-227: sotto il grafico, nella colonna larga, i segnali del titolo
+            (con tutte le colonne) e il profilo. Oltre il Full HD stanno in testata. */}
+        <div className="flex min-w-0 flex-col gap-3">
         <Card className="min-w-0">
           <CardContent className="p-4">
             {/* Single-row toolbar with three balanced clusters: timeframe
@@ -756,6 +759,15 @@ export default function StockDetailPage() {
             )}
           </CardContent>
         </Card>
+        {!oltreFhd && (
+          <>
+            <div className="min-h-[220px]">
+              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+            </div>
+            <CompanyOverviewCard ticker={ticker} stock={d.stock} />
+          </>
+        )}
+        </div>
 
         <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
           {!oltreFhd && <StockScoreCard ticker={ticker} />}
@@ -804,29 +816,6 @@ export default function StockDetailPage() {
           in JS e non in CSS proprio per questo: `hidden` lascerebbe montati
           due profili e due storici, cioe' due query e due alberi, uno dei
           quali invisibile ma misurato e letto dagli assistivi. */}
-      {!oltreFhd && (
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-3 lg:min-h-[300px] [&>*]:min-w-0">
-        {/* Both cards fill the fixed row height (h-full inside each): the
-            profile's prose scrolls internally if its condensed summary still
-            overflows, the alerts card scrolls its rows. AlertsHistory needs a
-            concrete mobile height too, else its `flex-1 min-h-0` pane collapses
-            to 0 without the row's `lg:h-[300px]`. */}
-        <div className="lg:h-full lg:min-h-0">
-          <CompanyOverviewCard ticker={ticker} stock={d.stock} />
-        </div>
-        {/* Same axis, present then past: what is FORMING above what already
-            fired. A flex column so the two share the height explicitly —
-            setups take what they need, the history takes the rest and scrolls.
-            The history keeps a floor so its internal `flex-1 min-h-0` pane
-            can never collapse to zero. */}
-        <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
-          <div className="lg:h-auto lg:flex-1 lg:min-h-[220px]">
-            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
-          </div>
-        </div>
-      </div>
-      )}
-
       {/* Four side-by-side cards: Fundamentals | Valuation+KPIs | News | Analyst.
           Weighted columns `[1.5fr_1fr_1fr_1fr]` give Fundamentals ~33% (it has
           a 7-column earnings table that needs the breathing room) and the
@@ -837,7 +826,7 @@ export default function StockDetailPage() {
           Valuation scrolls its now-much-longer metrics list (~50 rows
           across 2 columns after the yfinance expansion), News scrolls
           its items, Analyst scrolls its recent actions. */}
-      <div className={cn("grid grid-cols-1 gap-3 lg:h-[520px] [&>*]:min-w-0", rigaSchede)}>
+      <div className={cn("grid grid-cols-1 gap-3 [&>*]:min-w-0", rigaSchede)}>
         {/* Fundamentals: no internal scroll — its earnings table sets
             the natural height (CLAUDE.md). Leave it auto on mobile.
             The other three scroll internally so they need an explicit
