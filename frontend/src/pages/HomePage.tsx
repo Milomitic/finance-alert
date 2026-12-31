@@ -21,6 +21,7 @@ import { OperazioniFondiCard } from "@/components/dashboard/OperazioniFondiCard"
 import { Card, CardContent } from "@/components/ui/card";
 import { CardUpdatedAt } from "@/components/stock/CardUpdatedAt";
 import { CardSkeleton } from "@/components/ui/card-skeleton";
+import { DatoFermo } from "@/components/ui/dato-fermo";
 
 // Il grafico RSI resta caricato pigramente. Era l'unico consumatore di
 // recharts del cruscotto (~331 kB); da FA-137 e' SVG scritto a mano e la
@@ -140,9 +141,11 @@ function MarketUnavailable() {
 
 function MarketError({
   onRetry,
+  isRetrying = false,
   label = "del riepilogo di mercato",
 }: {
   onRetry: () => void;
+  isRetrying?: boolean;
   label?: string;
 }) {
   return (
@@ -150,7 +153,7 @@ function MarketError({
       <CardContent className="p-4 flex items-center gap-3 text-sm">
         <AlertCircle className="h-5 w-5 text-destructive" />
         <span>Errore nel caricamento {label}.</span>
-        <Button onClick={onRetry} variant="link" size="testo" className="ml-auto gap-1">
+        <Button onClick={onRetry} disabled={isRetrying} variant="link" size="testo" className="ml-auto gap-1">
           <RefreshCw className="h-3 w-3" /> Riprova
         </Button>
       </CardContent>
@@ -184,7 +187,10 @@ function HomePageContent() {
   // Full-page skeleton ONLY while BOTH summaries are still on their first
   // load with nothing cached. As soon as EITHER resolves the real layout
   // renders and the still-loading half shows its own targeted skeletons.
-  if (market.isLoading && summary.isLoading) {
+  // FA-226: senza dati e gia' fallita, il nuovo tentativo non torna allo
+  // scheletro e l'errore resta.
+  const mercatoFallito = !market.data && (market.isError || (market.errorUpdateCount ?? 0) > 0);
+  if (market.isLoading && summary.isLoading && !mercatoFallito) {
     return <DashboardSkeleton />;
   }
 
@@ -194,13 +200,14 @@ function HomePageContent() {
   // leggono (C-09). Prima la pagina rendeva il messaggio d'errore e i
   // segnali, e basta: spariva anche il conto, la prima cosa per cui si apre.
   const m = market.data;
+  // Un aggiornamento fallito NON toglie i dati che ci sono.
   const mercatoGuasto =
-    market.isError ||
+    mercatoFallito ||
     (m != null && m.available !== false && (!m.global || !m.by_index || !m.movers || !m.rsi_distribution || !m.sectors));
-  const mercatoAssente = !market.isLoading && !mercatoGuasto && (!m || m.available === false);
+  const mercatoAssente = !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
   const mercato = mercatoGuasto || mercatoAssente ? undefined : m;
   const avvisoMercato = mercatoGuasto ? (
-    <MarketError onRetry={() => market.refetch()} />
+    <MarketError onRetry={() => market.refetch()} isRetrying={market.isFetching} />
   ) : mercatoAssente ? (
     <MarketUnavailable />
   ) : null;
@@ -216,6 +223,7 @@ function HomePageContent() {
           uno in testa, e l'unico h1 era il marchio della barra laterale. */}
       <h1 className="sr-only">Dashboard</h1>
       <MarketTickerTape />
+      <DatoFermo q={market} />
       {/* Il tuo conto, prima di tutto il resto: quanto vale adesso, come si
           e' mosso, chi lo muove oggi. Altezza fissa per ogni larghezza. */}
       {conto ? <ContoEtoroHero v={conto} /> : etoro.isLoading && riservaConto ? <ContoEtoroScheletro /> : null}

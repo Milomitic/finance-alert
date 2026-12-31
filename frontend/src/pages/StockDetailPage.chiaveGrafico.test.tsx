@@ -14,6 +14,8 @@ const stato = vi.hoisted(() => ({
   inCorso: false,
   giro: 0,
   fallito: false,
+  aggiornamentoFallito: false,
+  senzaDati: false,
   indiceVecchio: false,
   confronti: [] as string[],
   quotazioni: 0,
@@ -74,7 +76,14 @@ function perGiro(n: number) {
 }
 
 vi.mock("@/hooks/useStockDetail", () => ({
-  useStockDetail: () => stato.fallito ? {
+  useStockDetail: () => stato.senzaDati ? {
+    // Nuovo tentativo dopo un errore: React Query torna «pending».
+    data: undefined, isLoading: true, isError: false, errorUpdateCount: 1, isFetching: true,
+    error: null, refetch: () => undefined,
+  } : stato.aggiornamentoFallito ? {
+    data: dettaglio, isLoading: false, isError: true, isRefetchError: true, isFetching: false,
+    dataUpdatedAt: Date.parse("2026-01-14T14:46:00"), error: new Error("giu'"), refetch: () => undefined,
+  } : stato.fallito ? {
     data: undefined, isLoading: false, isError: true, isPlaceholderData: false, isFetching: false,
     error: new Error("giu'"), refetch: () => undefined,
   } : ({
@@ -199,5 +208,21 @@ describe("StockDetailPage — i grafici al cambio di durata", () => {
     stato.fallito = true;
     ridisegna();
     expect(innesti.at(-1)).toBeUndefined();
+  });
+
+  it("un aggiornamento fallito lascia la pagina e dice di quando sono i dati", () => {
+    Object.assign(stato, { attesa: false, fallito: false, aggiornamentoFallito: true });
+    monta();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("XXX · Prova");
+    expect(screen.getByText(/Dati delle 14:46/)).toBeInTheDocument();
+    stato.aggiornamentoFallito = false;
+  });
+
+  it("senza dati, il nuovo tentativo non nasconde l'errore", () => {
+    stato.senzaDati = true;
+    monta();
+    expect(screen.getByRole("alert")).toHaveTextContent("XXX");
+    expect(screen.getByRole("button", { name: "Riprova" })).toBeDisabled();
+    stato.senzaDati = false;
   });
 });

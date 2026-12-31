@@ -1,9 +1,21 @@
 import { QueryClient } from "@tanstack/react-query";
 
+import { ApiError } from "@/api/client";
+
+/** Ogni quanto riprovare una query che e' in errore: la pagina torna da sola
+ *  quando il server torna (FA-226). Solo per la rete e i 5xx: un 401 o un 404
+ *  non passano aspettando. Chi ha un suo `refetchInterval` tiene il suo. */
+export function riprovaDaSola(query: { state: { error: unknown; errorUpdateCount: number } }): number | false {
+  const { error, errorUpdateCount } = query.state;
+  if (!error || (error instanceof ApiError && error.status < 500)) return false;
+  return errorUpdateCount <= 1 ? 15_000 : errorUpdateCount === 2 ? 30_000 : 60_000;
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
+      refetchInterval: riprovaDaSola,
       staleTime: 30_000,
       refetchOnWindowFocus: false,
       /* Quanto a lungo i dati di una query SMONTATA restano in cache.
