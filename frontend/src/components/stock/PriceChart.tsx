@@ -4,7 +4,7 @@ import {
   type IChartApi, type ISeriesApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 
-import { OhlcLegend, type LegendDatum, type ValoreMedia } from "@/components/chart/ohlcLegend";
+import { MedieLegenda, OhlcLegend, type LegendDatum, type ValoreMedia } from "@/components/chart/ohlcLegend";
 import { valoreAlla } from "@/lib/valoreMedia";
 import { formatMoney } from "@/lib/money";
 import { barToLegend } from "@/lib/ohlcLegend";
@@ -738,19 +738,26 @@ export function PriceChart({
   voce("BB−", styles.bb, indicators.bb_lower);
 
   return (
-    <div ref={containerRef} className="w-full h-full relative">
-      {/* Top-left overlay stack: OHLCV legend, then (only over a marked bar)
-          the signal detail — a flex column so the panel always sits directly
-          below the legend regardless of how many lines the legend wraps to. */}
-      <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
-        <OhlcLegend legend={legend} inline currency={currency} medie={medie} />
-        {isIntraday(timeframe) && fusoDiverso(exchangeTz) && (
-          <span className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground">{fusoDiverso(exchangeTz)}</span>
+    <div className="flex h-full w-full flex-col">
+      {/* FA-227: i valori stanno sopra il disegno, non sopra le candele. Due
+          righe riservate, o l'arrivo dei dati farebbe saltare il grafico. */}
+      <div className="min-h-11 shrink-0 px-2 py-1 sm:min-h-10">
+        <OhlcLegend legend={legend} riga currency={currency} medie={medie} />
+        {((isIntraday(timeframe) && fusoDiverso(exchangeTz)) || (confronti?.length ?? 0) > 0) && (
+          <div className="flex flex-wrap gap-x-3.5 text-xs text-muted-foreground tabular-nums">
+            {isIntraday(timeframe) && fusoDiverso(exchangeTz) && <span>{fusoDiverso(exchangeTz)}</span>}
+            {confronti?.map((v) => <span key={v}>{v}</span>)}
+          </div>
         )}
-        {confronti?.map((v) => (
-          <span key={v} className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground tabular-nums">{v}</span>
-        ))}
-        <SignalHoverPanel signals={hoverSignals} />
+      </div>
+      <div ref={containerRef} data-testid="area-prezzo" className="relative min-h-0 w-full flex-1">
+        {/* Sopra il disegno resta solo cio' che segue il mirino. */}
+        <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
+          {tempoMirino != null && (
+            <MedieLegenda medie={medie} className="flex-col items-start rounded-md border bg-card/85 px-2 py-1 font-mono text-xs tabular-nums sm:hidden" />
+          )}
+          <SignalHoverPanel signals={hoverSignals} />
+        </div>
       </div>
     </div>
   );

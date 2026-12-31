@@ -721,7 +721,7 @@ export function StockScoreCard({ ticker }: Props) {
               <div className="h-10 w-full rounded bg-muted/30 animate-pulse" />
             </div>
           </div>
-          <div className="mt-2 border-t border-border/40 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">
+          <div className="mt-2 border-t border-border/40 pt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-3 gap-y-0.5">
             {PILLAR_ORDER.map((p) => (
               <div key={p} className="h-5 rounded bg-muted/30 animate-pulse" />
             ))}
@@ -847,7 +847,7 @@ export function StockScoreCard({ ticker }: Props) {
           Growth + Value + Sentiment on a balanced layout. The Momentum pillar
           was dropped: the composite is now pure-fundamental and price-action
           lives entirely in the separate Technical score card. */}
-      <div className="mt-2 border-t border-border/40 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">
+      <div className="mt-2 border-t border-border/40 pt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-3 gap-y-0.5">
         {PILLAR_ORDER.map((pillar) => (
           <SubScoreRow
             key={pillar}

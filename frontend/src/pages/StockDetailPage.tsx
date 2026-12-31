@@ -56,6 +56,7 @@ import { PriceChart, type ChartType } from "@/components/stock/PriceChart";
 import { cn } from "@/lib/utils";
 import {
   ChartOptionsToolbar,
+  TipoGrafico,
 } from "@/components/stock/ChartOptionsToolbar";
 import { BENCHMARKS } from "@/lib/benchmarks";
 import { PulsanteStrumenti } from "@/components/stock/PulsanteStrumenti";
@@ -275,12 +276,8 @@ export default function StockDetailPage() {
 
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
   const [chartType, setChartType] = useState<ChartType>("candle");
-  // Phone-only: the chart toolbar is five wrapped rows of chrome (timeframe,
-  // render options, benchmark, 5 indicator chips, 4 drawing tools) which
-  // pushed the CHART — the reason the page exists — off the first screen.
-  // Collapsed by default on phones; `sm:contents` below makes this wrapper
-  // vanish from layout at sm+, so the desktop toolbar is byte-for-byte what
-  // it was.
+  // Strumenti del grafico chiusi di default fino al Full HD (FA-227): cinque
+  // righe di comandi spingevano il grafico fuori dalla prima schermata.
   const [toolsOpen, setToolsOpen] = useState(false);
   const [mode, setMode] = useState<DrawingMode>("none");
   const [pendingPrice, setPendingPrice] = useState<number | null>(null);
@@ -357,26 +354,21 @@ export default function StockDetailPage() {
       // tablet — il RUM in produzione diceva 0,98. Con le chiavi lo scheletro
       // viene smontato: nodi nuovi, nessuna scossa.
       <div key="scheletro" className="space-y-3">
-        {/* Header strip: ticker / live price / score chips */}
-        <CardSkeleton label={ticker?.toUpperCase()} rows={2} className="h-[100px]" />
-        <div className="grid lg:grid-cols-[1fr_320px] gap-3 [&>*]:min-w-0">
-          <div className="space-y-3">
-            {/* Main chart placeholder — matches the PriceChart's tall slot. */}
-            <CardSkeleton label="GRAFICO PREZZO" rows={10} strongHeader className="h-[600px]" />
-            {/* Below-chart row: 3 ~equal-height context cards. */}
-            <div className="grid lg:grid-cols-3 gap-3 [&>*]:min-w-0">
-              <CardSkeleton label="FONDAMENTALI" rows={6} strongHeader className="h-[260px]" />
-              <CardSkeleton label="VALUTAZIONE" rows={6} strongHeader className="h-[260px]" />
-              <CardSkeleton label="NEWS" rows={6} strongHeader className="h-[260px]" />
-            </div>
-          </div>
-          <div className="space-y-3">
-            <CardSkeleton label="OVERVIEW" rows={5} strongHeader className="h-[200px]" />
-            <CardSkeleton label="SCORE" rows={6} strongHeader className="h-[260px]" />
-            <CardSkeleton label="ANALYST TARGET" rows={5} strongHeader className="h-[200px]" />
+        {/* Le stesse griglie della pagina (FA-227, stati/ST13). */}
+        <CardSkeleton label={ticker?.toUpperCase()} rows={3} className="h-[180px]" />
+        <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+          <CardSkeleton label="GRAFICO PREZZO" rows={10} strongHeader className="h-[600px]" />
+          <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
+            <CardSkeleton label="STOCK SCORE" rows={6} strongHeader className="h-[252px]" />
+            <CardSkeleton label="VALUTAZIONE TECNICA" rows={6} strongHeader className="h-[252px]" />
+            <CardSkeleton label="KPI TECNICI" rows={5} strongHeader className="h-[260px]" />
             <CardSkeleton label="SUPERINVESTOR / FONDI" rows={6} strongHeader className="h-[260px]" />
-            <CardSkeleton label="INSIDER / ANALISTI" rows={5} strongHeader className="h-[200px]" />
           </div>
+        </div>
+        <div className="grid lg:grid-cols-3 gap-3 [&>*]:min-w-0">
+          <CardSkeleton label="FONDAMENTALI" rows={6} strongHeader className="h-[260px]" />
+          <CardSkeleton label="VALUTAZIONE" rows={6} strongHeader className="h-[260px]" />
+          <CardSkeleton label="NEWS" rows={6} strongHeader className="h-[260px]" />
         </div>
       </div>
     );
@@ -399,10 +391,10 @@ export default function StockDetailPage() {
   // ⚠️ Classi letterali, una per forma: il purger non vede quelle composte.
   const rigaSchede =
     schede.fondamentali && schede.analisti
-      ? "lg:grid-cols-[1.5fr_1fr_1fr_1fr]"
+      ? "lg:grid-cols-[3fr_2fr] lg:auto-rows-[520px] over-fhd:grid-cols-[1.5fr_1fr_1fr_1fr]"
       : schede.news
-        ? "lg:grid-cols-2"
-        : "lg:grid-cols-1";
+        ? "lg:grid-cols-2 lg:h-[520px]"
+        : "lg:grid-cols-1 lg:h-[520px]";
   // Live-extended indicator series (falls back to the raw backend series).
   const ind = liveIndicators ?? d.indicators;
   const priceAlerts: PriceAlert[] = priceAlertsQuery.data ?? [];
@@ -437,58 +429,57 @@ export default function StockDetailPage() {
           Studia la sua storia →
         </Link>
       </div>
-      {/* Top hero row: identity/price header (left, 2fr) + the Stock score and
-          Technical score cards sharing the right column (1fr, split 50/50).
-          The [2fr_1fr] template MATCHES the Company-overview / Segnali row
-          below, so the right rail (score+tech above, Segnali below) lines up
-          by column — the two score cards together span exactly the Segnali
-          card's width. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] over-fhd:grid-cols-[1.8fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
-        <StockHeader
-          stock={d.stock}
-          kpis={d.kpis}
-          suEtoro={d.su_etoro}
-          ohlcv={mergedOhlcv}
-          sotto={
-            oltreFhd ? (
-              <CompanyOverviewCard ticker={ticker} stock={d.stock} variante="nudo" />
-            ) : undefined
-          }
-        />
-        {/* ⚠️ Il breakpoint e' `lg:grid-cols-1`, e non e' un dettaglio.
-            Il commento precedente descriveva GIA' questo difetto — "side by
-            side these two got ~170px each... the Qualità gauge collided with
-            its risk badge, Top N% del settore was cut mid-sentence" — e lo
-            risolveva solo sotto `sm`. Ma la colonna e' stretta proprio DA `lg`
-            in su, dove diventa l'`1fr` di `[2fr_1fr]`: a 1440px il contenuto
-            e' 1136px, la colonna 375px, meno il gap e il padding restano
-            **~133px di contenuto utile per scheda**, cioe' meno dei ~170px che
-            il commento gia' definiva insufficienti.
+      {/* FA-227: fino al Full HD la testata sta da sola, alta quanto il suo
+          contenuto, e i punteggi vanno nella colonna accanto al grafico. */}
+      {!oltreFhd ? (
+        <StockHeader stock={d.stock} kpis={d.kpis} suEtoro={d.su_etoro} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] over-fhd:grid-cols-[1.8fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
+          <StockHeader
+            stock={d.stock}
+            kpis={d.kpis}
+            suEtoro={d.su_etoro}
+            sotto={
+              oltreFhd ? (
+                <CompanyOverviewCard ticker={ticker} stock={d.stock} variante="nudo" />
+              ) : undefined
+            }
+          />
+          {/* ⚠️ Il breakpoint e' `lg:grid-cols-1`, e non e' un dettaglio.
+              Il commento precedente descriveva GIA' questo difetto — "side by
+              side these two got ~170px each... the Qualità gauge collided with
+              its risk badge, Top N% del settore was cut mid-sentence" — e lo
+              risolveva solo sotto `sm`. Ma la colonna e' stretta proprio DA `lg`
+              in su, dove diventa l'`1fr` di `[2fr_1fr]`: a 1440px il contenuto
+              e' 1136px, la colonna 375px, meno il gap e il padding restano
+              **~133px di contenuto utile per scheda**, cioe' meno dei ~170px che
+              il commento gia' definiva insufficienti.
 
-            Da qui i valori disegnati SOPRA le etichette: `Sostenib45lità`,
-            `Valore71`. Non troncati accanto — sovrapposti.
+              Da qui i valori disegnati SOPRA le etichette: `Sostenib45lità`,
+              `Valore71`. Non troncati accanto — sovrapposti.
 
-            Sotto `lg` la colonna e' invece a tutta pagina, quindi li' due
-            schede affiancate ci stanno e `sm:grid-cols-2` resta giusto. */}
-        <div className="flex flex-col gap-3 min-w-0">
-          {/* Le due colonne `over-fhd` chiudono la finestra descritta sopra: oltre
-              i 1920px la colonna vale ~830px, cioe' ~410px per scheda, sopra
-              i ~170px che il commento definiva insufficienti. */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 over-fhd:grid-cols-[1.1fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
-            <StockScoreCard ticker={ticker} />
-            <StockTechnicalCard ticker={ticker} />
-          </div>
-          {/* I segnali scendono SOTTO gli score affiancati, restando nella
-              stessa colonna: e' la stessa lettura di prima (presente sopra,
-              passato sotto) senza la riga separata, che oltre il Full HD
-              resterebbe con la meta' sinistra vuota. */}
-          {oltreFhd && (
-            <div className="flex-1 min-h-[220px]">
-              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+              Sotto `lg` la colonna e' invece a tutta pagina, quindi li' due
+              schede affiancate ci stanno e `sm:grid-cols-2` resta giusto. */}
+          <div className="flex flex-col gap-3 min-w-0">
+            {/* Le due colonne `over-fhd` chiudono la finestra descritta sopra: oltre
+                i 1920px la colonna vale ~830px, cioe' ~410px per scheda, sopra
+                i ~170px che il commento definiva insufficienti. */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 over-fhd:grid-cols-[1.1fr_1fr] gap-3 items-stretch [&>*]:min-w-0">
+              <StockScoreCard ticker={ticker} />
+              <StockTechnicalCard ticker={ticker} />
             </div>
-          )}
+            {/* I segnali scendono SOTTO gli score affiancati, restando nella
+                stessa colonna: e' la stessa lettura di prima (presente sopra,
+                passato sotto) senza la riga separata, che oltre il Full HD
+                resterebbe con la meta' sinistra vuota. */}
+            {oltreFhd && (
+              <div className="flex-1 min-h-[220px]">
+                <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Il grafico subito sotto l'intestazione (C-39, A-36). Stava all'ottavo
           posto, dopo profilo, fondamentali, valutazione, notizie, analisti e
@@ -502,8 +493,13 @@ export default function StockDetailPage() {
           card dilated past the viewport and dragged the chart (and its right
           price scale) off-screen with it. This is invisible in the class list
           because it is a CSS default, not a utility. */}
-      <div className="grid lg:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
-        <Card className="min-w-0">
+      {/* Due colonne solo da 1400px (FA-227): fra 1024 e 1399, con la barra laterale e 480px
+          a destra, il grafico si riduceva a 124px e i comandi finivano sotto. */}
+      <div className="grid dense-3:grid-cols-[1fr_480px] gap-3 [&>*]:min-w-0">
+        {/* FA-227: sotto il grafico, nella colonna larga, i segnali del titolo
+            (con tutte le colonne) e il profilo. Oltre il Full HD stanno in testata. */}
+        <div className="flex min-w-0 flex-col gap-3">
+        <Card className="min-w-0 over-fhd:flex-1">
           <CardContent className="p-4">
             {/* Single-row toolbar with three balanced clusters: timeframe
                 pinned LEFT, indicators CENTERED, drawing tools pinned
@@ -528,25 +524,24 @@ export default function StockDetailPage() {
                   setSearchParams({ range: r }, { replace: true });
                 }}
               />
-              {/* Phone-only disclosure. The timeframe stays out (it is the one
-                  control that gets used on every visit); everything else hides
-                  behind this until asked for. */}
-              <PulsanteStrumenti aperto={toolsOpen} onCambia={() => setToolsOpen((o) => !o)} />
-              {/* `sm:contents` is the crux: at sm+ this wrapper is removed from
-                  layout entirely and its children become direct flex items of
-                  the row above — i.e. the desktop toolbar is unchanged. On a
-                  phone it is a full-width wrapping row, shown on demand. */}
+              {/* Durata e tipo restano fuori; il resto dietro il pulsante. */}
+              <TipoGrafico chartType={chartType} onChartType={setChartType} />
+              <PulsanteStrumenti aperto={toolsOpen} nascosto="over-fhd:hidden" onCambia={() => {
+                // Chiudendo si posa lo strumento: «Cancella» restava attivo senza segno.
+                if (toolsOpen) setMode("none");
+                setToolsOpen(!toolsOpen);
+              }} />
+              {/* Oltre il Full HD il contenitore sparisce (`over-fhd:contents`) e i
+                  comandi stanno sulla riga qui sopra. */}
               <div
                 className={cn(
                   toolsOpen
                     ? "flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
                     : "hidden",
-                  "sm:contents",
+                  "over-fhd:contents",
                 )}
               >
               <ChartOptionsToolbar
-                chartType={chartType}
-                onChartType={setChartType}
                 benchmark={benchmark}
                 onBenchmark={setBenchmark}
                 compareTicker={compareTicker}
@@ -615,18 +610,19 @@ export default function StockDetailPage() {
                 </Button>
               </div>
             )}
-            {/* Price chart — resizable; defaults to 460px */}
+            {/* Price chart — resizable; 504px: 460 di disegno piu' la riga dei valori */}
             {graficoFallito ? (
-              <div className="h-[460px] flex items-center justify-center rounded-md border border-border/50 text-center">
+              <div className="h-[504px] flex items-center justify-center rounded-md border border-border/50 text-center">
                 <QueryError message={`del grafico a ${etichettaDurata(range)}`} errore={detail.error}
                   onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
               </div>
             ) : mergedOhlcv.length < 2 ? (
-              <div className="h-[460px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
+              <div className="h-[504px] flex items-center justify-center text-sm text-muted-foreground border border-border/50 rounded-md">
                 Dati insufficienti per il chart
               </div>
             ) : (
-              <ResizableSection defaultHeight={460} minHeight={240} label="Price">
+              // 460 di disegno piu' la riga dei valori (FA-227).
+              <ResizableSection defaultHeight={504} minHeight={280}>
                 {/* Timeframe-switch feedback: `placeholderData` keeps the
                     previous range's bars on screen while the new ones load
                     (intraday hits yfinance live → can take seconds). Without
@@ -753,9 +749,20 @@ export default function StockDetailPage() {
             )}
           </CardContent>
         </Card>
+        {!oltreFhd && (
+          <>
+            {/* `shrink-0`: o il profilo, che riempie, li schiaccia sotto le cinque righe. */}
+            <div className="min-h-[220px] shrink-0">
+              <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
+            </div>
+            <CompanyOverviewCard ticker={ticker} stock={d.stock} />
+          </>
+        )}
+        </div>
 
-        <div className="space-y-3">
-          {/* Stock score + Technical score moved up to the hero row. */}
+        <div className="grid content-start gap-3 lg:grid-cols-2 dense-3:grid-cols-1 [&>*]:min-w-0">
+          {!oltreFhd && <StockScoreCard ticker={ticker} />}
+          {!oltreFhd && <StockTechnicalCard ticker={ticker} />}
           <TechnicalKpiCard ticker={ticker} />
           {/* Institutional / superinvestor holders sit ABOVE insiders
               (per user spec): the conviction signal from a 13F-tracked
@@ -782,47 +789,6 @@ export default function StockDetailPage() {
           per-component weight, trend sparkline, price + day variation. */}
       <EtfHoldingsCard ticker={ticker} />
 
-      {/* Company overview (left, 67%) + Alert storici (right, 33%).
-          Equal-height row (`items-stretch`, the grid default): the
-          alerts card fills the height set by the company-profile prose
-          and scrolls internally when there are more rows than fit.
-          The profile is the page's lead content and dictates the row
-          height; the alerts card adapts. Stacks vertically below `lg`. */}
-      {/* min-h, not h: un box rigido da 300px dimensionato su una scheda sola
-          faceva traboccare la seconda sopra la riga sotto. Il pavimento
-          conserva le proporzioni dello stato vuoto e la riga cresce solo
-          quando c'e' qualcosa per cui crescere.
-          (La scheda «In formazione» che condivideva questa colonna e' stata
-          rimossa su richiesta: i setup restano su /setups.) */}
-      {/* ⚠️ Montata per intero solo FINO al Full HD. Oltre, i suoi due
-          contenuti sono gia' altrove (il profilo dentro l'intestazione, i
-          segnali sotto gli score) e questa riga resterebbe vuota. Il ramo e'
-          in JS e non in CSS proprio per questo: `hidden` lascerebbe montati
-          due profili e due storici, cioe' due query e due alberi, uno dei
-          quali invisibile ma misurato e letto dagli assistivi. */}
-      {!oltreFhd && (
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-3 lg:min-h-[300px] [&>*]:min-w-0">
-        {/* Both cards fill the fixed row height (h-full inside each): the
-            profile's prose scrolls internally if its condensed summary still
-            overflows, the alerts card scrolls its rows. AlertsHistory needs a
-            concrete mobile height too, else its `flex-1 min-h-0` pane collapses
-            to 0 without the row's `lg:h-[300px]`. */}
-        <div className="lg:h-full lg:min-h-0">
-          <CompanyOverviewCard ticker={ticker} stock={d.stock} />
-        </div>
-        {/* Same axis, present then past: what is FORMING above what already
-            fired. A flex column so the two share the height explicitly —
-            setups take what they need, the history takes the rest and scrolls.
-            The history keeps a floor so its internal `flex-1 min-h-0` pane
-            can never collapse to zero. */}
-        <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
-          <div className="lg:h-auto lg:flex-1 lg:min-h-[220px]">
-            <StockAlertsHistoryCard alerts={d.alerts_history} ticker={ticker} chart={graficoFallito ? undefined : grafico} />
-          </div>
-        </div>
-      </div>
-      )}
-
       {/* Four side-by-side cards: Fundamentals | Valuation+KPIs | News | Analyst.
           Weighted columns `[1.5fr_1fr_1fr_1fr]` give Fundamentals ~33% (it has
           a 7-column earnings table that needs the breathing room) and the
@@ -833,7 +799,7 @@ export default function StockDetailPage() {
           Valuation scrolls its now-much-longer metrics list (~50 rows
           across 2 columns after the yfinance expansion), News scrolls
           its items, Analyst scrolls its recent actions. */}
-      <div className={cn("grid grid-cols-1 gap-3 lg:h-[520px] [&>*]:min-w-0", rigaSchede)}>
+      <div className={cn("grid grid-cols-1 gap-3 [&>*]:min-w-0", rigaSchede)}>
         {/* Fundamentals: no internal scroll — its earnings table sets
             the natural height (CLAUDE.md). Leave it auto on mobile.
             The other three scroll internally so they need an explicit

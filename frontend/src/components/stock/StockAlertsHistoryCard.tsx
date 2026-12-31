@@ -7,6 +7,8 @@ import { alerts as alertsApi } from "@/api/alerts";
 import type { Alert } from "@/api/types";
 import { AlertDetailDialog, type AlertChartLink } from "@/components/AlertDetailDialog";
 import { AlertsTable } from "@/components/AlertsTable";
+import { SegnaliRighe } from "@/components/stock/SegnaliRighe";
+import { useIsPhone } from "@/hooks/useMediaQuery";
 import { CardErrorOverlay } from "@/components/stock/CardErrorOverlay";
 import { CardRefreshButton } from "@/components/stock/CardRefreshButton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -147,11 +149,12 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
    *
    * Dove non c'e' layout (jsdom) le misure valgono zero, e allora il tetto non
    * si mette: un `maxHeight: 0px` renderebbe la lista invisibile. */
+  const telefono = useIsPhone();
   const corpo = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = corpo.current;
     if (!el) return;
-    const tr = el.querySelectorAll("tbody tr");
+    const tr = el.querySelectorAll("tbody tr, li[data-riga]");
     if (tr.length <= RIGHE_VISIBILI) {
       el.style.maxHeight = "";
       return;
@@ -200,7 +203,8 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
           <SectionTitle
             icon={History}
             label={`Segnali (${totale})`}
-            className="mb-3 shrink-0"
+            /* Lo slot puo'  restringersi: su telefono «Setup del titolo» usciva dalla scheda (FA-227). */
+            className="mb-3 shrink-0 [&>div:last-child]:min-w-0 [&>div:last-child]:shrink"
             right={
               <div className="flex items-center gap-2 flex-wrap text-[0.7647rem]">
                 {/* ⚠️ NON e' un gruppo di tab, ed e' stato un errore renderlo
@@ -308,6 +312,9 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
             // profile sibling and scrolls internally when the row
             // count exceeds it. No more hardcoded max-h.
             <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto -mx-4 px-4">
+              {telefono ? (
+                <SegnaliRighe alerts={righe} prezzoAttuale={prezzoAttuale} onRowClick={setOpen} />
+              ) : (
               <AlertsTable
                 embedded
                 alerts={righe}
@@ -319,6 +326,7 @@ export function StockAlertsHistoryCard({ alerts, ticker, chart }: Props) {
                 onQueryChange={noopSelect}
                 prezzoAttuale={prezzoAttuale}
               />
+              )}
             </div>
           )}
           {totale > PER_PAGINA && !scan.error && (

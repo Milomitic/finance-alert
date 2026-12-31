@@ -295,9 +295,11 @@ Storia: docs/lezioni/frontend.md § «When space runs out, the IDENTITY», § «
 ## Pagine e componenti
 Storia: docs/lezioni/frontend.md § «Stock detail card layout», § «Read/unread»; docs/lezioni/cancelli-verifica.md § «Il quarto viewport»; docs/lezioni/motore.md § «The honesty rules are enforced in the UI», § «La data UNICA»; docs/lezioni/comuni.md § «I 404 su».
 
-- Dettaglio titolo, riga delle schede: `grid grid-cols-1 gap-3 lg:h-[520px]` con
-  `lg:grid-cols-[1.5fr_1fr_1fr_1fr]` (Fondamentali | Valutazione+KPI | News |
-  Analisti), oppure `lg:grid-cols-2`/`lg:grid-cols-1` quando lo strumento non ha
+- Dettaglio titolo, schede basse (FA-227): da `lg` due file da due,
+  `lg:grid-cols-[3fr_2fr] lg:auto-rows-[520px]` (Fondamentali | Valutazione+KPI,
+  poi News | Analisti: a quattro per fila sotto i 1920px etichette e nomi delle
+  banche sparivano); la fila a quattro `[1.5fr_1fr_1fr_1fr]` torna da `over-fhd`.
+  `lg:grid-cols-2`/`lg:grid-cols-1` con `lg:h-[520px]` quando lo strumento non ha
   alcune schede (`lib/schedeStrumento`, es. ETF); ogni wrapper `lg:h-full lg:min-h-0`,
   scroll interno con `flex-1 min-h-0 overflow-y-auto`. `NewsCard` da `lg` in su è
   `relative lg:h-full` con la Card `lg:absolute lg:inset-0`, così i suoi 25 elementi

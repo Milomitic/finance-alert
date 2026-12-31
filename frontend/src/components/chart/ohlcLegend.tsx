@@ -55,6 +55,7 @@ export function OhlcLegend({
   inline = false,
   currency = null,
   medie = [],
+  riga = false,
 }: {
   legend: LegendDatum | null;
   /** Le medie accese, alla barra della legenda. Stavano come cartellini sulla
@@ -65,6 +66,10 @@ export function OhlcLegend({
    *  with sibling overlays (e.g. the signal hover panel). Default keeps the
    *  standalone absolute top-left placement used by MarketChart. */
   inline?: boolean;
+  /** In riga propria SOPRA il grafico, senza riquadro (FA-227): sovrapposta
+   *  copriva le ultime candele e la scala dei prezzi. Sotto `sm` le medie non
+   *  ci sono: la scheda le mostra col mirino (`MedieLegenda`). */
+  riga?: boolean;
   /** Listing currency of the series. Stated ONCE at the head of the row
    *  rather than repeated on O, H, L and C: four symbols in a four-value
    *  monospace row is noise, and the unit belongs to the whole legend.
@@ -77,16 +82,17 @@ export function OhlcLegend({
   if (!legend) return null;
   return (
     <div
+      data-testid="legenda-ohlc"
       className={cn(
-        // Compact below sm: this box floats OVER the chart, and at the phone
-        // chart height (300px) the desktop sizing covered roughly a quarter
-        // of the plot area. Desktop sizing is unchanged from sm up.
-        "rounded-md border bg-card/85 backdrop-blur-sm font-mono tabular-nums shadow-sm leading-snug",
-        "px-2 py-1 text-[0.7059rem] sm:px-3 sm:py-1.5 sm:text-sm",
-        !inline && "absolute top-2 left-2 z-10 pointer-events-none",
+        "font-mono tabular-nums leading-snug",
+        riga
+          ? "flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs max-sm:text-[0.7059rem]"
+          // Compact below sm: this box floats OVER the chart.
+          : "rounded-md border bg-card/85 backdrop-blur-sm shadow-sm px-2 py-1 text-[0.7059rem] sm:px-3 sm:py-1.5 sm:text-sm",
+        !inline && !riga && "absolute top-2 left-2 z-10 pointer-events-none",
       )}
     >
-      <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-0.5">
+      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-2 sm:gap-x-3.5" : "gap-x-2.5 sm:gap-x-4")}>
         {unit && (
           <span
             className="text-muted-foreground font-semibold"
@@ -113,7 +119,7 @@ export function OhlcLegend({
           </span>
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-0.5 mt-0.5 sm:mt-1">
+      <div className={cn("flex flex-wrap items-center gap-y-0.5", riga ? "gap-x-2 sm:gap-x-3.5" : "gap-x-2.5 sm:gap-x-4 mt-0.5 sm:mt-1")}>
         {legend.volume != null && (
           <span>
             <span className="text-muted-foreground">Vol</span> {fmtVolume(legend.volume)}
@@ -126,16 +132,25 @@ export function OhlcLegend({
           </span>
         )}
       </div>
-      {medie.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-0.5 mt-0.5 sm:mt-1">
-          {medie.map((m) => (
-            <span key={m.nome} className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: m.colore }} aria-hidden />
-              <span className="text-muted-foreground">{m.nome}</span> {fmtPrice(m.valore)}
-            </span>
-          ))}
-        </div>
-      )}
+      <MedieLegenda
+        medie={medie}
+        className={riga ? "hidden sm:flex basis-full gap-x-3.5" : "gap-x-2.5 sm:gap-x-4 mt-0.5 sm:mt-1"}
+      />
+    </div>
+  );
+}
+
+/** Le medie accese coi loro valori. */
+export function MedieLegenda({ medie, className }: { medie: ValoreMedia[]; className?: string }) {
+  if (medie.length === 0) return null;
+  return (
+    <div className={cn("flex flex-wrap items-center gap-y-0.5", className)}>
+      {medie.map((m) => (
+        <span key={m.nome} className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: m.colore }} aria-hidden />
+          <span className="text-muted-foreground">{m.nome}</span> {fmtPrice(m.valore)}
+        </span>
+      ))}
     </div>
   );
 }

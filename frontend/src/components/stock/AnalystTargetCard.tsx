@@ -567,7 +567,7 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
 
   if (!hasTarget && !hasRatings && !hasActions) {
     return (
-      <Card className="h-full">
+      <Card key="vuoto" className="h-full">
         <CardContent className="p-4 h-full flex flex-col">
           <SectionTitle icon={Target} label="Analyst" className="mb-2" right={refreshBtn} />
           <div className="flex-1 flex items-center justify-center text-[0.7647rem] text-muted-foreground text-center px-2">

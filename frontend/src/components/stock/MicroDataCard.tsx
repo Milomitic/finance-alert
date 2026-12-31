@@ -946,8 +946,13 @@ export function MicroDataCard({ ticker, stock, kpis, seduta = null }: Props) {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+              {/* L'intervallo a 52 settimane e' lungo il doppio degli altri: su
+                  mezza riga passava sopra la colonna accanto (FA-227). */}
+              <div className="sm:col-span-2">
+                {left.filter((r) => r.label === "52w range").map((r) => <RowItem key={r.label} row={r} />)}
+              </div>
               <div className="flex flex-col">
-                {left.map((r) => <RowItem key={r.label} row={r} />)}
+                {left.filter((r) => r.label !== "52w range").map((r) => <RowItem key={r.label} row={r} />)}
               </div>
               <div className="flex flex-col">
                 {right.map((r) => <RowItem key={r.label} row={r} />)}

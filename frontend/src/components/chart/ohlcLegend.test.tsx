@@ -75,3 +75,12 @@ describe("i pence di Londra non arrivano fino alla legenda", () => {
     expect(screen.queryByText(/GBp/)).not.toBeInTheDocument();
   });
 });
+
+describe("la legenda in riga propria (FA-227)", () => {
+  it("non si sovrappone al grafico e su telefono lascia le medie al mirino", () => {
+    render(<OhlcLegend legend={datum()} riga medie={[{ nome: "EMA20", colore: "#000", valore: 1 }]} />);
+    const legenda = screen.getByTestId("legenda-ohlc");
+    expect(legenda.className).not.toContain("absolute");
+    expect(screen.getByText("EMA20").closest("div")!.className).toContain("hidden sm:flex");
+  });
+});

@@ -193,3 +193,64 @@ test("un'intestazione di tabella sta su un rigo, in ogni tabella", async ({ page
   expect(sonda.nuda, "una tabella nuova deve ereditare la regola").toBe("nowrap");
   expect(sonda.normale, "il rilevatore deve saper vedere un'intestazione che va a capo").toBe("normal");
 });
+
+/* FA-227: la legenda copriva le ultime candele e la scala dei prezzi. */
+test("la legenda del grafico sta sopra il disegno, non sopra le candele", async ({ page }) => {
+  await page.goto("/stocks/AAPL");
+  const legenda = page.getByTestId("legenda-ohlc").first();
+  const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+  await expect(legenda).toBeVisible();
+  await expect(tela).toBeVisible();
+  const sopra = (await legenda.boundingBox())!;
+  const sotto = (await tela.boundingBox())!;
+  expect(sopra.y + sopra.height).toBeLessThanOrEqual(sotto.y + 1);
+});
+
+/* FA-227: fra 1024 e 1399px il grafico si riduceva a una striscia (124px a 1024). */
+// Solo il titolo: il seme non ha barre per gli indici, e il gate gira senza rete.
+test("a 1024px il grafico del titolo resta largo", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/stocks/AAPL");
+  const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+  await expect(tela).toBeVisible();
+  expect((await tela.boundingBox())!.width).toBeGreaterThan(500);
+});
+
+/* FA-227: a 1440 il grafico cominciava a 978px, sotto lo schermo. */
+for (const [larga, alta] of [[1440, 900], [1920, 1080]] as const) {
+  test(`a ${larga}px il grafico del titolo comincia nella prima schermata`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+    await page.setViewportSize({ width: larga, height: alta });
+    await page.goto("/stocks/AAPL");
+    const tela = page.getByTestId("area-prezzo").locator("canvas").first();
+    await expect(tela).toBeVisible();
+    await expect.poll(async () => (await tela.boundingBox())!.y).toBeLessThan(600);
+  });
+}
+
+/* FA-227: a 1440 Prezzo, P/L e Piano erano fuori vista e i pilastri larghi 1px. */
+test("a 1440px i segnali del titolo hanno tutte le colonne e i pilastri una barra", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "la finestra la imposta il test");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/stocks/AAPL");
+  const piano = page.locator("main th", { hasText: "Piano" }).first();
+  await expect(piano).toBeVisible();
+  const scheda = (await piano.locator("xpath=ancestor::*[@data-card][1]").boundingBox())!;
+  const colonna = (await piano.boundingBox())!;
+  expect(colonna.x + colonna.width).toBeLessThanOrEqual(scheda.x + scheda.width);
+  const barra = page.getByText("Sostenibilit\u00e0", { exact: true }).first().locator("xpath=following-sibling::*[1]");
+  await expect(barra).toBeVisible();
+  expect((await barra.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+});
+
+/* FA-227: aperti gli strumenti su telefono, «Cancella» e «Pulisci» uscivano dallo schermo. */
+test("su telefono il pannello degli strumenti aperto sta nello schermo", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "solo telefono");
+  await page.goto("/stocks/AAPL");
+  await page.getByRole("button", { name: "Strumenti" }).click();
+  const pulisci = page.getByRole("button", { name: /Pulisci/ });
+  await expect(pulisci).toBeVisible();
+  const riquadro = (await pulisci.boundingBox())!;
+  expect(riquadro.x + riquadro.width).toBeLessThanOrEqual(375);
+});
