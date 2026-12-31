@@ -9,6 +9,8 @@ import { OrariBorse } from "@/components/markets/OrariBorse";
 import { TabellaPanoramica } from "@/components/markets/TabellaPanoramica";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryError } from "@/components/ui/query-error";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { fallitaSenzaDati } from "@/lib/query-client";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
 import { useLiveAssets, useMercatiEstesi } from "@/hooks/useLiveAssets";
 import { usePanoramica } from "@/hooks/useMercati";
@@ -47,9 +49,10 @@ export default function MarketsPage() {
           <OrariBorse />
           {/* FA-188: tassi, volatilita' attesa, ampiezza, dollaro. */}
           <ContestoMercato />
-          {pan.isError ? (
+          <DatoFermo q={pan} />
+          {fallitaSenzaDati(pan) ? (
             <QueryError message="dei mercati" errore={pan.error} onRetry={() => pan.refetch()} isRetrying={pan.isFetching} />
-          ) : pan.isLoading ? (
+          ) : !pan.data ? (
             <div className="h-[560px] animate-pulse rounded bg-muted/40" aria-hidden />
           ) : righe.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">Nessuno strumento.</p>

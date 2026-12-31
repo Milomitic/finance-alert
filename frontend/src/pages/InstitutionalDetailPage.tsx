@@ -15,6 +15,11 @@ import { cn } from "@/lib/utils";
 import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { CLASSE_H1, CLASSE_ICONA } from "@/components/ui/titolo-pagina";
+import { useErrore404 } from "@/hooks/useErrore404";
+import { useUltimoBuono } from "@/hooks/useUltimoBuono";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { QueryError } from "@/components/ui/query-error";
+import { fallitaSenzaDati } from "@/lib/query-client";
 
 /* InstitutionalDetailPage — single portfolio drilldown.
  *
@@ -216,7 +221,12 @@ export default function InstitutionalDetailPage() {
     PAGE_SIZE * (pagineExtra + 1),
   );
 
-  if (q.isLoading) {
+  // «Mostra altre» e' un'altra interrogazione: se fallisce, le righe gia' lette
+  // restano. Il periodo sta nel soggetto: un altro periodo non si mostra mai.
+  const dati = useUltimoBuono(chiaveSoggetto, q.data);
+  const nonTrovato = useErrore404(chiaveSoggetto, q.error);
+
+  if (q.isLoading && !dati && !fallitaSenzaDati(q)) {
     // Mirror the loaded layout: header strip + 2-col body (allocation
     // bars + holdings table) so the page doesn't reflow when data
     // arrives. Was bare "Caricamento…" text — replaced for visual
@@ -231,7 +241,7 @@ export default function InstitutionalDetailPage() {
       </div>
     );
   }
-  if (q.isError || !q.data) {
+  if (!dati) {
     return (
       <div className="p-4">
         <Link
@@ -241,24 +251,30 @@ export default function InstitutionalDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Torna alla lista
         </Link>
-        <div className="mt-4 text-sm text-rose-700">Portfolio non trovato.</div>
+        <div className="mt-4">
+          {nonTrovato ? (
+            <div className="text-sm text-rose-700">Portfolio non trovato.</div>
+          ) : (
+            <QueryError message="del portafoglio" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
+          )}
+        </div>
       </div>
     );
   }
 
-  const { institutional, holdings, available_periods, filed_date } = q.data;
+  const { institutional, holdings, available_periods, filed_date } = dati;
   const totalValue = institutional.total_value_usd ?? 0;
   /* ⚠️ Dalla COMPOSIZIONE, non dalla pagina. Il backend la manda a parte
      proprio perche un aggregato calcolato sul prefisso caricato cambierebbe a
      ogni «mostra altre». Ricade sulla pagina solo se il campo non arriva, per
      una risposta vecchia in cache. */
-  const composizione = q.data.composition ?? holdings;
+  const composizione = dati.composition ?? holdings;
   const top10Pct = composizione
     .filter((h) => h.action !== "sold_out")
     .slice(0, 10)
     .reduce((sum, h) => sum + (h.portfolio_pct ?? 0), 0);
-  const righeTotali = q.data.holdings_total ?? holdings.length;
-  const prossimo = nextOffset(q.data.holdings_total, holdings.length);
+  const righeTotali = dati.holdings_total ?? holdings.length;
+  const prossimo = nextOffset(dati.holdings_total, holdings.length);
   // Il filtro tocca SOLO la tabella holdings; l'infografica di
   // composizione resta sul portafoglio intero (i pesi hanno senso
   // solo sul totale).
@@ -269,6 +285,10 @@ export default function InstitutionalDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <DatoFermo q={q} />
+      {fallitaSenzaDati(q) && (
+        <QueryError message="delle altre righe" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
+      )}
       <header className="flex items-start justify-between gap-3">
         <div>
           <Link

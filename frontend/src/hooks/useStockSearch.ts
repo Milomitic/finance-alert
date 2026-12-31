@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 import { useEffect, useState } from "react";
 
 import { stocks, type SearchParams } from "@/api/stocks";
@@ -36,6 +37,8 @@ export function useStockSearch(
   const effective: SearchParams = { ...params, q: debouncedQ || undefined };
 
   const query = useQuery({
+    // Lo screener torna da solo dopo un errore; la barra di ricerca no (FA-226).
+    ...(requireText ? {} : { refetchInterval: riprovaDaSola }),
     // The whole params object, not a hand-listed projection of it.
     //
     // This used to spell out all 39 fields — every one correct, as it happens,

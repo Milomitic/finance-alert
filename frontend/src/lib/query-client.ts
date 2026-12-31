@@ -11,6 +11,13 @@ export function riprovaDaSola(query: { state: { error: unknown; errorUpdateCount
   return errorUpdateCount <= 1 ? 15_000 : errorUpdateCount === 2 ? 30_000 : 60_000;
 }
 
+/** Senza niente da mostrare e gia' fallita. Resta vero durante il nuovo
+ *  tentativo, quando React Query torna «pending»: chi decide su `isLoading` o
+ *  `isError` farebbe lampeggiare lo scheletro a ogni giro (FA-226). */
+export function fallitaSenzaDati(q: { data?: unknown; isError?: boolean; errorUpdateCount?: number }): boolean {
+  return q.data === undefined && (Boolean(q.isError) || (q.errorUpdateCount ?? 0) > 0);
+}
+
 /** Il predefinito di tutte le query: solo quelle CON dati. Senza, le schede che
  *  decidono con `isLoading` tornerebbero allo scheletro a ogni tentativo; le
  *  pagine che tengono il riquadro d'errore lo chiedono da sole. */

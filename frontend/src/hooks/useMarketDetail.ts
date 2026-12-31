@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { api } from "@/api/client";
 import { FORMATO_COMPATTO, riespandiIndicatori } from "@/lib/indicatoriCompatti";
@@ -70,6 +71,7 @@ export interface MarketDetail {
 export function useMarketDetail(symbol: string, range: string = "1y") {
   return useQuery({
     queryKey: ["market-detail", symbol, range],
+    refetchInterval: riprovaDaSola,
     queryFn: async ({ signal }) => {
       const corpo = await api<MarketDetail>(
         `/api/markets/${encodeURIComponent(symbol)}/detail?range=${range}&${FORMATO_COMPATTO}`,

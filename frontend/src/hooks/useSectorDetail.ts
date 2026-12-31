@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { riprovaDaSola } from "@/lib/query-client";
 
 import { api } from "@/api/client";
 
@@ -153,6 +154,7 @@ export interface SectorDetail {
 export function useSectorDetail(name: string) {
   return useQuery({
     queryKey: ["sector-detail", name],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) =>
       api<SectorDetail>(`/api/sectors/${encodeURIComponent(name)}/detail`, { signal }),
     enabled: name.length > 0,
@@ -243,6 +245,7 @@ export interface SectorsOverview {
 export function useSectorsOverview() {
   return useQuery({
     queryKey: ["sectors-overview"],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => api<SectorsOverview>("/api/sectors/overview", { signal }),
     // Same staleness window as the detail page — the underlying scores
     // refresh after each `recompute_all`, ~minutes-old data is fine.
@@ -283,6 +286,7 @@ export interface Leaderboards {
 export function useLeaderboards(limit = 6) {
   return useQuery({
     queryKey: ["sectors-leaderboards", limit],
+    refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => api<Leaderboards>(`/api/sectors/leaderboards?limit=${limit}`, { signal }),
     staleTime: 5 * 60 * 1000,
   });
