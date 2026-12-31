@@ -254,3 +254,74 @@ test("su telefono il pannello degli strumenti aperto sta nello schermo", async (
   const riquadro = (await pulisci.boundingBox())!;
   expect(riquadro.x + riquadro.width).toBeLessThanOrEqual(375);
 });
+
+/* FA-228: la finestra del segnale era tagliata a destra e la X spariva scorrendo. */
+for (const larga of [375, 430]) {
+  test(`a ${larga}px la finestra del segnale sta tutta nello schermo`, async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "solo telefono");
+    await page.setViewportSize({ width: larga, height: 812 });
+    await page.goto("/alerts", { waitUntil: "networkidle" });
+    await page.locator("main ul.divide-y li button").first().click();
+    const finestra = page.getByRole("dialog");
+    await expect(finestra.getByText("Invalidazione").first()).toBeVisible();
+    await page.waitForTimeout(800); // animazione d'ingresso e seconda passata di query
+
+    const m = await finestra.evaluate((d) => {
+      const r = d.getBoundingClientRect();
+      const scorre = (e: Element) => /(auto|scroll|hidden|clip)/.test(getComputedStyle(e).overflowX);
+      const fuori: string[] = [];
+      for (const el of Array.from(d.querySelectorAll("*"))) {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height || b.right <= window.innerWidth + 1) continue;
+        let p = el.parentElement, salta = false;
+        while (p && p !== d) {
+          if (scorre(p)) { salta = true; break; }
+          p = p.parentElement;
+        }
+        if (!salta) fuori.push((el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40));
+      }
+      return {
+        sinistra: r.left, destra: r.right, sborda: d.scrollWidth - d.clientWidth,
+        lunga: d.scrollHeight - d.clientHeight, caratteri: (d as HTMLElement).innerText.length,
+        fuori: fuori.slice(0, 5),
+      };
+    });
+    // Il pavimento prima: una finestra vuota non puo' sbordare ne' scorrere.
+    expect(m.caratteri).toBeGreaterThan(300);
+    expect(m.lunga, "la finestra deve essere piu' lunga dello schermo").toBeGreaterThan(600);
+    expect(m.fuori, "elementi oltre il bordo destro").toEqual([]);
+    expect(m.sborda).toBeLessThanOrEqual(1);
+    expect(m.sinistra).toBeGreaterThanOrEqual(-1);
+    expect(m.destra).toBeLessThanOrEqual(larga + 1);
+
+    const riquadri = await finestra.getByTestId("riquadri-segnale").locator("> div").evaluateAll(
+      (els) => els.map((e) => e.scrollWidth - e.clientWidth),
+    );
+    expect(riquadri).toHaveLength(3);
+    expect(Math.max(0, ...riquadri), "un numero esce dal suo riquadro").toBeLessThanOrEqual(1);
+
+    await finestra.evaluate((d) => d.scrollTo(0, 600));
+    const chiudi = finestra.getByRole("button", { name: "Chiudi" });
+    await expect(chiudi).toBeInViewport({ ratio: 1 });
+    const x = (await chiudi.boundingBox())!;
+    expect(x.y).toBeLessThan(60);
+    expect(x.width).toBeGreaterThanOrEqual(44);
+    expect(x.height).toBeGreaterThanOrEqual(44);
+    await expect(finestra.getByTestId("titolo-fisso")).toBeInViewport();
+    await expect(finestra.getByTestId("titolo-fisso")).toHaveText(/^[A-Z0-9.^-]+$/);
+    await chiudi.click();
+    await expect(finestra).toBeHidden();
+  });
+}
+
+/* FA-228: col foglio alto quanto lo schermo, il pannello del giorno scorreva due volte. */
+test("su telefono il giorno del calendario scorre in un posto solo", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "solo telefono");
+  const oggi = new Date().toLocaleDateString("sv-SE");
+  await page.goto(`/calendar?selected=${oggi}`, { waitUntil: "networkidle" });
+  const finestra = page.getByRole("dialog");
+  await expect(finestra.getByRole("region", { name: `Eventi del ${oggi}` })).toBeVisible();
+  await page.waitForTimeout(800);
+  const avanzo = await finestra.evaluate((d) => d.scrollHeight - d.clientHeight);
+  expect(avanzo, "la finestra non deve scorrere oltre il pannello").toBeLessThanOrEqual(1);
+});

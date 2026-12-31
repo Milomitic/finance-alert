@@ -235,11 +235,11 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
 
   return (
     <Dialog open={alert !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-4xl p-0 max-h-[90dvh] overflow-y-auto">
+      <DialogContent pienoSuTelefono titoloFisso={alert.ticker} className="sm:max-w-4xl p-0 sm:overflow-y-auto">
         <DialogHeader
           className={cn("p-5 pb-4 space-y-2 border-l-4", TONE_BORDER_LEFT[meta.tone])}
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               <AlertKindChip alert={alert} />
               <AlertToneChip alert={alert} />
@@ -275,10 +275,10 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
                 );
               })()}
             </div>
-            <div className="text-right shrink-0 pr-6">
+            <div className="shrink-0 text-left sm:pr-6 sm:text-right">
               <div
                 className={cn(
-                  "flex items-center justify-end gap-1 text-[0.7059rem] font-semibold",
+                  "flex items-center gap-1 text-[0.7059rem] font-semibold sm:justify-end",
                   delayed ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
                 )}
               >
@@ -363,7 +363,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-5 grid grid-cols-3 gap-3">
+        <div data-testid="riquadri-segnale" className="px-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-lg border border-border/60 bg-muted/30 dark:bg-muted/15 p-3">
             <div className="flex items-center gap-1 text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold">
               <DollarSign className="h-3 w-3" />
@@ -427,7 +427,7 @@ export function AlertDetailDialog({ alert, onClose, chart }: Props) {
             )}
           </div>
 
-          <div className="rounded-lg border border-border/60 bg-muted/30 dark:bg-muted/15 p-3">
+          <div className="col-span-2 sm:col-span-1 rounded-lg border border-border/60 bg-muted/30 dark:bg-muted/15 p-3">
             <div className="flex items-center gap-1 text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold">
               <CalendarRange className="h-3 w-3" />
               Segnale del
