@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { ChartType } from "@/components/stock/PriceChart";
 import { cn } from "@/lib/utils";
+import type { AvvisoConfronto } from "@/lib/benchmarkOverlay";
 import { BENCHMARKS } from "@/lib/benchmarks";
 import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,8 @@ interface Props {
   onBenchmark: (symbol: string) => void;
   compareTicker: string;
   onCompareTicker: (ticker: string) => void;
+  /** Perche' una linea di confronto chiesta non si vede (FA-223). */
+  avvisi?: AvvisoConfronto[];
   onExport: () => void;
   /** Riporta il grafico alla finestra di partenza del timeframe corrente.
    *
@@ -35,7 +38,7 @@ const TYPES: { key: ChartType; label: string; Icon: typeof LineChart }[] = [
  *  language. */
 export function ChartOptionsToolbar({
   chartType, onChartType, benchmark, onBenchmark, compareTicker, onCompareTicker, onExport,
-  onResetZoom,
+  onResetZoom, avvisi = [],
 }: Props) {
   // Local input state; commit the compare ticker on Enter / blur so we don't
   // fire a fetch on every keystroke.
@@ -53,7 +56,7 @@ export function ChartOptionsToolbar({
   const commit = () => onCompareTicker(cmp.trim().toUpperCase());
 
   return (
-    <div className="inline-flex items-center gap-1.5">
+    <div className="inline-flex flex-wrap items-center gap-1.5">
       <Segmentato etichetta="Tipo di grafico" taglia="media" valore={chartType} onCambia={onChartType}
         voci={TYPES.map(({ key, label, Icon }) => ({ id: key, nome: label, titolo: label, label: <Icon className="h-4 w-4" aria-hidden /> }))} />
       <select
@@ -105,6 +108,11 @@ export function ChartOptionsToolbar({
           </button>
         )}
       </div>
+      {avvisi.map((a) => (
+        <span key={a.testo} role="status" className={cn("text-xs", a.errore ? "text-destructive" : "text-muted-foreground")}>
+          {a.testo}
+        </span>
+      ))}
       <Button
         type="button"
         onClick={onResetZoom}

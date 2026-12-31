@@ -10,7 +10,7 @@ import { useChartSync } from "@/hooks/useChartSync";
 import { liveExtendIndicators } from "@/lib/liveIndicators";
 import { mergeLiveQuoteIntoOhlcv } from "@/lib/liveOhlcvMerge";
 import { alertBarIndex, buildEarningsMarkers, buildSignalOverlay } from "@/lib/signalMarkers";
-import { rebaseBenchmark } from "@/lib/benchmarkOverlay";
+import { avvisoConfronto, rebaseConfronto, voceConfronto } from "@/lib/benchmarkOverlay";
 import { defaultVisibleRange } from "@/lib/chartClamp";
 import { serieVisibile } from "@/lib/chartInitialView";
 import { DEFAULT_RANGE, resolveRange, writeRange } from "@/lib/chartPrefs";
@@ -226,9 +226,11 @@ export default function StockDetailPage() {
     [mergedOhlcv, range],
   );
   const benchmarkDetail = useMarketDetail(benchmark, range);
-  const benchmarkLine = useMemo(
-    () => (benchmark ? rebaseBenchmark(mergedOhlcv, benchmarkDetail.data?.bars ?? []) : []),
-    [benchmark, mergedOhlcv, benchmarkDetail.data?.bars],
+  // Le barre con cui il grafico si apre: la base dei confronti sta li' dentro.
+  const barreInVista = defaultVisibleBars(range);
+  const confrontoIndice = useMemo(
+    () => rebaseConfronto(mergedOhlcv, benchmark ? benchmarkDetail.data?.bars ?? [] : [], barreInVista),
+    [benchmark, mergedOhlcv, benchmarkDetail.data?.bars, barreInVista],
   );
   const benchmarkLabel = BENCHMARKS.find((b) => b.symbol === benchmark)?.label;
   // Multi-ticker compare: overlay another stock, rebased the same way. Its
@@ -236,10 +238,18 @@ export default function StockDetailPage() {
   // a ticker is entered).
   const [compareTicker, setCompareTicker] = useState("");
   const compareDetail = useStockDetail(compareTicker, range, !!compareTicker);
-  const compareLine = useMemo(
-    () => (compareTicker ? rebaseBenchmark(mergedOhlcv, compareDetail.data?.ohlcv ?? []) : []),
-    [compareTicker, mergedOhlcv, compareDetail.data?.ohlcv],
+  const confrontoTitolo = useMemo(
+    () => rebaseConfronto(mergedOhlcv, compareTicker ? compareDetail.data?.ohlcv ?? [] : [], barreInVista),
+    [compareTicker, mergedOhlcv, compareDetail.data?.ohlcv, barreInVista],
   );
+  const vociConfronto = [
+    voceConfronto(benchmarkLabel ?? benchmark, ticker.toUpperCase(), confrontoIndice),
+    voceConfronto(compareTicker, ticker.toUpperCase(), confrontoTitolo),
+  ].filter((v): v is string => v !== null);
+  const avvisiConfronto = [
+    benchmark ? avvisoConfronto(benchmarkLabel ?? benchmark, benchmarkDetail, confrontoIndice.punti.length) : null,
+    compareTicker ? avvisoConfronto(compareTicker, compareDetail, confrontoTitolo.punti.length) : null,
+  ].filter((v) => v !== null);
 
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATOR_STATE);
   const [chartType, setChartType] = useState<ChartType>("candle");
@@ -514,6 +524,7 @@ export default function StockDetailPage() {
                 onBenchmark={setBenchmark}
                 compareTicker={compareTicker}
                 onCompareTicker={setCompareTicker}
+                avvisi={avvisiConfronto}
                 onExport={() =>
                   downloadChartPng(chartApiRef.current, `${ticker}-${range}.png`)
                 }
@@ -622,9 +633,10 @@ export default function StockDetailPage() {
                   signalsByTime={signalOverlay.byTime}
                   earningsMarkers={earningsMarkers}
                   chartType={chartType}
-                  benchmarkLine={benchmarkLine}
+                  benchmarkLine={confrontoIndice.punti}
                   benchmarkLabel={benchmarkLabel}
-                  compareLine={compareLine}
+                  compareLine={confrontoTitolo.punti}
+                  confronti={vociConfronto}
                   compareLabel={compareTicker || undefined}
                   chartApiRef={chartApiRef}
                   eraseMode={mode === "erase"}

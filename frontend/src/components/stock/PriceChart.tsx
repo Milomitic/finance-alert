@@ -65,7 +65,7 @@ interface Props {
   /** Price-series render style (candle / line / area). Default candle. */
   chartType?: ChartType;
   /** Benchmark overlay line, rebased to the stock's starting price (empty =
-   *  none). See `rebaseBenchmark`. */
+   *  none). See `rebaseConfronto`. */
   benchmarkLine?: LinePoint[];
   /** Benchmark line colour + label (badge). */
   benchmarkColor?: string;
@@ -75,6 +75,8 @@ interface Props {
   compareLine?: LinePoint[];
   compareColor?: string;
   compareLabel?: string;
+  /** Una riga per confronto disegnato: quanto ha fatto, e da che data. */
+  confronti?: string[];
   /** Exposes the chart instance to the parent for PNG export. */
   chartApiRef?: MutableRefObject<IChartApi | null>;
   /** IANA timezone of the stock's exchange. Intraday axis + legend render in
@@ -110,7 +112,7 @@ export function PriceChart({
   signalMarkers = [], signalsByTime, earningsMarkers = [],
   chartType = "candle",
   benchmarkLine = [], benchmarkColor = "#7c3aed", benchmarkLabel, chartApiRef,
-  compareLine = [], compareColor = "#ea580c", compareLabel,
+  compareLine = [], compareColor = "#ea580c", compareLabel, confronti,
   exchangeTz = "UTC",
   eraseMode = false, onDeleteHorizontal, onDeleteTrend,
 }: Props) {
@@ -319,12 +321,18 @@ export function PriceChart({
       priceLineVisible: false, lastValueVisible: true,
       crosshairMarkerVisible: false,
       title: benchmarkLabel ?? "",
+      // Fuori dalla scala automatica: un confronto molto piu' mosso del titolo
+      // schiacciava le candele (FA-223). La variazione si legge in legenda.
+      autoscaleInfoProvider: () => null,
     });
     compareRef.current = chart.addLineSeries({
       color: compareColor, lineWidth: 1, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: true,
       crosshairMarkerVisible: false,
       title: compareLabel ?? "",
+      // Fuori dalla scala automatica: un confronto molto piu' mosso del titolo
+      // schiacciava le candele (FA-223). La variazione si legge in legenda.
+      autoscaleInfoProvider: () => null,
     });
     if (chartApiRef) chartApiRef.current = chart;
     // Indicator series: `lastValueVisible: true` shows a colored badge
@@ -735,6 +743,9 @@ export function PriceChart({
           below the legend regardless of how many lines the legend wraps to. */}
       <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
         <OhlcLegend legend={legend} inline currency={currency} medie={medie} />
+        {confronti?.map((v) => (
+          <span key={v} className="rounded bg-card/85 px-1.5 text-xs text-muted-foreground tabular-nums">{v}</span>
+        ))}
         <SignalHoverPanel signals={hoverSignals} />
       </div>
     </div>

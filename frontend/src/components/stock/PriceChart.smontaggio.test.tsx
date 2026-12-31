@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
  * viene distrutto per primo; righe di prezzo e frecce si toglievano dopo, e la
  * libreria vera lanciava «Object is disposed» al fotogramma successivo. */
 
-const stato = vi.hoisted(() => ({ tolto: false, create: 0, rimosse: 0, finestre: [] as unknown[], dopoLaRimozione: [] as string[] }));
+const stato = vi.hoisted(() => ({ tolto: false, create: 0, rimosse: 0, finestre: [] as unknown[], fuoriScala: 0, dopoLaRimozione: [] as string[] }));
 
 vi.mock("lightweight-charts", () => {
   /* Ogni metodo risponde; quelli chiamati a grafico tolto si annotano. */
@@ -18,6 +18,9 @@ vi.mock("lightweight-charts", () => {
         }
         if (nome === "createPriceLine") stato.create += 1;
         if (nome === "removePriceLine" && !stato.tolto) stato.rimosse += 1;
+        if (nome === "addLineSeries" && (args[0] as { autoscaleInfoProvider?: unknown })?.autoscaleInfoProvider) {
+          stato.fuoriScala += 1;
+        }
         if (nome === "setVisibleLogicalRange") stato.finestre.push(args[0]);
         if (nome === "remove") stato.tolto = true;
         return finto("esito");
@@ -55,7 +58,7 @@ function grafico(prezzo: number, ohlcv = barre, serie: string | null = "XXX|1d")
 }
 
 function azzera() {
-  Object.assign(stato, { tolto: false, create: 0, rimosse: 0, finestre: [], dopoLaRimozione: [] });
+  Object.assign(stato, { tolto: false, create: 0, rimosse: 0, finestre: [], fuoriScala: 0, dopoLaRimozione: [] });
 }
 
 describe("PriceChart, righe e finestra", () => {
@@ -85,5 +88,11 @@ describe("PriceChart, righe e finestra", () => {
     const attesa = defaultVisibleRange(400, defaultVisibleBars("1d"));
     expect(attesa).not.toBeNull();
     expect(stato.finestre).toEqual([attesa]);
+  });
+
+  it("le due linee di confronto non allargano la scala dei prezzi", () => {
+    azzera();
+    render(grafico(12));
+    expect(stato.fuoriScala).toBe(2);
   });
 });
