@@ -803,6 +803,7 @@ def patch_earning_from_finnhub(ticker: str, rec) -> bool:
             return False
         if f is None:
             return False  # No prior fetch — let the next user request fetch fresh
+        _correggi_ricavi(f)
 
     rec_date_str: str = rec.date.isoformat() if isinstance(rec.date, _date) else str(rec.date)
     existing_dates = {ep.date for ep in (f.earnings or [])}
