@@ -20,6 +20,7 @@ import { useFlipList } from "@/hooks/useFlipList";
 import { useLiveQuotes } from "@/hooks/useLiveQuote";
 import { freschezza, giornoDelPrezzo } from "@/lib/freschezza";
 import { PastigliaSessione } from "@/components/dashboard/PastigliaSessione";
+import { QueryError } from "@/components/ui/query-error";
 import { useLiveUniverseMovers } from "@/hooks/useLiveUniverseMovers";
 import { useNowTick } from "@/hooks/useNowTick";
 import { usePremarketMovers } from "@/hooks/usePremarketMovers";
@@ -184,7 +185,7 @@ function tono(v: number | null | undefined): string {
  *  la verita' piu' semplice: non e' ancora arrivato. Un trattino muto manda a
  *  cercare un guasto; questo dice dove guardare. */
 function perche(a: LiveAsset | undefined, nome: string): string {
-  if (!a) return `${nome}: simbolo non presente nel paniere live`;
+  if (!a) return `${nome}: quotazione non ricevuta`;
   if (a.quote?.error) return `${nome}: quotazione non disponibile (${a.quote.error})`;
   return `${nome}: quotazione non ancora ricevuta`;
 }
@@ -943,6 +944,10 @@ export function MarketPulseJumbotron({ global, byIndex, computedAt, movers }: Pr
               <span className="text-lg font-bold tracking-tight sm:text-xl">{TITOLO[fase]}</span>
               <PastigliaSessione fase={faseOrologio} haQuotazioni={haQuotazioni} aggiornatoA={assetsQ.dataUpdatedAt} />
             </div>
+            {assetsQ.isError && !assetsQ.data && (
+              <QueryError message="delle quotazioni dei mercati" errore={assetsQ.error}
+                onRetry={() => assetsQ.refetch()} isRetrying={assetsQ.isFetching} />
+            )}
             <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
               <span className="tabular-nums" title="Ora di New York, cambi d'ora compresi">
                 <Clock3 className="mr-1 inline h-3 w-3" aria-hidden />

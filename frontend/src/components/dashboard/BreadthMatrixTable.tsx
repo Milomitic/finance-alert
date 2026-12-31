@@ -226,8 +226,18 @@ export function BreadthMatrixTable({ data }: Props) {
                   <td className={cn("text-right px-3 py-2", cellTone(r.pct_above_ema50, "pct"))}>{fmtPct(r.pct_above_ema50)}</td>
                   <td className={cn("text-right px-3 py-2", r.rsi_oversold_count > 0 ? "text-amber-700" : "")}>{r.rsi_oversold_count}</td>
                   <td className={cn("text-right px-3 py-2", r.rsi_overbought_count > 0 ? "text-rose-600" : "")}>{r.rsi_overbought_count}</td>
-                  <td className={cn("text-right px-3 py-2", cellTone(r.avg_change_pct, "change"))}>{fmtChange(r.avg_change_pct)}</td>
-                  <td className="text-right px-3 py-2">{fmtNum(r.advancers)}/{fmtNum(r.decliners)}</td>
+                  {/* Zero rialzi e zero ribassi: seduta che non c'e' (FA-225). */}
+                  {r.advancers + r.decliners === 0 ? (
+                    <>
+                      <td className="text-right px-3 py-2 text-muted-foreground" title="Nessuna variazione nell'ultima seduta: borsa chiusa o dati non arrivati">—</td>
+                      <td className="text-right px-3 py-2 text-muted-foreground">—</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className={cn("text-right px-3 py-2", cellTone(r.avg_change_pct, "change"))}>{fmtChange(r.avg_change_pct)}</td>
+                      <td className="text-right px-3 py-2">{fmtNum(r.advancers)}/{fmtNum(r.decliners)}</td>
+                    </>
+                  )}
                   <td className="text-right px-3 py-2 text-emerald-800 dark:text-emerald-400">{r.new_52w_highs}</td>
                   <td className={cn("text-right px-3 py-2", r.new_52w_lows > 0 ? "text-rose-600" : "")}>{r.new_52w_lows}</td>
                   <td className="text-right px-3 py-2 pr-4">{r.volume_spikes_count}</td>

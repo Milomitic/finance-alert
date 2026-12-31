@@ -178,13 +178,18 @@ function RigaContinente({ region, mood }: { region: RegionDef; mood: RegionMood 
 /** Una borsa: porta alla lista dei suoi titoli, come la tabella completa. */
 function RigaBorsa({ index, inTotal }: { index: IndexBreadth; inTotal: boolean }) {
   const meta = getIndexMeta(index.code);
+  // Nessun rialzo e nessun ribasso non e' un mercato fermo: e' una seduta che
+  // non c'e' (FA-225).
+  const senzaSeduta = index.n > 0 && index.advancers + index.decliners === 0;
   return (
     <Link
       to={`/stocks?index=${encodeURIComponent(index.code)}`}
       className={cn(RIGA, "rounded px-1 py-0.5 hover:bg-accent/40")}
       title={[
         `${meta.fullName} · ${index.n} titoli nel catalogo`,
-        `${index.advancers} in rialzo, ${index.decliners} in ribasso`,
+        senzaSeduta
+          ? "nessuna variazione nell'ultima seduta: borsa chiusa o dati non arrivati"
+          : `${index.advancers} in rialzo, ${index.decliners} in ribasso`,
         inTotal ? null : "fuori dal totale del continente: i suoi titoli maggiori sono gia' contati in un altro indice",
         "apri i titoli dell'indice",
       ].filter(Boolean).join(" · ")}
@@ -198,10 +203,14 @@ function RigaBorsa({ index, inTotal }: { index: IndexBreadth; inTotal: boolean }
           </sup>
         )}
       </span>
-      <BarraAD su={index.advancers} giu={index.decliners} />
+      {senzaSeduta ? (
+        <span className="text-xs text-muted-foreground">nessuna seduta</span>
+      ) : (
+        <BarraAD su={index.advancers} giu={index.decliners} />
+      )}
       <Ema e200={index.pct_above_ema200} e50={index.pct_above_ema50} />
-      <span className={cn("justify-self-end text-sm font-semibold tabular-nums", tono(index.avg_change_pct))}>
-        {formatVariazione(index.avg_change_pct) ?? "—"}
+      <span className={cn("justify-self-end text-sm font-semibold tabular-nums", tono(senzaSeduta ? null : index.avg_change_pct))}>
+        {senzaSeduta ? "—" : formatVariazione(index.avg_change_pct) ?? "—"}
       </span>
     </Link>
   );

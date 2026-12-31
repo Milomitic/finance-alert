@@ -12,7 +12,8 @@ export function PastigliaSessione({ fase, haQuotazioni, aggiornatoA }: {
   aggiornatoA: number;
 }) {
   const fermo = useFermo(aggiornatoA);
-  if (fase !== "closed" && !haQuotazioni) return null;
+  // A mercato chiuso lo dice gia' il titolo.
+  if (fase === "closed" || !haQuotazioni) return null;
   const mostrata = faseMostrata(fase, fermo);
   return <MarketStateBadge phase={mostrata} fermoDa={mostrata === "stale" ? aggiornatoA : null} />;
 }

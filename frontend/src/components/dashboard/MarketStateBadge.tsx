@@ -112,7 +112,7 @@ export function MarketStateBadge({
         }
       >
         <History className={sz.icon} />
-        {fermoDa ? `FERMO · ${oraBreve(fermoDa)}` : "STALE"}
+        {fermoDa ? `FERMO · ${oraBreve(fermoDa)}` : "FERMO"}
       </span>
     );
   }
@@ -125,7 +125,7 @@ export function MarketStateBadge({
       )}
       title={title ?? "Mercati chiusi — mostro l'ultima chiusura disponibile"}
     >
-      Closed
+      Chiuso
     </span>
   );
 }

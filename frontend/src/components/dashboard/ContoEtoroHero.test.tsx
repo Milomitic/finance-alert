@@ -82,9 +82,9 @@ describe("ContoEtoroHero", () => {
     expect(within(s).getByText(/dal vivo/)).toBeTruthy();
   });
 
-  it("dice quando i numeri sono in ritardo", () => {
+  it("dice quando i numeri sono fermi", () => {
     monta({ ...VIVO, in_ritardo: true });
-    expect(screen.getByText(/in ritardo/)).toBeTruthy();
+    expect(screen.getByText(/fermo · /)).toBeTruthy();
   });
 
   it("ha un'altezza fissa per ogni larghezza (gate CLS)", () => {
