@@ -36,9 +36,9 @@ Storia: docs/lezioni/comuni.md § «Commit & push automatically», § «Non cita
 - **`cloud` è il ramo rilasciato**: la CI costruisce l'immagine e sposta il tag GitOps
   solo su un push a `refs/heads/cloud`. Un push su `master` non verifica niente e non
   arriva a nessun cluster.
-- `origin/cloud` si sposta da solo: dopo ogni rilascio la CI committa il tag nuovo in
-  `charts/finance-alert/values-oci.yaml` (`chore(cd): image <sha> [skip ci]`). Prima di
-  spingere: `git fetch && git rebase origin/cloud`, poi push. **Mai force-push.**
+- I rilasci stanno sul ramo `deploy`, che scrive solo la CI e legge solo ArgoCD: codice
+  verificato + tag dell'immagine (`docs/runbooks/ramo-deploy.md`). Non spingerci a mano.
+  Prima di spingere su `cloud`: `git fetch && git rebase origin/cloud`. **Mai force-push.**
 - **Uno SHA è stabile solo DOPO il push**: il rebase riscrive i commit locali. Non
   citare mai uno SHA nello stesso push del commit che nomina (es. «Commit `abc1234`» in
   `docs/PROJECT-BACKLOG.md`): quel riferimento va in un push successivo, e non si
@@ -84,9 +84,9 @@ Storia: docs/lezioni/comuni.md § «Checking CI», § «`head_sha` vuole lo SHA 
   `latest` girano solo su `push` a `cloud`. Lo stesso per i push sui rami `auto/**`
   dell'agente automatico: solo verifica. Se un push non crea nessuna run, solo un
   altro push costruisce e rilascia.
-- **Verde non è rilasciato, e nemmeno «Synced + Healthy»**: il bump del tag è un commit
-  SEPARATO che arriva dopo il tuo, quindi ArgoCD «Synced» al tuo commit ha applicato
-  ancora il tag precedente. Mai dire «rilasciato» su queste basi: si confronta
+- **Verde non è rilasciato, e nemmeno «Synced + Healthy»**: ArgoCD legge `deploy`, che si
+  muove solo a CI finita, quindi fino ad allora è «Synced» al rilascio precedente. «È
+  uscito?»: `git merge-base --is-ancestor <sha> origin/deploy`. Mai dire «rilasciato» su queste basi: si confronta
   l'immagine del pod col commit.
   ```bash
   kubectl get pod -n finance-alert finance-alert-finance-alert-0 -o jsonpath='{.spec.containers[0].image}'

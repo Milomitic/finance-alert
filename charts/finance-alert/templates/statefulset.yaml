@@ -1,3 +1,9 @@
+{{- /* Su `cloud` il tag e' un segnaposto. Se ArgoCD venisse puntato li' per errore, il
+     render deve FALLIRE: la produzione resta com'e', invece di perdere il pod dietro
+     un'immagine che non esiste. docs/runbooks/ramo-deploy.md */ -}}
+{{- if eq (toString .Values.image.tag) "lo-scrive-la-ci-sul-ramo-deploy" }}
+{{- fail "image.tag e' un segnaposto: ArgoCD deve leggere il ramo deploy, non cloud" }}
+{{- end }}
 {{- /*
 The app as a StatefulSet — the heart of M2.
 
