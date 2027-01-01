@@ -208,7 +208,7 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
               </div>
             </div>
 
-            <div className="px-5 pt-4 grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="px-5 pt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
               <Metric
                 label="Distanza dall'innesco"
                 value={<span className="flex items-center gap-1.5"><Crosshair className="h-4 w-4 text-muted-foreground" />{dist.label}</span>}

@@ -51,12 +51,20 @@ function variazione(pct: number): string {
 export function RecentAlertsFeed({ alerts }: Props) {
   const segnale = useSegnaleAperto();
 
+  // Fuori dal ramo del feed vuoto: l'indirizzo puo' puntare a un segnale anche allora.
+  const finestra = (
+    <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
+  );
+
   if (alerts.length === 0) {
     return (
-      <div className="p-6 text-center text-sm text-muted-foreground">
-        Nessun segnale recente. Esegui uno scan da{" "}
-        <span className="underline">/alerts</span> per generarli.
-      </div>
+      <>
+        <div className="p-6 text-center text-sm text-muted-foreground">
+          Nessun segnale recente. Esegui uno scan da{" "}
+          <span className="underline">/alerts</span> per generarli.
+        </div>
+        {finestra}
+      </>
     );
   }
 
@@ -170,7 +178,7 @@ export function RecentAlertsFeed({ alerts }: Props) {
           })}
         </TableBody>
       </Table>
-      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
+      {finestra}
     </>
   );
 }

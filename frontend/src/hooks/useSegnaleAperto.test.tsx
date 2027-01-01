@@ -92,6 +92,14 @@ describe("useSegnaleAperto", () => {
     expect(result.current.s.alert).toBeNull();
   });
 
+  it("se era stato aperto da una riga, torna indietro senza lasciare un passo in più", async () => {
+    byId.mockImplementation(() => new ApiError(404, "non trovato"));
+    const { result } = monta();
+    act(() => result.current.s.apri(404));
+    await waitFor(() => expect(result.current.dove.search).toBe("?tone=bull"));
+    expect(result.current.tipo).toBe("POP");
+  });
+
   it("un errore del server lascia l'indirizzo com'è", async () => {
     byId.mockImplementation(() => new ApiError(503, "giù"));
     const { result } = monta("/alerts?segnale=7");

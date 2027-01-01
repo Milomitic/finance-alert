@@ -19,8 +19,9 @@ interface Props {
 }
 
 const ESEMPIO = "Scrivi un numero, per esempio 142,50";
-/** Precompilato con la virgola, come lo si riscriverebbe. */
-const testo = (v: number) => v.toFixed(2).replace(".", ",");
+/** Precompilato con la virgola, come lo si riscriverebbe. Sotto l'unità due
+ *  decimali farebbero coincidere ingresso e stop. */
+const testo = (v: number) => v.toFixed(v < 1 ? 4 : 2).replace(".", ",");
 
 function Field({
   label,
@@ -117,7 +118,11 @@ export function TrackTradeForm({ ticker, alertId, playbook, currency }: Props) {
     : (lungo ? ora <= stopV! : ora >= stopV!) ? "lo stop"
     : (lungo ? ora >= targetV! : ora <= targetV!) ? "il target"
     : null;
-  const valid = dentro && oltre == null && (size.trim() === "" || sizeV != null);
+  // Nei prezzi un punto solo resta decimale: «1.200» vale 1,2. Uno stop o un
+  // target cento volte sotto l'ingresso è quasi sempre quella lettura, e il
+  // server non la rifiuta.
+  const migliaiaLette = entryV != null && [stopV, targetV].some((v) => v != null && v < entryV / 100);
+  const valid = dentro && !migliaiaLette && oltre == null && (size.trim() === "" || sizeV != null);
   const distanza = ora == null ? null : (ora / playbook.entry - 1) * 100;
 
   /** Ogni tasto azzera l'errore del server: era riferito ai valori di prima. */
@@ -173,6 +178,16 @@ export function TrackTradeForm({ ticker, alertId, playbook, currency }: Props) {
             ? `Ingresso a ${formatMoney(entryV, currency)}, senza quantità: il risultato sarà solo in %.`
             : `${sizeV.toLocaleString("it-IT", { maximumFractionDigits: 6, useGrouping: true })} ${sizeV === 1 ? "azione" : "azioni"} a ${formatMoney(entryV, currency)} · impegno ${formatMoneyGrouped(sizeV * entryV, currency)}`}
         </p>
+      )}
+      {stopV != null && targetV != null && (
+        <p data-testid="livelli-letti" className="text-xs text-muted-foreground tabular-nums">
+          Stop {formatMoney(stopV, currency)} · target {formatMoney(targetV, currency)}
+        </p>
+      )}
+      {migliaiaLette && (
+        <div className="text-xs text-red-600 dark:text-red-400">
+          Stop o target sono cento volte sotto l'ingresso: scrivi i numeri senza punti per le migliaia (1200, non 1.200).
+        </div>
       )}
       {!orderOk && stopV != null && targetV != null && (
         <div className="text-xs text-red-600 dark:text-red-400">

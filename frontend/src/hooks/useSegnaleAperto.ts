@@ -52,11 +52,19 @@ export function useSegnaleAperto() {
   /** Toglie il parametro senza tornare indietro. */
   const lascia = () => vai(null, { replace: true });
 
+  const chiudi = () => {
+    // Solo il segnale di QUESTO disegno, e una volta sola.
+    if (id == null || qui.current.id !== id || inVolo.current === "chiudi") return;
+    inVolo.current = "chiudi";
+    if ((qui.current.state as { segnaleAggiunto?: boolean } | null)?.segnaleAggiunto) navigate(-1);
+    else lascia();
+  };
+
   // Un indirizzo che punta a un segnale che non c'e' piu'.
   const inesistente = (q.error as { status?: number } | null)?.status === 404;
   useEffect(() => {
-    if (inesistente) lascia();
-    // Solo quando diventa inesistente: `lascia` cambia a ogni disegno.
+    if (inesistente) chiudi();
+    // Solo quando diventa inesistente: `chiudi` cambia a ogni disegno.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inesistente]);
 
@@ -87,13 +95,7 @@ export function useSegnaleAperto() {
     sostituisci(altro: number) {
       vai(altro, { replace: true, state });
     },
-    chiudi() {
-      // Solo il segnale di QUESTO disegno, e una volta sola.
-      if (id == null || qui.current.id !== id || inVolo.current === "chiudi") return;
-      inVolo.current = "chiudi";
-      if ((qui.current.state as { segnaleAggiunto?: boolean } | null)?.segnaleAggiunto) navigate(-1);
-      else lascia();
-    },
+    chiudi,
     lascia,
   };
 }

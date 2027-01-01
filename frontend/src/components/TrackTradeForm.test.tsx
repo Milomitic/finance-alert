@@ -32,8 +32,8 @@ beforeEach(() => {
   errore = null;
 });
 
-function apri() {
-  render(<MemoryRouter><TrackTradeForm ticker="AAA" alertId={1} playbook={PIANO} currency="USD" /></MemoryRouter>);
+function apri(piano: Playbook = PIANO) {
+  render(<MemoryRouter><TrackTradeForm ticker="AAA" alertId={1} playbook={piano} currency="USD" /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: /Traccia trade/ }));
 }
 const scrivi = (campo: RegExp, v: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value: v } });
@@ -96,6 +96,30 @@ describe("TrackTradeForm", () => {
   it("senza quotazione niente riga e il bottone resta acceso", () => {
     apri();
     expect(screen.queryByTestId("prezzo-di-ora")).toBeNull();
+    expect(conferma()).toBeEnabled();
+  });
+
+  it("il riepilogo dice anche stop e target come sono stati letti", () => {
+    apri();
+    expect(screen.getByTestId("livelli-letti").textContent).toBe("Stop $30,00 · target $60,00");
+  });
+
+  it.each([
+    ["long", /Stop/, "1.200", { stop: 1200, price: 1500 }],
+    ["short", /Target/, "1.100", { stop: 1500, price: 1100 }],
+  ] as const)("%s: un livello con le migliaia letto mille volte sotto non si salva", (side, campo, v, l) => {
+    apri({ ...PIANO, side, entry: 1300, stop: l.stop, targets: [{ label: "Target 1", price: l.price, rr: 2 }] });
+    expect(conferma()).toBeEnabled();
+    scrivi(campo, v);
+    expect(screen.getByText(/senza punti per le migliaia/)).toBeInTheDocument();
+    expect(conferma()).toBeDisabled();
+    fireEvent.submit(conferma().closest("form")!);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("sotto l'unità i livelli precompilati non collassano", () => {
+    apri({ ...PIANO, entry: 0.104, stop: 0.098, targets: [{ label: "Target 1", price: 0.12, rr: 2 }] });
+    expect((screen.getByLabelText(/Stop/) as HTMLInputElement).value).toBe("0,0980");
     expect(conferma()).toBeEnabled();
   });
 
