@@ -1,7 +1,23 @@
 import { formatMoney } from "@/lib/money";
+import { numero } from "@/lib/numeri";
 import type { Playbook } from "@/lib/tradePlaybook";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+
+/** «Invalidazione» e «Stop» sono due prezzi: perche' differiscono (FA-228). */
+function fraseStop(p: Playbook, currency: string | null): string | null {
+  if (!p.stopMotivo || p.invalidazione == null) return null;
+  if (Math.abs(p.stop - p.invalidazione) / p.entry <= 0.001) return null;
+  const livello = formatMoney(p.invalidazione, currency);
+  const atr = p.stopAtr == null ? null : `${numero(p.stopAtr, Number.isInteger(p.stopAtr) ? 0 : 1)} ATR`;
+  if (p.stopMotivo === "oltre") {
+    return `L'invalidazione (${livello}) è già oltre l'ingresso: lo stop sta dall'altra parte${atr ? `, a ${atr}` : ""}.`;
+  }
+  if (p.stopMotivo === "tetto") {
+    return `Stop più stretto dell'invalidazione (${livello}): si ferma a ${atr ?? "una distanza massima stimata"} dall'ingresso.`;
+  }
+  return `Stop più largo dell'invalidazione (${livello}): non sta a meno ${atr ? `di ${atr}` : "della distanza minima stimata"} dall'ingresso.`;
+}
 
 function Cell({
   label, value, hint, tone,
@@ -42,6 +58,11 @@ export function PlaybookView({
   currency: string | null;
 }) {
   const p = playbook;
+  const frase = fraseStop(p, currency);
+  // Due target sullo stesso prezzo sono un target solo.
+  const targets = p.targets.length === 2 && Math.abs(p.targets[1].price - p.targets[0].price) / p.entry < 0.001
+    ? [{ ...p.targets[0], label: "Target" }]
+    : p.targets;
   const isLong = p.side === "long";
   const accent = isLong ? TESTO_SU : TESTO_GIU;
   const chipCls = isLong
@@ -61,11 +82,14 @@ export function PlaybookView({
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <Cell label="Entry" value={formatMoney(p.entry, currency)} />
-        <Cell label="Stop" value={formatMoney(p.stop, currency)} hint={`-${p.stopPct.toFixed(1)}%${p.stopCapped ? " - cap vol." : ""}`} tone="rose" />
-        {p.targets.map((t) => (
+        <Cell label="Stop" value={formatMoney(p.stop, currency)} hint={`-${p.stopPct.toFixed(1)}%`} tone="rose" />
+        {targets.map((t) => (
           <Cell key={t.label} label={`${t.label} - R:R ${t.rr.toFixed(1)}`} value={formatMoney(t.price, currency)} tone="emerald" />
         ))}
       </div>
+      {frase && (
+        <p data-testid="stop-e-invalidazione" className="text-xs text-muted-foreground">{frase}</p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
         <div className="rounded-md border border-border/60 px-2.5 py-1.5">
           {/* ⚠️ «Tenuta attesa», non «Orizzonte». Questo viene da

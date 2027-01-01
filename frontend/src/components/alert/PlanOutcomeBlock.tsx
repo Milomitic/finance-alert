@@ -6,7 +6,7 @@ import type { OpenPlanPathOut } from "@/api/schema.gen";
 import type { PlanBrief } from "@/api/types";
 import { InfoHint } from "@/components/ui/info-hint";
 import {
-  ESITO_META, formatR, giornoBreve, sequenzaGambe, stopTroppoStretto,
+  ESITO_META, formatContro, formatR, giornoBreve, sequenzaGambe, stopTroppoStretto,
 } from "@/lib/planOutcome";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
@@ -230,7 +230,7 @@ export function PlanOutcomeBlock({ plan }: { plan: PlanBrief | null | undefined 
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.7059rem] text-muted-foreground tabular-nums">
         <span title="Quanto il prezzo è andato CONTRO la posizione prima che si chiudesse">
-          escursione avversa {formatR(plan.mae_r)}
+          contro {formatContro(plan.mae_r)}
         </span>
         <span title="Massimo favorevole osservato fino alla seduta di uscita inclusa">
           a favore (intera barra finale inclusa) {formatR(plan.mfe_r)}

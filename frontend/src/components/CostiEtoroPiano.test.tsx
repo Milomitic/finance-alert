@@ -108,3 +108,42 @@ describe("il filtro «Negoziabili su eToro» nella lista segnali", () => {
     expect(filtersFromSearch(new URLSearchParams()).solo_etoro).toBeUndefined();
   });
 });
+
+describe("il margine che finisce prima dello stop (FA-228)", () => {
+  const LARGO: Playbook = { ...PIANO, stop: 25.15, stopPct: 49.7 };
+
+  it("un avviso al posto di una perdita impossibile", () => {
+    render(<CostiEtoroPiano ticker="SOXL" playbook={LARGO} />);
+    const avviso = screen.getByTestId("avviso-margine");
+    expect(avviso.textContent).toContain("A ×5 il margine finisce prima dello stop");
+    expect(avviso.textContent).toContain("un movimento contrario del 20,0%");
+    expect(avviso.textContent).toContain("Fra le leve qui sopra, al massimo ×1.");
+    expect(screen.queryByText("−248,5%")).toBeNull();
+    expect(screen.getByText(/del margine · — R$/)).toBeTruthy();
+  });
+
+  it("segna le leve non adatte senza spegnerle", () => {
+    render(<CostiEtoroPiano ticker="SOXL" playbook={LARGO} />);
+    const due = screen.getByRole("button", { name: "×2, non adatta a questo stop" });
+    expect(due).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "×1" })).toBeTruthy();
+    fireEvent.click(due);
+    expect(screen.getByTestId("avviso-margine").textContent).toContain("A ×2 lo stop consuma il 99,4% del margine");
+    fireEvent.click(screen.getByRole("button", { name: "×1" }));
+    expect(screen.queryByTestId("avviso-margine")).toBeNull();
+    expect(screen.getByText("−49,7%")).toBeTruthy();
+  });
+
+  it("nessuna violazione strutturale con l'avviso", async () => {
+    const { container } = render(<CostiEtoroPiano ticker="SOXL" playbook={LARGO} />);
+    const v = await axeViolations(container);
+    expect(v, describeViolations(v)).toHaveLength(0);
+  });
+});
+
+describe("a ridosso del 100% del margine (FA-228)", () => {
+  it("non dice «basta il 20,0%, lo stop è al 20,0%»", () => {
+    render(<CostiEtoroPiano ticker="SOXL" playbook={{ ...PIANO, stopPct: 20.02 }} />);
+    expect(screen.getByTestId("avviso-margine").textContent).toContain("lo stop consuma il 100,1% del margine");
+  });
+});

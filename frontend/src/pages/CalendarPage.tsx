@@ -439,7 +439,7 @@ export default function CalendarPage() {
       </div>
       {sottoLg && (
         <Dialog open={isPanelOpen} onOpenChange={(aperto) => { if (!aperto) onCloseDetail(); }}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto p-0">
+          <DialogContent pienoSuTelefono titoloFisso="Eventi del giorno" className="p-0">
             <DialogTitle className="sr-only">Eventi del giorno</DialogTitle>
             <DayDetailPanel date={selectedDate} events={selectedDayEvents} onClose={onCloseDetail} chiudiProprio={false} />
           </DialogContent>

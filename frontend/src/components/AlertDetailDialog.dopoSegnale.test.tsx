@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Alert } from "@/api/types";
@@ -34,11 +34,17 @@ function alert(extra: Record<string, unknown> = {}): Alert {
   } as unknown as Alert;
 }
 
+const ricerca = () => screen.getByTestId("url").textContent ?? "";
+function Dove() {
+  return <span data-testid="url">{useLocation().search}</span>;
+}
+
 function monta(a: Alert, onClose: () => void = () => {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/alerts?segnale=1"]}>
+        <Dove />
         <AlertDetailDialog alert={a} onClose={onClose} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -74,11 +80,15 @@ describe("AlertDetailDialog — «Le altre volte su…»", () => {
     expect(link()?.getAttribute("href")).not.toContain("tono=");
   });
 
-  it("chiude il dialogo quando si segue", () => {
+  it("seguendolo si naviga e basta: chiudere tornerebbe indietro (FA-228)", () => {
+    // L'indirizzo nuovo non ha `segnale`, quindi la finestra si chiude da sé.
     const onClose = vi.fn();
     monta(alert(), onClose);
+    expect(ricerca()).toBe("?segnale=1");
     fireEvent.click(link()!);
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(new URLSearchParams(ricerca()).has("segnale")).toBe(false);
+    expect(new URLSearchParams(ricerca()).get("simbolo")).toBeTruthy();
   });
 
   it.each([

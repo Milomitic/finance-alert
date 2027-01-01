@@ -32,3 +32,30 @@ describe("costi eToro di un piano (FA-126)", () => {
     expect(s.inR).toBeNull();
   });
 });
+
+describe("quando il margine finisce prima dello stop (FA-228)", () => {
+  const base = { aperturaUsd: 1, notteUsd: 0.1, tenuta: "Breve", importo: 500, stopPct: 49.7 };
+
+  it("oltre il margine non c'è un costo in R, e si dice la leva che ci sta", () => {
+    const s = stimaCosti({ ...base, leva: 5 });
+    expect(s.stopPctMargine).toBeCloseTo(-248.5);
+    expect(s.marginePoco).toBe(true);
+    expect(s.inR).toBeNull();
+    expect(s.levaMassima).toBe(1);
+  });
+
+  it("anche al 99% del margine, senza contare i costi", () => {
+    expect(stimaCosti({ ...base, leva: 2 }).marginePoco).toBe(true);
+    expect(stimaCosti({ ...base, leva: 2 }).inR).toBeNull();
+  });
+
+  it("entro il 90% resta tutto com'era", () => {
+    const s = stimaCosti({ ...base, leva: 1 });
+    expect(s.marginePoco).toBe(false);
+    expect(s.inR).not.toBeNull();
+  });
+
+  it("uno stop oltre il 90% del prezzo non lascia nessuna leva", () => {
+    expect(stimaCosti({ ...base, stopPct: 95, leva: 1 }).levaMassima).toBeNull();
+  });
+});
