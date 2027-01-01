@@ -57,12 +57,22 @@ export class ErrorBoundary extends Component<Props, State> {
       if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div className="p-6 max-w-3xl mx-auto">
-          <h2 className="text-lg font-semibold text-red-600 mb-2">Errore di rendering</h2>
-          <div className="text-sm font-mono bg-red-50 dark:bg-red-950/30 p-3 rounded border border-red-200 dark:border-red-900 mb-3">
-            {error.name}: {error.message}
+          <h2 className="text-lg font-semibold text-red-600 mb-2">Questa pagina ha avuto un problema</h2>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => window.location.reload()} className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent">
+              Ricarica
+            </button>
+            {/* Un collegamento vero: fuori dall'albero caduto non c'e' da fidarsi del router. */}
+            <a href="/" className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent">Vai alla dashboard</a>
           </div>
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground">Dettaglio tecnico</summary>
+            <div className="mt-2 rounded border border-red-200 bg-red-50 p-3 font-mono text-sm dark:border-red-900 dark:bg-red-950/30">
+              {error.name}: {error.message}
+            </div>
+          </details>
           {error.stack && (
-            <details className="text-xs">
+            <details className="text-xs mt-2">
               <summary className="cursor-pointer text-muted-foreground">Stack trace</summary>
               <pre className="mt-2 p-3 bg-muted/50 rounded overflow-x-auto whitespace-pre-wrap">
                 {error.stack}

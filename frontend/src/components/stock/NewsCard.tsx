@@ -15,6 +15,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useStockNews } from "@/hooks/useStockNews";
 import { cn } from "@/lib/utils";
 import { STATO_VUOTO } from "@/lib/stati";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 /* ─── Sentiment chip rendering ──────────────────────────────────────────── *
  * The backend classifier (`news_sentiment.py`) tags every headline as
@@ -108,7 +110,7 @@ export function NewsCard({ ticker }: Props) {
   // Bumped from 5 to 25 — the new scrollable layout (h-full + flex-1 +
   // overflow-y-auto) can absorb a long list. yfinance typically returns
   // 10–20 items, so 25 is a safe ceiling that still respects the cache.
-  const q = useStockNews(ticker, 25);
+  const q = statoStabile(useStockNews(ticker, 25));
   const { refresh, isRefreshing, refreshError } = useCardRefresh({
     queryKey: ["stock-news", ticker, 25],
     mutationFn: () => stocks.news(ticker, 25, { force: true }),
@@ -201,6 +203,8 @@ export function NewsCard({ ticker }: Props) {
               onRetry={refresh}
               retrying={isRefreshing}
             />
+          ) : q.isError ? (
+            <QueryError className="py-6 text-center" message="delle notizie" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
           ) : q.isLoading ? (
             <div className="space-y-3">
               {[0, 1, 2, 3].map((i) => (

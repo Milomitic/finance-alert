@@ -4,13 +4,15 @@ import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useCalibration } from "@/hooks/useRulePerformance";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 
 /* ─── Calibration panel ─────────────────────────────────────────────────── */
 
 export function CalibrationPanel() {
   const [horizon, setHorizon] = useState(21);
-  const q = useCalibration(horizon);
+  const q = statoStabile(useCalibration(horizon));
   const c = q.data;
   // La popolazione viene dal server (`total`), non dalla somma dei bucket:
   // il pannello diceva "esiti maturati: 3" mentre il magazzino ne aveva 4.830,
@@ -48,6 +50,8 @@ export function CalibrationPanel() {
             <Loader2 className="h-4 w-4 animate-spin" />
             Calcolo calibrazione...
           </div>
+        ) : q.isError ? (
+          <QueryError className="py-6 text-center" message="della calibrazione" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
         ) : (
           <div className="space-y-4">
             {matured > 0 ? (
@@ -55,10 +59,10 @@ export function CalibrationPanel() {
                 <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-1">
                   Tutti gli esiti maturati nel database: {matured.toLocaleString("it-IT")} (orizzonte {c?.window ?? horizon}g) · colpo = batte la mediana dell'universo
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <CalTable title="Per confidenza" rows={c!.by_confidence} pct={pct} ret={ret} />
-                  <CalTable title="Per orizzonte" rows={c!.by_horizon} pct={pct} ret={ret} />
-                  <CalTable title="Per natura" rows={c!.by_nature} pct={pct} ret={ret} />
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <CalTable title="Per Forza" rows={c!.by_confidence} colpo="Batte il mercato" pct={pct} ret={ret} />
+                  <CalTable title="Per orizzonte" rows={c!.by_horizon} colpo="Batte il mercato" pct={pct} ret={ret} />
+                  <CalTable title="Per natura" rows={c!.by_nature} colpo="Batte il mercato" pct={pct} ret={ret} />
                 </div>
               </div>
             ) : (
@@ -72,10 +76,10 @@ export function CalibrationPanel() {
                 <div className="text-[0.7059rem] uppercase tracking-wider text-muted-foreground font-semibold mb-1">
                   Riferimento backtest - forward {c.backtest_seed.window}g, direction-adjusted
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <CalTable title="Per confidenza" rows={seedRows(c.backtest_seed.by_confidence, ["60-69", "70-79", "80-89", "90-100"])} pct={pct} ret={ret} />
-                  <CalTable title="Per orizzonte" rows={seedRows(c.backtest_seed.by_horizon, ["short", "medium", "long"], HZ_IT)} pct={pct} ret={ret} />
-                  <CalTable title="Per natura" rows={seedRows(c.backtest_seed.by_nature, ["continuazione", "inversione"])} pct={pct} ret={ret} />
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <CalTable title="Per Forza" colpo="Verso giusto" rows={seedRows(c.backtest_seed.by_confidence, ["60-69", "70-79", "80-89", "90-100"])} pct={pct} ret={ret} />
+                  <CalTable title="Per orizzonte" colpo="Verso giusto" rows={seedRows(c.backtest_seed.by_horizon, ["short", "medium", "long"], HZ_IT)} pct={pct} ret={ret} />
+                  <CalTable title="Per natura" colpo="Verso giusto" rows={seedRows(c.backtest_seed.by_nature, ["continuazione", "inversione"])} pct={pct} ret={ret} />
                 </div>
               </div>
             )}
@@ -111,8 +115,11 @@ function CalTable({
   rows,
   pct,
   ret,
+  colpo,
 }: {
   title: string;
+  /** Che cosa conta come riuscito: i due blocchi non misurano la stessa cosa. */
+  colpo: string;
   rows: { label: string; count: number; hit_rate: number | null; mean_pct: number | null }[];
   pct: (v: number | null) => string;
   ret: (v: number | null) => string;
@@ -127,22 +134,22 @@ function CalTable({
           instead of the body keeps the section title and the rest of the page
           in place. */}
       <div className="overflow-x-auto">
-      <table className="w-full text-sm tabular-nums min-w-[420px]">
+      <table className="w-full text-sm tabular-nums min-w-0">
         <thead className="text-muted-foreground border-b">
           <tr>
-            <th className="text-left px-2 py-1 font-semibold">Gruppo</th>
-            <th className="text-right px-2 py-1 font-semibold">N</th>
-            <th className="text-right px-2 py-1 font-semibold">Hit</th>
-            <th className="text-right px-2 py-1 font-semibold">Media</th>
+            <th className="text-left px-1.5 py-1 font-semibold">Gruppo</th>
+            <th className="text-right px-1.5 py-1 font-semibold">N</th>
+            <th className="text-right px-1.5 py-1 font-semibold">{colpo}</th>
+            <th className="text-right px-1.5 py-1 font-semibold">Media</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.label} className="border-b border-border/40">
-              <td className="px-2 py-1">{r.label}</td>
-              <td className="px-2 py-1 text-right">{r.count || "-"}</td>
-              <td className="px-2 py-1 text-right font-semibold">{r.count ? pct(r.hit_rate) : "-"}</td>
-              <td className="px-2 py-1 text-right">{r.count ? ret(r.mean_pct) : "-"}</td>
+              <td className="px-1.5 py-1">{r.label}</td>
+              <td className="px-1.5 py-1 text-right">{r.count || "-"}</td>
+              <td className="px-1.5 py-1 text-right font-semibold">{r.count ? pct(r.hit_rate) : "-"}</td>
+              <td className="px-1.5 py-1 text-right">{r.count ? ret(r.mean_pct) : "-"}</td>
             </tr>
           ))}
         </tbody>

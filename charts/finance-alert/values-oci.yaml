@@ -8,7 +8,7 @@ image:
   # Always-Free tenancy). The tag below is stamped by CI (full commit sha).
   repository: ghcr.io/milomitic/finance-alert
   # ⚠️ Su `cloud` e' un segnaposto: il tag vero sta sul ramo `deploy`.
-  tag: "f19b4ac4b754481bd377f016ab6bf33a16d5f5f7"
+  tag: "89e693331771eaf8c5fc8e7e27a5b10db3b6ac78"
   pullPolicy: IfNotPresent
 
 persistence:

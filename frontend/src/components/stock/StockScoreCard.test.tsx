@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -18,7 +19,8 @@ vi.mock("@/hooks/useStockScore", () => ({
     data: PUNTEGGIO, isLoading: false, isError: false, noScoreYet: false, recompute: () => {}, isRecomputing: false,
   }),
 }));
-vi.mock("@/hooks/useScoreHistory", () => ({ useScoreHistory: () => ({ data: undefined }) }));
+let storico: unknown;
+vi.mock("@/hooks/useScoreHistory", () => ({ useScoreHistory: () => ({ data: storico }) }));
 vi.mock("@/components/stock/VariazionePunteggio", () => ({ VariazionePunteggio: () => null }));
 // Il dettaglio dei pilastri sta in un tooltip che jsdom non apre: qui si rende aperto.
 vi.mock("@/components/ui/tooltip", () => {
@@ -35,10 +37,27 @@ const PUNTEGGIO = {
   },
 } as unknown as StockScore;
 
+const monta = (ticker: string) =>
+  render(<QueryClientProvider client={new QueryClient()}><StockScoreCard ticker={ticker} /></QueryClientProvider>);
+
+describe("StockScoreCard — storico malformato (FA-249)", () => {
+  it("sparisce il grafico, non la scheda", () => {
+    const spia = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    storico = {};
+    try {
+      monta("HMC");
+      expect(screen.getByText("Free cash flow")).toBeInTheDocument();
+    } finally {
+      storico = undefined;
+      spia.mockRestore();
+    }
+  });
+});
+
 describe("StockScoreCard — free cash flow", () => {
   it.each([["JPY", "¥90,0B"], ["USD", "$90,0B"], [null, "90,0B"]])("conti in %s: %s", (valuta, attesa) => {
     valutaConti = valuta;
-    render(<StockScoreCard ticker="HMC" />);
+    monta("HMC");
     expect(screen.getByText("Free cash flow").nextElementSibling?.textContent).toBe(attesa);
   });
 });
@@ -48,7 +67,7 @@ describe("StockScoreCard — rapporti di Yahoo a due valute", () => {
     "conti in %s, quotazione in %s: %i note", (conti, quota, note) => {
       valutaConti = conti;
       quotazione = quota;
-      render(<StockScoreCard ticker="TSM" />);
+      monta("TSM");
       expect(screen.getByText("P/S")).toBeInTheDocument();
       expect(screen.queryAllByText(/mescolano due valute/)).toHaveLength(note);
     },

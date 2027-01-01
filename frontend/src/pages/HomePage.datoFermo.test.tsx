@@ -23,8 +23,13 @@ vi.mock("@/components/dashboard/ContoEtoroHero", async () => ({
   ContoEtoroHero: ({ v }: { v: { in_ritardo: boolean } }) => <p>{v.in_ritardo ? "conto fermo" : "conto dal vivo"}</p>,
 }));
 vi.mock("@/hooks/useMisuraFreschezza", () => ({ useMisuraFreschezza: () => undefined }));
-const vecchie = vi.hoisted(() => ({ chiavi: [] as string[][] }));
-vi.mock("@/lib/freschezzaHome", () => ({ queryScadute: () => vecchie.chiavi.map((chiave) => ({ chiave })) }));
+const vecchie = vi.hoisted(() => ({ chiavi: [] as string[][], ferme: [] as string[][] }));
+vi.mock("@/lib/freschezzaHome", () => ({
+  dividiScadute: () => ({
+    trattenute: vecchie.chiavi.map((chiave) => ({ chiave })),
+    ferme: vecchie.ferme.map((chiave) => ({ chiave })),
+  }),
+}));
 
 vi.mock("@/components/dashboard/AlertsCompactPanel", () => ({ AlertsCompactPanel: vuoto }));
 vi.mock("@/components/dashboard/BreadthMatrixTable", () => ({ BreadthMatrixTable: vuoto }));
@@ -37,7 +42,13 @@ vi.mock("@/components/dashboard/MarketTickerTape", () => ({ MarketTickerTape: vu
 vi.mock("@/components/dashboard/MarketPulseJumbotron", () => ({
   MarketPulseJumbotron: ({ global }: { global?: unknown }) => <p>{global ? "mercato presente" : "mercato assente"}</p>,
 }));
-vi.mock("@/components/dashboard/AnalystActionsCard", () => ({ AnalystActionsCard: vuoto }));
+const analisti = vi.hoisted(() => ({ rotti: false }));
+vi.mock("@/components/dashboard/AnalystActionsCard", () => ({
+  AnalystActionsCard: () => {
+    if (analisti.rotti) throw new Error("risposta malformata");
+    return null;
+  },
+}));
 vi.mock("@/components/dashboard/ScanHeaderButton", () => ({ ScanHeaderButton: vuoto }));
 vi.mock("@/components/dashboard/TopMoversCard", () => ({ TopMoversCard: vuoto }));
 vi.mock("@/components/dashboard/TopPicksCard", () => ({ TopPicksCard: vuoto }));
@@ -140,6 +151,37 @@ describe("il conto quando eToro non risponde", () => {
     };
     monta();
     expect(await screen.findByText("conto fermo")).toBeInTheDocument();
+  });
+});
+
+describe("il conto lasciato passare dal cancello (FA-249)", () => {
+  it("non si dice «dal vivo»", async () => {
+    stato.mercato = { data: buono, isLoading: false, isError: false, refetch: () => undefined };
+    stato.etoro = { data: { configurato: true, valore: 1, in_ritardo: false }, isLoading: false };
+    vecchie.ferme = [["etoro", "vivo"]];
+    try {
+      monta();
+      expect(await screen.findByText("conto fermo")).toBeInTheDocument();
+    } finally {
+      vecchie.ferme = [];
+    }
+  });
+});
+
+describe("una scheda che lancia (FA-249)", () => {
+  it("non porta via la home", async () => {
+    stato.mercato = { data: buono, isLoading: false, isError: false, refetch: () => undefined };
+    const spia = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    analisti.rotti = true;
+    try {
+      monta();
+      expect(await screen.findByText("Questa scheda non si è caricata.")).toBeInTheDocument();
+      expect(document.querySelector("h1")).toHaveTextContent("Dashboard");
+      expect(screen.getByText("mercato presente")).toBeInTheDocument();
+    } finally {
+      analisti.rotti = false;
+      spia.mockRestore();
+    }
   });
 });
 

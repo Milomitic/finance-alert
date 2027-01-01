@@ -253,7 +253,7 @@ export default function InstitutionalDetailPage() {
         </Link>
         <div className="mt-4">
           {nonTrovato ? (
-            <div className="text-sm text-rose-700">Portfolio non trovato.</div>
+            <div className="text-sm text-destructive">Portfolio non trovato.</div>
           ) : (
             <QueryError message="del portafoglio" errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
           )}

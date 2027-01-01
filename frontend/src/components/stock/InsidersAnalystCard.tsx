@@ -12,6 +12,8 @@ import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { fmtBig } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { FondamentaliNonCaricati } from "@/components/stock/FondamentaliNonCaricati";
+import { statoStabile } from "@/lib/query-client";
 
 interface Props {
   ticker: string;
@@ -273,7 +275,7 @@ function InsiderRow({ t }: { t: InsiderTransaction }) {
  * old StockScoreCard footer area had.
  */
 export function InsidersAnalystCard({ ticker }: Props) {
-  const q = useStockFundamentals(ticker);
+  const q = statoStabile(useStockFundamentals(ticker));
   const { refresh, isRefreshing, refreshError } = useCardRefresh({
     queryKey: ["stocks", ticker, "fundamentals"],
     mutationFn: () => stocks.fundamentals(ticker, { force: true }),
@@ -338,6 +340,8 @@ export function InsidersAnalystCard({ ticker }: Props) {
             onRetry={refresh}
             retrying={isRefreshing}
           />
+        ) : q.isError ? (
+          <FondamentaliNonCaricati errore={q.error} />
         ) : latest.length === 0 ? (
           <div className="text-sm text-muted-foreground text-center py-3">
             Nessuna transazione insider direzionale recente

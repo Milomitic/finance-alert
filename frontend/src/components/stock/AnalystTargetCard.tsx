@@ -13,6 +13,8 @@ import { targetPositivo, VALUTA_TARGET } from "@/lib/analisti";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { FondamentaliNonCaricati } from "@/components/stock/FondamentaliNonCaricati";
+import { statoStabile } from "@/lib/query-client";
 
 interface Props {
   ticker: string;
@@ -511,7 +513,7 @@ function ActionsList({ actions }: { actions: AnalystAction[] }) {
  *   3. Scrollable list of upgrades/downgrades/initiations
  */
 export function AnalystTargetCard({ ticker, currency = null }: Props) {
-  const q = useStockFundamentals(ticker);
+  const q = statoStabile(useStockFundamentals(ticker));
   const { refresh, isRefreshing, refreshError } = useCardRefresh({
     queryKey: ["stocks", ticker, "fundamentals"],
     mutationFn: () => stocks.fundamentals(ticker, { force: true }),
@@ -549,6 +551,17 @@ export function AnalystTargetCard({ ticker, currency = null }: Props) {
             onRetry={refresh}
             retrying={isRefreshing}
           />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <Card className="h-full">
+        <CardContent className="p-4 h-full flex flex-col">
+          <SectionTitle icon={Target} label="Analyst" className="mb-2" right={refreshBtn} />
+          <FondamentaliNonCaricati errore={q.error} />
         </CardContent>
       </Card>
     );

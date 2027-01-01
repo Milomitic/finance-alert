@@ -243,7 +243,7 @@ export default function PositionsPage() {
       {!inAttesa && (
         // Il conto eToro vero (FA-124), sopra le posizioni inserite a mano.
         // Fuori dal ramo d'errore di queste: un guasto dell'una non nasconde l'altra.
-        <EtoroPortafoglioCard d={etoroQ.data} errore={fallitaSenzaDati(etoroQ)} />
+        <EtoroPortafoglioCard d={etoroQ.data} errore={fallitaSenzaDati(etoroQ)} onRetry={() => etoroQ.refetch()} />
       )}
 
       {!inAttesa && (etoroQ.data?.aperte?.length ?? 0) > 0 && (
