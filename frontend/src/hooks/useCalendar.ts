@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { riprovaDaSola } from "@/lib/query-client";
 
 import { calendar, type CalendarParams } from "@/api/calendar";
+import { ritenta } from "@/lib/query-client";
 
 /** Fetch the economic calendar window. Re-keyed by the full param set so
  *  navigating between months hits the cache for already-fetched ranges
@@ -13,7 +14,7 @@ export function useCalendar(params: CalendarParams) {
     queryKey: ["calendar", params],
     queryFn: ({ signal }) => calendar.events(params, signal),
     staleTime: 5 * 60_000,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -28,6 +29,6 @@ export function useMacroDetail(seriesId: number | undefined) {
     queryFn: ({ signal }) => calendar.macroDetail(seriesId as number, signal),
     enabled: seriesId != null,
     staleTime: 5 * 60_000,
-    retry: 1,
+    retry: ritenta,
   });
 }

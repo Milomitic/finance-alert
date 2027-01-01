@@ -43,10 +43,16 @@ export function riprovaSeHaDati(query: { state: { error: unknown; errorUpdateCou
   return query.state.data === undefined ? false : riprovaDaSola(query);
 }
 
+/** Il ritentativo di ogni query: uno, ma non dopo una scadenza (FA-249). Chi ha
+ *  gia' aspettato 20 s non deve aspettarne altri 20 prima di «Riprova». */
+export function ritenta(tentativi: number, errore: unknown): boolean {
+  return (errore as { name?: string } | null)?.name !== "TimeoutError" && tentativi < 1;
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: ritenta,
       refetchInterval: riprovaSeHaDati,
       staleTime: 30_000,
       refetchOnWindowFocus: false,

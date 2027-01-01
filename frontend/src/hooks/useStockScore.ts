@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { scores } from "@/api/scores";
 import type { StockScore } from "@/api/types";
 import { useGuastoRicordato } from "@/hooks/useGuastoRicordato";
+import { ritenta } from "@/lib/query-client";
 
 /** Result returned by `useStockScore`. Mirrors the TanStack Query state shape
  *  but adds an explicit `noScoreYet` flag so consumers don't have to inspect
@@ -43,7 +44,7 @@ export function useStockScore(ticker: string | undefined): UseStockScoreResult {
     retry: (failureCount, error) => {
       // Don't retry on 404 — it means "not yet computed", a normal state.
       if (error instanceof ApiError && error.status === 404) return false;
-      return failureCount < 1;
+      return ritenta(failureCount, error);
     },
   });
 

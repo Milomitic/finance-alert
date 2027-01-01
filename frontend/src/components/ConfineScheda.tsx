@@ -13,6 +13,9 @@ export function ConfineScheda({ children, muto = false }: { children: ReactNode;
   const qc = useQueryClient();
   const [tentativo, setTentativo] = useState(0);
   const riprova = async () => {
+    // La scheda caduta e' smontata: le sue query non hanno osservatori, e
+    // `invalidateQueries` da sola le lascerebbe col dato che l'ha fatta cadere.
+    qc.removeQueries({ type: "inactive" });
     await qc.invalidateQueries();
     setTentativo((n) => n + 1);
   };

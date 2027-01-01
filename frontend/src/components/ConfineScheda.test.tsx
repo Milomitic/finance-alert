@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +44,21 @@ describe("ConfineScheda", () => {
     expect(richiedi).toHaveBeenCalled();
     expect(await screen.findByText("contenuto")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("«Riprova» richiede i dati della scheda CADUTA, non solo quelli a schermo", async () => {
+    let chiamate = 0;
+    function ConDati() {
+      const q = useQuery({
+        queryKey: ["fragile"],
+        queryFn: async () => (++chiamate === 1 ? {} : { voci: ["eccomi"] }) as { voci: string[] },
+      });
+      return <p>{q.data ? q.data.voci[0] : "attesa"}</p>;
+    }
+    con(<ConfineScheda><ConDati /></ConfineScheda>);
+    fireEvent.click(await screen.findByRole("button", { name: "Riprova" }));
+    expect(await screen.findByText("eccomi")).toBeInTheDocument();
+    expect(chiamate).toBe(2);
   });
 
   it("muto: una striscia sparisce e basta", () => {

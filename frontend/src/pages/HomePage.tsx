@@ -321,12 +321,12 @@ function HomePageContent() {
       {summaryData ? (
         <div className="md:h-[520px] row-full:h-[420px]">
           <ConfineScheda>
-<AlertsCompactPanel
-            topStocks={summaryData.top_stocks_30d}
-            recentAlerts={summaryData.recent_alerts}
-            alertsLast24h={summaryData.kpis.alerts_last_24h}
-            alertsPrev24h={summaryData.kpis.alerts_prev_24h}
-          />
+            <AlertsCompactPanel
+              topStocks={summaryData.top_stocks_30d}
+              recentAlerts={summaryData.recent_alerts}
+              alertsLast24h={summaryData.kpis.alerts_last_24h}
+              alertsPrev24h={summaryData.kpis.alerts_prev_24h}
+            />
           </ConfineScheda>
         </div>
       ) : segnaliVecchi || (summary.isLoading && !summary.errorUpdateCount) ? (

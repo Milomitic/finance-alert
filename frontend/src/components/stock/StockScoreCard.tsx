@@ -33,6 +33,7 @@ import { formatCompactMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { QueryError } from "@/components/ui/query-error";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── Component label map ───────────────────────────────────────────────── */
 /* Pretty names + 1-line descriptions for the 43 components emitted by the
@@ -836,7 +837,7 @@ export function StockScoreCard({ ticker }: Props) {
           >
             {RISK_LABEL[data.risk_tier]}
           </span>
-          <ScoreSparkline ticker={ticker} />
+          <ConfineScheda muto><ScoreSparkline ticker={ticker} /></ConfineScheda>
         </div>
       </div>
 

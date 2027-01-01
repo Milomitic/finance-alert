@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { riprovaDaSola } from "@/lib/query-client";
 
 import { institutionals } from "@/api/institutionals";
+import { ritenta } from "@/lib/query-client";
 
 const STALE_LONG = 6 * 60 * 60 * 1000; // 6h — institutional data is quarterly
 const STALE_MEDIUM = 60 * 60 * 1000; // 1h
@@ -16,7 +17,7 @@ export function useInstitutionalsList(params?: {
     refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.list(params, signal),
     staleTime: STALE_LONG,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -31,7 +32,7 @@ export function useInstitutionalsAggregate(params?: {
     refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.aggregate(params, signal),
     staleTime: STALE_LONG,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -42,7 +43,7 @@ export function useOperazioniFondi(params: { type?: string; limit?: number; azio
     refetchInterval: riprovaDaSola,
     queryFn: ({ signal }) => institutionals.operazioni(params, signal),
     staleTime: STALE_LONG,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -63,7 +64,7 @@ export function useInstitutionalDetail(
       institutionals.detail(slug, periodEnd, signal, limit != null ? { limit } : {}),
     enabled: Boolean(slug),
     staleTime: STALE_LONG,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -79,7 +80,7 @@ export function useHolderCounts(tickers: string[]) {
     queryFn: ({ signal }) => institutionals.holderCounts(tickers, signal),
     enabled: tickers.length > 0,
     staleTime: STALE_LONG,
-    retry: 1,
+    retry: ritenta,
   });
 }
 
@@ -93,6 +94,6 @@ export function useTickerInstitutionalHolders(
     queryFn: ({ signal }) => institutionals.forTicker(ticker, limit, includeHistorical, signal),
     enabled: Boolean(ticker),
     staleTime: STALE_MEDIUM,
-    retry: 1,
+    retry: ritenta,
   });
 }
