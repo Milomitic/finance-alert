@@ -10,8 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { InfoHint } from "@/components/ui/info-hint";
 import { useLiveQuote } from "@/hooks/useLiveQuote";
 import { waitingDays, type Setup } from "@/hooks/useSetups";
+import { daysUntil, earningsProximityDays } from "@/lib/earningsProximity";
+import { etichettaFattore } from "@/lib/fattori";
+import { giornoBreve } from "@/lib/planOutcome";
 import { setupDate, setupPrice, setupPriceComparison } from "@/lib/setupEvaluation";
 import { detectorLabel } from "@/lib/setupGrouping";
 import {
@@ -65,16 +69,16 @@ function Metric({
 }: {
   label: string;
   value: React.ReactNode;
-  hint?: string;
+  hint: string;
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-lg border border-border/60 bg-muted/30 dark:bg-muted/15 p-3", className)}>
-      <div className="text-[0.6765rem] uppercase tracking-wider text-muted-foreground font-semibold">
-        {label}
+    <div className={cn("min-w-0 rounded-lg border border-border/60 bg-muted/30 dark:bg-muted/15 p-2 sm:p-3", className)}>
+      <div className="flex items-center gap-1 text-[0.6765rem] uppercase tracking-wider text-muted-foreground font-semibold">
+        <span className="min-w-0 break-words">{label}</span>
+        <InfoHint label={label} text={hint} />
       </div>
       <div className="text-xl font-bold tabular-nums leading-tight mt-0.5">{value}</div>
-      {hint && <div className="text-[0.7059rem] text-muted-foreground mt-1 leading-snug">{hint}</div>}
     </div>
   );
 }
@@ -93,6 +97,10 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
   const level = setup?.annotations?.levels?.[0];
   const dist = distanceReading(setup?.distance_atr);
   const factors: [string, number][] = Object.entries(setup?.factors ?? {});
+  // La stessa regola dell'elenco: la trimestrale si nomina se cade entro la
+  // vita residua del setup.
+  const trimestrale = setup && earningsProximityDays(setup.next_earnings_date, daysUntil(setup.pending_until)) != null
+    ? setup.next_earnings_date : null;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -130,7 +138,7 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
                 )}
                 <span className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                   <Clock className="h-3 w-3" aria-hidden />
-                  in attesa da {days === null ? "—" : days === 0 ? "oggi" : `${days} giorni`}
+                  in attesa da {days === null ? "—" : days === 0 ? "oggi" : days === 1 ? "1 giorno" : `${days} giorni`}
                 </span>
                 {/* Named for what it is, every time it appears. */}
                 <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -154,6 +162,13 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
                   </span>
                 )}
               </DialogTitle>
+              <p data-testid="date-del-setup" className="text-xs text-muted-foreground tabular-nums">
+                In formazione dal {giornoBreve(setup.first_seen_at)}
+                {setup.pending_until ? ` · scade il ${giornoBreve(setup.pending_until)}` : ""}
+                {trimestrale && (
+                  <span className="font-semibold text-amber-700 dark:text-amber-300"> · trimestrale il {giornoBreve(trimestrale)}</span>
+                )}
+              </p>
               <DialogDescription className="sr-only">
                 Dettagli del setup {detectorLabel(setup.detector)} per {setup.ticker}.
               </DialogDescription>
@@ -193,7 +208,7 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
               </div>
             </div>
 
-            <div className="px-5 pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="px-5 pt-4 grid grid-cols-3 gap-2 sm:gap-3">
               <Metric
                 label="Distanza dall'innesco"
                 value={<span className="flex items-center gap-1.5"><Crosshair className="h-4 w-4 text-muted-foreground" />{dist.label}</span>}
@@ -221,8 +236,8 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {factors.map(([k, v]) => (
                     <div key={k} className="rounded border bg-card px-2.5 py-1.5">
-                      <div className="text-[0.7059rem] text-muted-foreground truncate" title={k}>
-                        {k.replace(/_/g, " ")}
+                      <div className="text-[0.7059rem] text-muted-foreground truncate" title={etichettaFattore(k)}>
+                        {etichettaFattore(k)}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
@@ -244,11 +259,20 @@ export function SetupDetailDialog({ setup, onClose }: Props) {
                 Il setup descrive l’ultima analisi. Il segnale viene verificato durante
                 la scansione sulle barre giornaliere, insieme alle altre condizioni del detector.
               </p>
-              <Button asChild variant="secondary" size="sm">
-                <Link to={`/stocks/${encodeURIComponent(setup.ticker)}`} onClick={onClose}>
-                  Apri il titolo
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <Button asChild variant="secondary" size="sm">
+                  <Link to={`/stocks/${encodeURIComponent(setup.ticker)}`} onClick={onClose}>
+                    Apri il titolo
+                  </Link>
+                </Button>
+                <Link
+                  to={`/alerts?vista=esiti&esiti=setup&ticker=${encodeURIComponent(setup.ticker)}`}
+                  onClick={onClose}
+                  className="py-1 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                >
+                  Esiti passati su {setup.ticker}
                 </Link>
-              </Button>
+              </div>
             </div>
           </>
         )}

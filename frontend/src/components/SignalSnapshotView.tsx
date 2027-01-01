@@ -1,6 +1,7 @@
 import { BadgeDollarSign, BookOpen, CalendarClock, ShieldAlert, Users } from "lucide-react";
 
 import type { SignalSnapshot } from "@/api/types";
+import { etichettaFattore } from "@/lib/fattori";
 import {
   FORZA_TOOLTIP,
   PROBABILITA_TOOLTIP,
@@ -35,48 +36,6 @@ const SOURCE_BADGE: Record<
     Icon: BadgeDollarSign,
     cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
   },
-};
-
-/* Human labels for the per-detector strength sub-factors (the components that
-   compose Forza). Keep in sync with the factors dicts in the backend signal
-   detectors. */
-const FACTOR_LABELS: Record<string, string> = {
-  breakout_strength: "Forza breakout",
-  volume_strength: "Forza volume",
-  trend_alignment: "Allineamento trend",
-  trend_strength: "Forza trend",
-  resume: "Ripresa del trend",
-  divergence_amplitude: "Ampiezza divergenza",
-  extremity: "Estremita RSI",
-  rsi_extremity: "Estremita RSI",
-  trend_context: "Contesto trend",
-  tightness: "Compressione",
-  expansion_strength: "Forza espansione",
-  proximity: "Vicinanza max 52w",
-  trend: "Trend",
-  momentum: "Momentum",
-  trend_maturity: "Maturità trend",
-  pattern_amplitude: "Ampiezza pattern",
-  neckline_break: "Rottura neckline",
-  candle_strength: "Forza candela",
-  at_level: "A livello chiave",
-  gap_size: "Dimensione gap",
-  upgrade_present: "Upgrade analista",
-  technical_strength: "Forza tecnica",
-  adx_strength: "Forza ADX",
-  di_spread: "Distanza +DI / -DI",
-  breakout: "Breakout",
-  confirmation: "Conferma",
-  surprise_strength: "Sorpresa earnings",
-  cluster_magnitude: "Entita cluster acquisti",
-  rsi_confirmation: "Conferma RSI",
-  support_proximity: "Vicinanza supporto",
-  turn: "Inversione",
-  structure: "Struttura",
-  break_decisiveness: "Nettezza rottura",
-  retest_proximity: "Vicinanza retest",
-  break: "Rottura",
-  hold: "Tenuta",
 };
 
 export function SignalSnapshotView({
@@ -236,8 +195,8 @@ export function SignalSnapshotView({
                   const pct = Math.round(Math.max(0, Math.min(1, typeof v === "number" ? v : 0)) * 100);
                   return (
                     <div key={k} className="flex items-center gap-2">
-                      <span className="w-36 text-xs text-foreground/70 shrink-0 truncate" title={FACTOR_LABELS[k] ?? k}>
-                        {FACTOR_LABELS[k] ?? k}
+                      <span className="w-36 text-xs text-foreground/70 shrink-0 truncate" title={etichettaFattore(k)}>
+                        {etichettaFattore(k)}
                       </span>
                       <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
                         <div className="h-full bg-sky-500/70 rounded-full" style={{ width: `${pct}%` }} />
