@@ -148,7 +148,7 @@ export default function MacroDetailPage() {
     return (
       <div className="p-8">
         {nonTrovato ? (
-          <div className="text-sm text-rose-600 dark:text-rose-400">
+          <div className="text-sm text-destructive">
             Indicatore non trovato.
           </div>
         ) : (

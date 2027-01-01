@@ -34,6 +34,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { toLocalIsoDate } from "@/lib/localDate";
 import { cn } from "@/lib/utils";
 import { TitoloPagina } from "@/components/ui/titolo-pagina";
+import { DatoFermo } from "@/components/ui/dato-fermo";
+import { statoStabile } from "@/lib/query-client";
 
 type CalendarView = "month" | "week";
 
@@ -185,7 +187,7 @@ export default function CalendarPage() {
     };
   }, [fromISO, toISO, kind, importance]);
 
-  const q = useCalendar(queryParams);
+  const q = statoStabile(useCalendar(queryParams));
   const { titoli, pronto: titoliPronti } = useTitoliSeguiti();
   // ⚠️ Col filtro acceso e la lista dei tuoi titoli non ancora arrivata, la
   // pagina ASPETTA: filtrare su una lista vuota direbbe «nessun evento».
@@ -326,15 +328,20 @@ export default function CalendarPage() {
 
       {/* ── Status strip — running counts + load/error indicators. ──── */}
       <div className="flex items-center gap-3 px-1 text-[0.7353rem] font-mono uppercase tracking-[0.16em] text-muted-foreground">
+        <DatoFermo q={q} />
         {inAttesa ? (
           <span className="inline-flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 animate-spin" />
             Caricamento eventi…
           </span>
         ) : q.isError ? (
-          <span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
-            <AlertCircle className="h-3 w-3" />
-            Errore nel caricamento — riprovare
+          <span role="alert" className="inline-flex flex-wrap items-center gap-1.5 text-destructive">
+            <AlertCircle className="h-3 w-3" aria-hidden />
+            Errore nel caricamento
+            <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}
+              className="min-h-6 font-semibold uppercase underline underline-offset-2 disabled:opacity-50">
+              Riprova
+            </button>
           </span>
         ) : (
           <>

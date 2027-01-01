@@ -203,13 +203,20 @@ function Chiuse({ chiuse }: { chiuse: EtoroPosizione[] }) {
 /** I dati arrivano dalla PAGINA, che aspetta sia le posizioni manuali sia
  *  questo portafoglio prima di disegnare: una scheda che cambia altezza a dati
  *  arrivati sposterebbe tutto cio' che sta sotto (FA-106, gate CLS 0,1). */
-export function EtoroPortafoglioCard({ d, errore }: { d: EtoroPortafoglio | undefined; errore: boolean }) {
+export function EtoroPortafoglioCard({ d, errore, onRetry }: {
+  d: EtoroPortafoglio | undefined; errore: boolean; onRetry?: () => void;
+}) {
   const sync = useSincronizzaEtoro();
   if (errore || !d) {
     return (
       <Card>
-        <CardContent className="p-4 text-sm text-red-600 dark:text-red-400">
+        <CardContent className="flex flex-wrap items-center gap-x-3 p-4 text-sm text-red-600 dark:text-red-400">
           Portafoglio eToro non disponibile.
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="min-h-6 font-semibold underline underline-offset-2">
+              Riprova
+            </button>
+          )}
         </CardContent>
       </Card>
     );
