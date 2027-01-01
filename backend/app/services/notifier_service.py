@@ -21,6 +21,7 @@ positions and preferiti — see `promemoria_trimestrali_service`):
    `health_rollup.maybe_notify_transition` (which owns the state-change +
    6h-cooldown gating); same `telegram_notify_health` flag.
 """
+import html
 import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -166,6 +167,12 @@ def _fmt_price(value: Any) -> str:
         return f"{float(value):g}"
     except (TypeError, ValueError):
         return str(value)
+
+
+def _testo(grezzo: str) -> str:
+    """Un testo libero dentro un messaggio HTML: un «<» in un errore o in un
+    titolo di notizia fa rifiutare a Telegram il messaggio intero."""
+    return html.escape(grezzo, quote=False)
 
 
 def _truncate(text: str) -> str:
@@ -320,7 +327,7 @@ def _righe_novita(novita: list[Any]) -> list[str]:
     righe = [f"<b>Novità sui tuoi titoli ({len(novita)}):</b>"]
     for nv in novita[:NOVITA_TOP_N]:
         segno = _SEGNO_RILEVANZA.get(nv.rilevanza, "•")
-        righe.append(f"{segno} <b>{nv.ticker}</b> {nv.data.strftime('%d/%m')} — {nv.testo}")
+        righe.append(f"{segno} <b>{nv.ticker}</b> {nv.data.strftime('%d/%m')} — {_testo(nv.testo)}")
     if len(novita) > NOVITA_TOP_N:
         righe.append(f"... e altre {len(novita) - NOVITA_TOP_N}.")
     return righe
@@ -397,7 +404,7 @@ def _righe_brief(db: Session, oggi: date) -> list[str]:
         out.append("<b>Oggi</b>")
         for ev in eventi[:6]:
             ora = f" ({ev.release_time})" if getattr(ev, "release_time", None) else ""
-            out.append(f"• {ev.label}{ora}")
+            out.append(f"• {_testo(ev.label)}{ora}")
     return out
 
 
@@ -665,7 +672,7 @@ def notify_scan_failed(run_id: int, error_message: str | None) -> PushResult:
     lines = [
         f"❌ <b>Scan fallito</b> — run #{run_id}",
         "",
-        f"Errore: {detail}",
+        f"Errore: {_testo(detail)}",
         "",
         f"🔗 Dettagli: {settings.public_base_url}/health",
     ]
@@ -693,7 +700,7 @@ def notify_health_transition(overall: str, reasons: list[str]) -> bool:
     label = _HEALTH_STATE_LABEL.get(overall, overall)
     lines = [f"{emoji} <b>Salute piattaforma: {label}</b>", ""]
     for r in reasons[:_HEALTH_REASONS_TOP_N]:
-        lines.append(f"• {r}")
+        lines.append(f"• {_testo(r)}")
     if len(reasons) > _HEALTH_REASONS_TOP_N:
         lines.append(f"... e altri {len(reasons) - _HEALTH_REASONS_TOP_N} motivi.")
     lines.append("")
@@ -826,7 +833,7 @@ def notify_trimestrali(trimestrali: list[Any], domani: Any) -> PushResult:
     lines = [f"📅 <b>{titolo} sui tuoi titoli — {etichetta_data(domani)}</b>", ""]
     for t in trimestrali[:PUSH_TOP_N]:
         segno = _SEGNO_RILEVANZA.get(t.rilevanza, "•")
-        nome = f" {t.nome}" if t.nome else ""
+        nome = f" {_testo(t.nome)}" if t.nome else ""
         ora = ora_italiana(t.data, t.ora_utc)
         quando = f" — ore {ora} italiane" if ora else " — orario non comunicato"
         lines.append(f"{segno} <b>{t.ticker}</b>{nome}{quando}")

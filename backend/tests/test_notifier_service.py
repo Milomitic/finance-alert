@@ -589,3 +589,33 @@ def test_scan_runner_notify_crash_is_non_fatal(db: Session, monkeypatch: pytest.
         row = check.query(ScanRun).order_by(ScanRun.id.desc()).first()
         assert row.status == "failed"
         assert "original error" in (row.error_message or "")
+
+
+def test_i_testi_liberi_non_rompono_l_html_di_telegram(monkeypatch):
+    """Con parse_mode=HTML un «<» in un errore fa rifiutare il messaggio intero:
+    l'avviso di scansione fallita si perderebbe proprio quando serve."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    from app.services import notifier_service as ns
+
+    inviati: list[str] = []
+    monkeypatch.setattr(ns, "_telegram_enabled", lambda: True)
+    monkeypatch.setattr(ns, "_send_telegram", lambda testo, *, what: inviati.append(testo) or True)
+    monkeypatch.setattr(ns.settings, "telegram_notify_health", True)
+    monkeypatch.setattr(ns.settings, "telegram_push_per_signal", True)
+
+    ns.notify_scan_failed(1, "<class 'KeyError'> & altro")
+    ns.notify_health_transition("outage", ["latenza <2s & oltre"])
+    righe = ns._righe_novita([SimpleNamespace(
+        rilevanza="", ticker="ZZZ", data=date(2026, 3, 1), testo="Ricavi <attese> & guida")])
+    ns.notify_trimestrali(
+        [SimpleNamespace(rilevanza="", ticker="ZZZ", nome="A<B & C", data=date(2026, 3, 2), ora_utc=None)],
+        date(2026, 3, 2))
+
+    assert len(inviati) == 3
+    assert "&lt;class 'KeyError'&gt; &amp; altro" in inviati[0]
+    assert "latenza &lt;2s &amp; oltre" in inviati[1]
+    assert "Ricavi &lt;attese&gt; &amp; guida" in righe[1]
+    assert "A&lt;B &amp; C" in inviati[2]
+    assert "<b>" in inviati[0]  # il grassetto del messaggio resta
