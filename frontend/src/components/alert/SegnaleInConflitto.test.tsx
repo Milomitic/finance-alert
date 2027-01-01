@@ -38,11 +38,14 @@ describe("segnali in conflitto", () => {
     expect(screen.getByText("in conflitto")).toBeInTheDocument();
   });
 
-  it("la riga nomina il verso dell'altro e lo carica solo su richiesta", async () => {
-    monta(<RigaConflitto c={c} />);
+  it("la riga nomina il verso dell'altro e chiede di aprirlo al posto di questo", async () => {
+    const onApri = vi.fn();
+    monta(<RigaConflitto c={c} onApri={onApri} />);
     expect(screen.getByText(/segnale ribassista/)).toBeInTheDocument();
-    expect(api).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Apri l'altro" }));
-    expect(api.mock.calls.some((a) => String((a as unknown[])[0]).includes("/42"))).toBe(true);
+    expect(onApri).toHaveBeenCalledWith(42);
+    // Non carica niente da sé e non apre una seconda finestra.
+    expect(api).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

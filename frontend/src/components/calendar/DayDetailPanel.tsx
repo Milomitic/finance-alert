@@ -181,7 +181,10 @@ function DayDetailContent({
       role="region"
       aria-label={`Eventi del ${date}`}
       className={cn(
-        "flex h-full flex-col rounded-xl border bg-card shadow-sm",
+        "flex flex-col rounded-xl border bg-card shadow-sm",
+        // Nel foglio su telefono (FA-228) l'altezza e' quella del contenuto:
+        // `h-full` varrebbe tutto lo schermo, sotto la barra con la X.
+        chiudiProprio ? "h-full" : "sm:h-full",
         "min-h-0", // critical: lets the body scroll independently
       )}
     >

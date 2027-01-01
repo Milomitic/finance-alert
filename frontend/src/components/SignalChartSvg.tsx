@@ -258,31 +258,42 @@ export function SignalChartSvg({ bars, annotations, chain }: Props) {
       })}
 
       {/* date axis: vertical guides + labels at the numbered markers */}
-      {chain.map((step, i) => {
-        if (chainNum[i] == null) return null;
-        const idx = nearestIn(win, step.date);
-        if (idx == null) return null;
-        const x = cx(idx);
-        return (
-          <g key={`x-${i}`}>
-            <line x1={x} y1={PAD_T} x2={x} y2={H - PAD_B} stroke={GRID} strokeWidth={0.5} strokeDasharray="2 3" opacity={0.45} />
-            <text x={x} y={H - PAD_B + 13} textAnchor="middle" fontSize={corpo} fill="#64748b">
-              {dm(step.date)}
-            </text>
-          </g>
-        );
-      })}
+      {(() => {
+        const tappe = new Map<number, string>();
+        chain.forEach((step, i) => {
+          if (chainNum[i] == null) return;
+          const idx = nearestIn(win, step.date);
+          if (idx != null && !tappe.has(idx)) tappe.set(idx, step.date);
+        });
+        // Una data per candela, e solo se sta abbastanza lontana dall'ultima
+        // scritta: il corpo cresce sul telefono, quindi la soglia lo segue.
+        const ordinate = [...tappe].sort(([p], [q]) => p - q);
+        const scritte = ordinate.reduce<number[]>((tenute, [idx]) => {
+          const ultima = tenute.at(-1);
+          return ultima == null || cx(idx) - cx(ultima) >= 3.5 * corpo ? [...tenute, idx] : tenute;
+        }, []);
+        return ordinate.map(([idx, date]) => {
+          const x = cx(idx);
+          return (
+            <g key={`x-${idx}`}>
+              <line x1={x} y1={PAD_T} x2={x} y2={H - PAD_B} stroke={GRID} strokeWidth={0.5} strokeDasharray="2 3" opacity={0.45} />
+              {scritte.includes(idx) && (
+                <text x={x} y={H - PAD_B + 13} textAnchor="middle" fontSize={corpo} fill="hsl(var(--muted-foreground))">
+                  {dm(date)}
+                </text>
+              )}
+            </g>
+          );
+        });
+      })()}
 
-      {/* annotation levels + labels (right) */}
+      {/* annotation levels (the labels come after the candles) */}
       {levels.map((l, i) => {
         const st = LEVEL_STYLE[l.kind] ?? { stroke: GRID };
         const yy = y(l.price);
         return (
           <g key={`lvl-${i}`}>
             <line x1={PAD_L} y1={yy} x2={W - PAD_R} y2={yy} stroke={st.stroke} strokeWidth={1} strokeDasharray={st.dash} opacity={0.85} />
-            <text x={W - PAD_R} y={yy - 2} textAnchor="end" fontSize={corpo} fill={st.stroke}>
-              {l.label}
-            </text>
           </g>
         );
       })}
@@ -330,6 +341,24 @@ export function SignalChartSvg({ bars, annotations, chain }: Props) {
         <polyline points={shapePts} fill="none" stroke="#a855f7" strokeWidth={1.4} strokeDasharray="3 2" opacity={0.9} />
       )}
 
+      {/* level labels: sopra candele e medie, o il contorno non le stacca. */}
+      {levels.map((l, i) => {
+        const st = LEVEL_STYLE[l.kind] ?? { stroke: GRID };
+        const yy = y(l.price);
+        return (
+          <g key={`lvt-${i}`}>
+            <text
+              x={W - PAD_R} y={yy - 2} textAnchor="end" fontSize={corpo} fill={st.stroke}
+              {...(l.kind === "stop" ? { paintOrder: "stroke", stroke: "hsl(var(--background))", strokeWidth: 3 } : {})}
+            >
+              {/* Lo stop del piano e' un altro prezzo (FA-228): questa linea
+                  e' l'invalidazione, anche sui segnali salvati col nome vecchio. */}
+              {l.kind === "stop" ? "Invalidazione" : l.label}
+            </text>
+          </g>
+        );
+      })}
+
       {/* numbered markers (technical steps only). Markers that resolve to
           the SAME candle (e.g. a break + same-bar confirmation) are fanned
           upward by a fixed step so they never hide one another. */}
@@ -356,7 +385,7 @@ export function SignalChartSvg({ bars, annotations, chain }: Props) {
           }
           return (
             <g key={`mk-${k}`}>
-              <line x1={d.x} y1={my} x2={d.x} y2={anchorY} stroke="#0f172a" strokeWidth={0.75} opacity={0.5} />
+              <line x1={d.x} y1={my} x2={d.x} y2={anchorY} stroke="hsl(var(--foreground))" strokeWidth={0.75} opacity={0.5} />
               <circle cx={d.x} cy={my} r={8} fill="#0f172a" stroke="#fff" strokeWidth={1} />
               <text x={d.x} y={my + 3} textAnchor="middle" fontSize={corpo} fill="#fff" fontWeight="bold">
                 {d.num}
@@ -374,13 +403,13 @@ export function SignalChartSvg({ bars, annotations, chain }: Props) {
           const price = lo + (1 - (hy - PAD_T) / innerH) * range;
           return (
             <g>
-              <line x1={bx} y1={PAD_T} x2={bx} y2={H - PAD_B} stroke="#475569" strokeWidth={0.6} strokeDasharray="3 2" opacity={0.75} />
-              <line x1={PAD_L} y1={hy} x2={W - PAD_R} y2={hy} stroke="#475569" strokeWidth={0.6} strokeDasharray="3 2" opacity={0.75} />
-              <circle cx={bx} cy={y(win[bi].close)} r={2.5} fill="#0f172a" stroke="#fff" strokeWidth={1} />
-              <rect x={0} y={hy - 7} width={PAD_L - 3} height={14} rx={2} fill="#0f172a" />
-              <text x={PAD_L - 5} y={hy + 3} textAnchor="end" fontSize={corpo} fill="#fff">{priceLabel(price)}</text>
-              <rect x={bx - 19} y={H - PAD_B + 2} width={38} height={13} rx={2} fill="#0f172a" />
-              <text x={bx} y={H - PAD_B + 11} textAnchor="middle" fontSize={corpo} fill="#fff">{dm(win[bi].date)}</text>
+              <line x1={bx} y1={PAD_T} x2={bx} y2={H - PAD_B} stroke="hsl(var(--muted-foreground))" strokeWidth={0.6} strokeDasharray="3 2" />
+              <line x1={PAD_L} y1={hy} x2={W - PAD_R} y2={hy} stroke="hsl(var(--muted-foreground))" strokeWidth={0.6} strokeDasharray="3 2" />
+              <circle cx={bx} cy={y(win[bi].close)} r={2.5} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={1} />
+              <rect x={0} y={hy - 7} width={PAD_L - 3} height={14} rx={2} fill="hsl(var(--foreground))" />
+              <text x={PAD_L - 5} y={hy + 3} textAnchor="end" fontSize={corpo} fill="hsl(var(--background))">{priceLabel(price)}</text>
+              <rect x={bx - 19} y={H - PAD_B + 2} width={38} height={13} rx={2} fill="hsl(var(--foreground))" />
+              <text x={bx} y={H - PAD_B + 11} textAnchor="middle" fontSize={corpo} fill="hsl(var(--background))">{dm(win[bi].date)}</text>
             </g>
           );
         })()}

@@ -230,6 +230,13 @@ export function formatR(v: number): string {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}R`;
 }
 
+/** L'escursione contraria: una grandezza positiva nei dati, a schermo col
+ *  segno meno come ogni movimento contro (FA-228). Zero non ha segno. */
+export function formatContro(v: number): string {
+  const n = Math.abs(v).toFixed(1);
+  return n === "0.0" ? "0.0R" : `−${n}R`;
+}
+
 /** Il P/L della posizione alla chiusura, in PERCENTUALE del prezzo d'ingresso.
  *
  *  `r_multiple × r / entry`: R e' la distanza dello stop in prezzo, e

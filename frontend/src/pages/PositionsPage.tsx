@@ -1,5 +1,4 @@
 import { Archive, Bell, Briefcase, Loader2 } from "lucide-react";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { Position } from "@/api/types";
@@ -19,7 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAlert } from "@/hooks/useAlerts";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import {
   useDeletePosition,
   usePositions,
@@ -209,8 +208,7 @@ export default function PositionsPage() {
   const remove = useDeletePosition();
   // Il segnale da mostrare, per id. La lista alert e paginata e non serve a
   // niente qui: questo id puo essere di mesi fa. `useAlert` lo prende da solo.
-  const [signalId, setSignalId] = useState<number | null>(null);
-  const signal = useAlert(signalId);
+  const segnale = useSegnaleAperto();
 
   const all = q.data ?? [];
   const open = all.filter((p) => p.closed_at == null);
@@ -291,8 +289,8 @@ export default function PositionsPage() {
                           <TableCell className={TITOLO_FISSO}>
                             <TickerCell
                               p={p}
-                              onOpenSignal={setSignalId}
-                              pending={signal.isFetching && signalId === p.alert_id}
+                              onOpenSignal={segnale.apri}
+                              pending={segnale.inAttesa && segnale.id === p.alert_id}
                             />
                           </TableCell>
                           <TableCell>
@@ -372,8 +370,8 @@ export default function PositionsPage() {
                                 e il chip di uscita la risponde gia. */}
                             <TickerCell
                               p={p}
-                              onOpenSignal={setSignalId}
-                              pending={signal.isFetching && signalId === p.alert_id}
+                              onOpenSignal={segnale.apri}
+                              pending={segnale.inAttesa && segnale.id === p.alert_id}
                             />
                           </TableCell>
                           <TableCell>
@@ -417,14 +415,11 @@ export default function PositionsPage() {
 
       {/* Il diario delle chiuse (FA-128). In fondo: arriva con una chiamata sua,
           e da qui non sposta niente quando arriva. */}
-      {!inAttesa && etoroQ.data?.configurato && <DiarioEtoroCard onApriSegnale={setSignalId} />}
+      {!inAttesa && etoroQ.data?.configurato && <DiarioEtoroCard onApriSegnale={segnale.apri} />}
 
       {/* Lo stesso dialogo della pagina Segnali, con dentro `TrackTradeForm`:
           il componente da cui questa posizione e nata. */}
-      <AlertDetailDialog
-        alert={signal.data ?? null}
-        onClose={() => setSignalId(null)}
-      />
+      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
     </div>
   );
 }

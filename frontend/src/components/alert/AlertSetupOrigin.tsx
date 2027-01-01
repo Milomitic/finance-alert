@@ -19,14 +19,7 @@ import { conversionBarNote } from "@/lib/setupTimeline";
  * ⚠️ E porta agli Esiti dei setup, filtrati su questo titolo, invece di elencare qui
  * gli altri episodi: la scheda setup rimossa dal dettaglio titolo non torna,
  * e «In formazione» resta il luogo dove si confrontano le attese. */
-export function AlertSetupOrigin({
-  alert,
-  onNavigate,
-}: {
-  alert: Alert;
-  /** Chiamata seguendo il collegamento: il dialogo che la ospita si chiude. */
-  onNavigate?: () => void;
-}) {
+export function AlertSetupOrigin({ alert }: { alert: Alert }) {
   const o = alert.setup_origin;
   if (!o) return null;
   const dal = new Date(o.first_seen_at).toLocaleDateString("it-IT", {
@@ -63,7 +56,6 @@ export function AlertSetupOrigin({
         {alert.ticker && (
           <Link
             to={`/alerts?vista=esiti&esiti=setup&ticker=${encodeURIComponent(alert.ticker)}`}
-            onClick={onNavigate}
             className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
           >
             Gli esiti dei setup di {alert.ticker}

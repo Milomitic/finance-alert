@@ -1,5 +1,4 @@
 import { Layers, Target, X, Zap } from "lucide-react";
-import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import type { PlanOutcomeSummary } from "@/api/planOutcomes";
@@ -15,13 +14,13 @@ import { QueryError } from "@/components/ui/query-error";
 import { DatoFermo } from "@/components/ui/dato-fermo";
 import { statoStabile } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
-import { useAlert } from "@/hooks/useAlerts";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import { useColumnVisibility } from "@/hooks/useColumnVisibility";
 import { ESITI_PER_PAGINA, usePlanOutcomes } from "@/hooks/usePlanOutcomes";
 import {
   COLONNE_ESITI_NASCONDIBILI, ordineDa, versoIniziale, type OrdineEsiti,
 } from "@/lib/colonneEsiti";
-import { ESITO_META, formatR } from "@/lib/planOutcome";
+import { ESITO_META, formatContro, formatR } from "@/lib/planOutcome";
 import { detectorLabel } from "@/lib/setupGrouping";
 import { Segmentato as SceltaSegmentata } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
@@ -184,7 +183,7 @@ function Misure({ s }: { s: PlanOutcomeSummary }) {
     },
     {
       label: "Escursione avversa sui vinti",
-      value: s.mae_r_on_wins === null ? "—" : formatR(s.mae_r_on_wins),
+      value: s.mae_r_on_wins === null ? "—" : formatContro(s.mae_r_on_wins),
       hint: "mediana · quanto sono andati contro prima di pagare",
       note: "Se i piani vinti vanno poco contro, lo stop può stringersi. È un ingresso continuo, quindi con molta più informazione per osservazione di un sì/no.",
     },
@@ -218,8 +217,7 @@ export function OutcomesView() {
   const paginaUrl = Number(params.get("pagina"));
   const offset =
     Number.isInteger(paginaUrl) && paginaUrl > 1 ? (paginaUrl - 1) * ESITI_PER_PAGINA : 0;
-  const [signalId, setSignalId] = useState<number | null>(null);
-  const signal = useAlert(signalId);
+  const segnale = useSegnaleAperto();
   // L'ordinamento vive nell'URL come i filtri, cosi' un link lo porta con se'.
   // Assente = la chiusura piu' recente prima, cioe' l'ordine del server.
   const ordina = ordineDa(params.get("ordina"));
@@ -458,7 +456,7 @@ export function OutcomesView() {
             ) : (
               <SignalOutcomeList
                 righe={righe}
-                onApriSegnale={setSignalId}
+                onApriSegnale={segnale.apri}
                 ordine={
                   ordina
                     ? { colonna: ordina, verso: direzione }
@@ -511,7 +509,7 @@ export function OutcomesView() {
 
           {/* Il terzo anello della catena: da un esito si torna al segnale, e
               dal segnale alla posizione. */}
-          <AlertDetailDialog alert={signal.data ?? null} onClose={() => setSignalId(null)} />
+          <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
         </>
       )}
     </div>

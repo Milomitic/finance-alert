@@ -478,7 +478,7 @@ export default function StocksBrowserPage() {
             Filtri{conteggiFiltri(state).totale + (q.trim() ? 1 : 0) > 0 ? ` (${conteggiFiltri(state).totale + (q.trim() ? 1 : 0)})` : ""}
           </Button>
           <Dialog open={filtriAperti} onOpenChange={setFiltriAperti}>
-            <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto p-0">
+            <DialogContent pienoSuTelefono titoloFisso="Filtri" className="gap-0 p-0">
               <DialogTitle className="sr-only">Filtri dello screener</DialogTitle>
           <StockFiltersCard
             state={state}

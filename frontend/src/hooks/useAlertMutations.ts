@@ -21,6 +21,8 @@ export function usePatchAlert() {
     onSuccess: (_data, vars) => {
       toast.success(vars.archived ? "Segnale archiviato" : "Segnale ripristinato");
       qc.invalidateQueries({ queryKey: ["alerts"] });
+      // Il dettaglio per id: lo rilegge il segnale nell'indirizzo (FA-228).
+      qc.invalidateQueries({ queryKey: ["alert"] });
     },
     onError: (err) =>
       toast.error(describeError(err, "Errore aggiornamento segnale")),
@@ -37,6 +39,8 @@ export function useBulkAlerts() {
     onSuccess: (data) => {
       toast.success(`${data.affected} segnali aggiornati`);
       qc.invalidateQueries({ queryKey: ["alerts"] });
+      // Il dettaglio per id: lo rilegge il segnale nell'indirizzo (FA-228).
+      qc.invalidateQueries({ queryKey: ["alert"] });
     },
   });
 }

@@ -13,7 +13,7 @@ import { statoStabile } from "@/lib/query-client";
 import { SectionTitle } from "@/components/ui/section-title";
 import SetupDetectorStats from "@/components/setups/SetupDetectorStats";
 import { SetupOutcomeList } from "@/components/setups/SetupOutcomeList";
-import { useAlert } from "@/hooks/useAlerts";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import { SETUP_PER_PAGINA, useSetups, type Setup, type SetupStats } from "@/hooks/useSetups";
 import { detectorLabel, groupByCondition, type SetupSortKey } from "@/lib/setupGrouping";
 import { cn } from "@/lib/utils";
@@ -336,8 +336,7 @@ export function SetupsView({ vista }: SetupsViewProps) {
   // Il segnale in cui un setup e scattato. Per id, non per ricerca nella lista
   // alert: quella e paginata, e un setto convertito ad agosto non e in nessuna
   // pagina che si stia guardando.
-  const [signalId, setSignalId] = useState<number | null>(null);
-  const signal = useAlert(signalId);
+  const segnale = useSegnaleAperto();
   // ⚠️ La pagina corrente. Ogni controllo che cambia il PERIMETRO la riporta a
   // zero (vedi `cambia`): restare alla pagina 4 dopo aver cambiato filtro
   // mostrerebbe una fetta di mezzo di una popolazione diversa, senza che niente
@@ -578,8 +577,8 @@ export function SetupsView({ vista }: SetupsViewProps) {
         ) : view === "closed" ? (
           <SetupOutcomeList
             setups={all}
-            onOpenSignal={setSignalId}
-            pendingAlertId={signal.isFetching ? signalId : null}
+            onOpenSignal={segnale.apri}
+            pendingAlertId={segnale.inAttesa ? segnale.id : null}
           />
         ) : (
           <div className="space-y-3">
@@ -629,10 +628,7 @@ export function SetupsView({ vista }: SetupsViewProps) {
       {/* Il terzo anello: setup → segnale → posizione. Lo stesso dialogo che
           la pagina Segnali e la pagina Posizioni aprono, e che contiene
           `TrackTradeForm`, cioe il modo in cui un segnale diventa posizione. */}
-      <AlertDetailDialog
-        alert={signal.data ?? null}
-        onClose={() => setSignalId(null)}
-      />
+      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
     </div>
   );
 }

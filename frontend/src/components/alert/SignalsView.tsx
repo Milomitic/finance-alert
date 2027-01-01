@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { alerts as alertsApi, type AlertListParams } from "@/api/alerts";
-import type { Alert } from "@/api/types";
 import { AlertDetailDialog } from "@/components/AlertDetailDialog";
 import { SignalStatsSection } from "@/components/alert/SignalStatsSection";
 import { AlertFilters } from "@/components/AlertFilters";
 import { AlertsInsightCard } from "@/components/AlertsInsightCard";
 import { AlertsTable } from "@/components/AlertsTable";
 import { ElencoSegnaliCompatto } from "@/components/alert/ElencoSegnaliCompatto";
+import { useSegnaleAperto } from "@/hooks/useSegnaleAperto";
 import { useIsPhone } from "@/hooks/useMediaQuery";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +52,7 @@ export function SignalsView() {
     return Number.isInteger(p) && p > 1 ? p - 1 : 0;
   });
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [openDetail, setOpenDetail] = useState<Alert | null>(null);
+  const segnale = useSegnaleAperto();
   const [sortBy, setSortBy] = useState(
     // Same reasoning as probability_min above: sorting by Probabilità ordered
     // rows by DETECTOR (the value is a per-detector constant), so the sort was
@@ -83,7 +83,10 @@ export function SignalsView() {
     // senza doverli dichiarare.
     setSearchParams(
       (correnti) => searchFromState(filters, page, sortBy, sortDir, correnti),
-      { replace: true },
+      // Lo stato della voce resta (FA-228): dice se la X del segnale aperto
+      // puo' tornare indietro. Letto dalla cronologia, non dipendenza: a ogni
+      // lettura e' una copia nuova e l'effetto girerebbe in tondo.
+      { replace: true, state: window.history.state?.usr },
     );
   }, [filters, page, sortBy, sortDir, setSearchParams]);
 
@@ -317,7 +320,7 @@ export function SignalsView() {
           ) : isPhone ? (
             <ElencoSegnaliCompatto
               alerts={items}
-              onRowClick={setOpenDetail}
+              onRowClick={segnale.apri}
               q={filters.q ?? ""}
               onQueryChange={cambiaRicerca}
               vuoto={vuotoSegnali}
@@ -328,7 +331,7 @@ export function SignalsView() {
               selectedIds={selectedIds}
               onSelect={onSelect}
               onSelectAll={onSelectAll}
-              onRowClick={setOpenDetail}
+              onRowClick={segnale.apri}
               q={filters.q ?? ""}
               vuoto={vuotoSegnali}
               onQueryChange={cambiaRicerca}
@@ -370,7 +373,7 @@ export function SignalsView() {
       </div>
       )}
 
-      <AlertDetailDialog alert={openDetail} onClose={() => setOpenDetail(null)} />
+      <AlertDetailDialog alert={segnale.alert} onClose={segnale.chiudi} onLascia={segnale.lascia} onApriAltro={segnale.sostituisci} />
     </div>
   );
 }
