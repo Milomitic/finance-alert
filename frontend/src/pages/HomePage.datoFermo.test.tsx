@@ -42,7 +42,13 @@ vi.mock("@/components/dashboard/MarketTickerTape", () => ({ MarketTickerTape: vu
 vi.mock("@/components/dashboard/MarketPulseJumbotron", () => ({
   MarketPulseJumbotron: ({ global }: { global?: unknown }) => <p>{global ? "mercato presente" : "mercato assente"}</p>,
 }));
-vi.mock("@/components/dashboard/AnalystActionsCard", () => ({ AnalystActionsCard: vuoto }));
+const analisti = vi.hoisted(() => ({ rotti: false }));
+vi.mock("@/components/dashboard/AnalystActionsCard", () => ({
+  AnalystActionsCard: () => {
+    if (analisti.rotti) throw new Error("risposta malformata");
+    return null;
+  },
+}));
 vi.mock("@/components/dashboard/ScanHeaderButton", () => ({ ScanHeaderButton: vuoto }));
 vi.mock("@/components/dashboard/TopMoversCard", () => ({ TopMoversCard: vuoto }));
 vi.mock("@/components/dashboard/TopPicksCard", () => ({ TopPicksCard: vuoto }));
@@ -158,6 +164,23 @@ describe("il conto lasciato passare dal cancello (FA-249)", () => {
       expect(await screen.findByText("conto fermo")).toBeInTheDocument();
     } finally {
       vecchie.ferme = [];
+    }
+  });
+});
+
+describe("una scheda che lancia (FA-249)", () => {
+  it("non porta via la home", async () => {
+    stato.mercato = { data: buono, isLoading: false, isError: false, refetch: () => undefined };
+    const spia = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    analisti.rotti = true;
+    try {
+      monta();
+      expect(await screen.findByText("Questa scheda non si è caricata.")).toBeInTheDocument();
+      expect(document.querySelector("h1")).toHaveTextContent("Dashboard");
+      expect(screen.getByText("mercato presente")).toBeInTheDocument();
+    } finally {
+      analisti.rotti = false;
+      spia.mockRestore();
     }
   });
 });

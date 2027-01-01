@@ -42,6 +42,7 @@ import { contoAtteso, ricordaConto } from "@/lib/contoAtteso";
 import { Button } from "@/components/ui/button";
 import { CancelloFreschezza } from "@/components/dashboard/CancelloFreschezza";
 import { useFerme, useScadute } from "@/lib/scadute";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── Per-row skeletons ─────────────────────────────────────────────────── */
 /* Each market-driven row has its own skeleton that mirrors the loaded
@@ -252,7 +253,7 @@ function HomePageContent() {
       {contoVecchio && (riservaConto || conto) ? (
         <ContoEtoroScheletro />
       ) : conto ? (
-        <ContoEtoroHero v={etoro.isRefetchError || contoFermo ? { ...conto, in_ritardo: true } : conto} />
+        <ConfineScheda><ContoEtoroHero v={etoro.isRefetchError || contoFermo ? { ...conto, in_ritardo: true } : conto} /></ConfineScheda>
       ) : riservaConto && fallitaSenzaDati(etoro) ? (
         <ContoEtoroErrore errore={etoro.error} inCorso={etoro.isFetching} onRiprova={() => etoro.refetch()} />
       ) : etoro.isLoading && riservaConto ? (
@@ -260,7 +261,7 @@ function HomePageContent() {
       ) : null}
       {/* Che cosa e' cambiato dall'ultima visita: il cruscotto si apre ~17
           volte al giorno, e lo stato e' quasi tutto gia' visto. Altezza fissa. */}
-      <DallUltimaVisitaStrip />
+      <ConfineScheda muto><DallUltimaVisitaStrip /></ConfineScheda>
       {/* Preferiti e recenti (FA-112): il gesto piu' frequente dell'app e'
           aprire un titolo, e da qui e' un clic. Una riga di altezza fissa. */}
       <PreferitiStrip />
@@ -269,7 +270,7 @@ function HomePageContent() {
           e quando stava sopra spingeva giu' questa scheda mentre caricava (CLS
           0,36 nel gate mobile). Cosi' le sezioni personali stanno insieme
           (C-04) e la crescita dei segnali sposta solo cio' che e' sotto la piega. */}
-      <SuiTuoiTitoliCard />
+      <ConfineScheda><SuiTuoiTitoliCard /></ConfineScheda>
       {/* Market-driven rows: each renders its own skeleton while the
           market summary is still in flight (the inline field guards
           double as the TS narrowing — past the validation above a
@@ -319,12 +320,14 @@ function HomePageContent() {
           the whole point of moving Segnali up was to make the page shorter. */}
       {summaryData ? (
         <div className="md:h-[520px] row-full:h-[420px]">
-          <AlertsCompactPanel
+          <ConfineScheda>
+<AlertsCompactPanel
             topStocks={summaryData.top_stocks_30d}
             recentAlerts={summaryData.recent_alerts}
             alertsLast24h={summaryData.kpis.alerts_last_24h}
             alertsPrev24h={summaryData.kpis.alerts_prev_24h}
           />
+          </ConfineScheda>
         </div>
       ) : segnaliVecchi || (summary.isLoading && !summary.errorUpdateCount) ? (
         <AlertsPanelSkeleton />
@@ -440,10 +443,10 @@ function HomePageContent() {
         <div className="grid gap-3 md:grid-cols-2 dense-3:grid-cols-[19fr_19fr_12fr] items-stretch [&>*]:min-w-0">
           {/* Ancora del rimando «Tutti i movers» del battito (C-02). */}
           <div id="movers" className="min-w-0 scroll-mt-20">
-            <TopMoversCard movers={mercato.movers} computedAt={mercato.computed_at} layout="stacked" />
+            <ConfineScheda><TopMoversCard movers={mercato.movers} computedAt={mercato.computed_at} layout="stacked" /></ConfineScheda>
           </div>
           <div className="min-w-0">
-            <LiveVolumeMoversCard movers={mercato.movers} computedAt={mercato.computed_at} />
+            <ConfineScheda><LiveVolumeMoversCard movers={mercato.movers} computedAt={mercato.computed_at} /></ConfineScheda>
           </div>
           <div className="min-w-0 md:col-span-2 dense-3:col-span-1">
             <MarketEventsRail movers={mercato.movers} />
@@ -524,10 +527,10 @@ function HomePageContent() {
             height here would crush the rows (text overlap). dense-3+: fills
             the row height as before. */}
         <div className="dense-3:h-full dense-3:min-h-0">
-          <TopPicksCard />
+          <ConfineScheda><TopPicksCard /></ConfineScheda>
         </div>
         <div className="lg:h-[420px] dense-3:h-full dense-3:min-h-0">
-          <AnalystActionsCard />
+          <ConfineScheda><AnalystActionsCard /></ConfineScheda>
         </div>
       </div>
       {/* I fondi in una riga loro (2026-11-22): cosa detengono in tanti e cosa
@@ -536,10 +539,10 @@ function HomePageContent() {
           sotto-colonne da ~150px, dove il ticker sparisce. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 [&>*]:min-w-0">
         <div className="lg:h-[420px]">
-          <SuperinvestorPicksCard />
+          <ConfineScheda><SuperinvestorPicksCard /></ConfineScheda>
         </div>
         <div className="lg:h-[420px]">
-          <OperazioniFondiCard />
+          <ConfineScheda><OperazioniFondiCard /></ConfineScheda>
         </div>
       </div>
     </div>

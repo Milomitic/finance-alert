@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 
 import { fetchDegradedSources } from "@/api/platformHealth";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── La sorgente degradata, detta dove il dato si consuma ────────────────
  *
@@ -28,7 +29,12 @@ const RUOLO: Record<string, string> = {
   scheduled: "fonte pianificata",
 };
 
-export function SourceDegradedNote({ op, className }: { op: string; className?: string }) {
+export function SourceDegradedNote(props: { op: string; className?: string }) {
+  // Una nota di contorno non abbatte la scheda che spiega (FA-249).
+  return <ConfineScheda muto><Nota {...props} /></ConfineScheda>;
+}
+
+function Nota({ op, className }: { op: string; className?: string }) {
   const q = useQuery({
     queryKey: ["platform", "source-health", op],
     queryFn: ({ signal }) => fetchDegradedSources(op, signal),
