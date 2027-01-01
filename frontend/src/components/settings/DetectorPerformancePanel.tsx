@@ -17,6 +17,8 @@ import { HintLabel } from "@/components/ui/info-hint";
 import { cellTone } from "@/lib/detectorPerformance";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { STATO_VUOTO } from "@/lib/stati";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 /* ─── DetectorPerformancePanel — esplora esiti per detector ─────────────── *
  *
@@ -34,7 +36,7 @@ import { STATO_VUOTO } from "@/lib/stati";
  */
 export function DetectorPerformancePanel() {
   const [open, setOpen] = useState(false);
-  const q = useDetectorPerformance(open);
+  const q = statoStabile(useDetectorPerformance(open));
   const data = q.data;
 
   return (
@@ -69,9 +71,7 @@ export function DetectorPerformancePanel() {
                 Aggrego gli esiti maturati…
               </div>
             ) : q.isError ? (
-              <div className="py-6 text-center text-sm text-rose-700 dark:text-rose-400">
-                Errore nel caricamento degli esiti — riprova più tardi.
-              </div>
+              <QueryError className="py-6 text-center" message="degli esiti" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
             ) : !data || data.meta.total_rows === 0 ? (
               <div className={STATO_VUOTO}>
                 Nessun esito maturato nel warehouse: si popola a fine scan man

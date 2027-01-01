@@ -8,6 +8,8 @@ import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { formatCompactMoney, formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { FondamentaliNonCaricati } from "@/components/stock/FondamentaliNonCaricati";
+import { statoStabile } from "@/lib/query-client";
 
 interface Props {
   ticker: string;
@@ -878,7 +880,7 @@ function RowItem({ row }: { row: Row }) {
 }
 
 export function MicroDataCard({ ticker, stock, kpis, seduta = null }: Props) {
-  const q = useStockFundamentals(ticker);
+  const q = statoStabile(useStockFundamentals(ticker));
 
   const snapshotRows: Row[] =
     stock && kpis ? buildSnapshotRows(stock, kpis, q.data?.currency ?? stock.currency, seduta) : [];
@@ -901,6 +903,23 @@ export function MicroDataCard({ ticker, stock, kpis, seduta = null }: Props) {
             </div>
           )}
           <div className="flex-1 mt-2 animate-pulse bg-muted/40 rounded" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <Card className="h-full overflow-hidden flex flex-col">
+        <CardContent className="p-4 h-full flex flex-col min-h-0 overflow-y-auto">
+          <SectionTitle icon={Coins} label="Valuation & Quality" className="mb-2" />
+          {/* Le righe che vengono dal titolo, non dai fondamentali, restano. */}
+          {snapshotRows.length > 0 && (
+            <div className="flex flex-col">
+              {snapshotRows.map((r) => <RowItem key={r.label} row={r} />)}
+            </div>
+          )}
+          <FondamentaliNonCaricati errore={q.error} />
         </CardContent>
       </Card>
     );

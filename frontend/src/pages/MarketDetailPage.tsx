@@ -47,6 +47,9 @@ import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { QueryError } from "@/components/ui/query-error";
 import { DatoFermo } from "@/components/ui/dato-fermo";
 import { fallitaSenzaDati } from "@/lib/query-client";
+import { ApiError } from "@/api/client";
+import { useErrore404 } from "@/hooks/useErrore404";
+import { PaginaNonCaricata } from "@/components/ui/pagina-non-caricata";
 
 /* ─── Per-symbol icon overrides ──────────────────────────────────────────
  *
@@ -110,6 +113,11 @@ export default function MarketDetailPage() {
   const decoded = decodeURIComponent(symbol);
   const q = useMarketDetail(decoded, range);
   const d = useUltimoBuono(decoded, q.data, q.isPlaceholderData);
+  // 404 ha due significati: simbolo sconosciuto, o seguito ma senza dati
+  // perche' Yahoo non risponde. Solo il primo e' «non c'e'».
+  const mancante = useErrore404(decoded, q.error);
+  const assente = mancante?.detail === "Unknown market symbol";
+  const senzaDati = mancante != null && !assente;
   // Anche durante un nuovo tentativo della durata fallita, come nella scheda titolo.
   const graficoFallito = (q.isError && q.data === undefined)
     || (Boolean(q.isPlaceholderData) && (q.errorUpdateCount ?? 0) > 0);
@@ -133,12 +141,13 @@ export default function MarketDetailPage() {
 
   if (!d && (fallitaSenzaDati(q) || !q.isLoading)) {
     return (
-      <Card>
-        <CardContent className="p-6">
-          <QueryError message={`di ${decoded}: verifica che sia fra gli strumenti di mercato seguiti`}
-            errore={q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching} />
-        </CardContent>
-      </Card>
+      <PaginaNonCaricata
+        ritorno={{ a: "/markets", testo: "Mercati" }}
+        assente={assente ? `${decoded} non è fra gli strumenti di mercato seguiti.` : null}
+        cerca="Torna ai mercati"
+        cosa={`di ${decoded}`}
+        errore={senzaDati ? new ApiError(503, mancante.detail) : q.error} onRetry={() => q.refetch()} isRetrying={q.isFetching}
+      />
     );
   }
 

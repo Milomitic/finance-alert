@@ -75,6 +75,8 @@ import { useTitoloScheda } from "@/hooks/useTitoloScheda";
 import { QueryError } from "@/components/ui/query-error";
 import { DatoFermo } from "@/components/ui/dato-fermo";
 import { Button } from "@/components/ui/button";
+import { useErrore404 } from "@/hooks/useErrore404";
+import { PaginaNonCaricata } from "@/components/ui/pagina-non-caricata";
 
 /** Soglia «oltre il Full HD», in pixel.
  *
@@ -343,6 +345,7 @@ export default function StockDetailPage() {
   // sidebar of context cards) under a sticky header.
   // FA-226: nuovo tentativo senza dati = di nuovo «pending»; il riquadro
   // d'errore resta finche' non arriva qualcosa.
+  const assente = useErrore404(ticker ?? "", detail.error);
   const giaFallita = !dati && (detail.isError || (detail.errorUpdateCount ?? 0) > 0);
   if (detail.isLoading && !dati && !giaFallita) {
     return (
@@ -376,12 +379,13 @@ export default function StockDetailPage() {
 
   if (!dati) {
     return (
-      <Card>
-        <CardContent className="p-6">
-          <QueryError message={`di ${ticker.toUpperCase()}: verifica che sia in catalogo`}
-            errore={detail.error} onRetry={() => detail.refetch()} isRetrying={detail.isFetching} />
-        </CardContent>
-      </Card>
+      <PaginaNonCaricata
+        ritorno={{ a: "/stocks", testo: "Screener" }}
+        assente={assente ? `${ticker.toUpperCase()} non è in catalogo.` : null}
+        cerca="Cerca nello screener"
+        cosa={`di ${ticker.toUpperCase()}`}
+        errore={detail.error} onRetry={() => detail.refetch()} isRetrying={detail.isFetching}
+      />
     );
   }
 

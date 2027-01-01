@@ -10,6 +10,8 @@ import { usePlanPerformance } from "@/hooks/usePlanPerformance";
 import { expectancyInterval, expectancyLabel, formatRSegnato, verdictTone } from "@/lib/planPerformance";
 import { cn } from "@/lib/utils";
 import { STATO_VUOTO } from "@/lib/stati";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 /* ─── PlanPerformancePanel — il piano avrebbe pagato? ────────────────────── *
  *
@@ -40,7 +42,7 @@ const TESTO_APERTI =
 
 export function PlanPerformancePanel() {
   const [aperto, setAperto] = useState(false);
-  const q = usePlanPerformance(aperto);
+  const q = statoStabile(usePlanPerformance(aperto));
 
   return (
     <Card>
@@ -80,12 +82,7 @@ export function PlanPerformancePanel() {
                 Calcolo in corso…
               </div>
             ) : q.isError ? (
-              /* `red` e non `rose`: qui è un GUASTO, non una direzione di
-                 mercato. È la regola di palette del progetto — rose/emerald
-                 dicono su/giù, red/green dicono rotto/a posto. */
-              <div className="py-6 text-center text-sm text-red-700 dark:text-red-400">
-                Non è stato possibile leggere il magazzino dei piani.
-              </div>
+              <QueryError className="py-6 text-center" message="dei piani" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
             ) : q.data ? (
               <Contenuto dati={q.data} />
             ) : null}

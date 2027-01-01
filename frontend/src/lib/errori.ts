@@ -19,6 +19,9 @@ export function messaggioErrore(e: unknown): string | null {
     if (e.status >= 400) return "La richiesta non è valida.";
     return null;
   }
+  if (e instanceof Error || e instanceof DOMException) {
+    if (e.name === "TimeoutError") return "Il server non risponde.";
+  }
   if (e instanceof TypeError || (e instanceof Error && /fetch|network/i.test(e.message))) {
     return "Connessione assente o interrotta.";
   }

@@ -79,8 +79,16 @@ it("se Yahoo fallisce la colonna dice «—», le altre restano", () => {
 });
 
 it("senza nessun dato lo dice", () => {
+  stato.giorn = { data: { ticker: "AAPL", items: [] }, isLoading: false, isError: false };
+  stato.intra = { data: { ticker: "AAPL", items: [] }, isLoading: false, isError: false };
+  monta();
+  expect(screen.getByText("Dati tecnici non disponibili.")).toBeTruthy();
+});
+
+it("due richieste fallite sono un errore, non un'assenza (FA-249)", () => {
   stato.giorn = { isLoading: false, isError: true };
   stato.intra = { isLoading: false, isError: true };
   monta();
-  expect(screen.getByText("Dati tecnici non disponibili.")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("degli indicatori");
+  expect(screen.queryByText("Dati tecnici non disponibili.")).toBeNull();
 });

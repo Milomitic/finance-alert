@@ -32,7 +32,8 @@ import { CONFIDENZA_BASSA } from "@/lib/confidenza";
 import { formatCompactMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
-import { STATO_VUOTO_PICCOLO } from "@/lib/stati";
+import { QueryError } from "@/components/ui/query-error";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── Component label map ───────────────────────────────────────────────── */
 /* Pretty names + 1-line descriptions for the 43 components emitted by the
@@ -686,7 +687,7 @@ function CardShell({
 /* ─── Main component ────────────────────────────────────────────────────── */
 
 export function StockScoreCard({ ticker }: Props) {
-  const { data, isLoading, isError, noScoreYet, recompute, isRecomputing } =
+  const { data, isLoading, isError, error, isFetching, refetch, noScoreYet, recompute, isRecomputing } =
     useStockScore(ticker);
   const fondamentali = useStockFundamentals(ticker).data;
   const valutaConti = fondamentali?.financial_currency ?? null;
@@ -745,9 +746,7 @@ export function StockScoreCard({ ticker }: Props) {
   if (isError || !data) {
     return (
       <CardShell onRefresh={onRefresh} isFetching={isRecomputing} updatedAt={data?.computed_at}>
-        <div className={STATO_VUOTO_PICCOLO}>
-          Errore nel caricamento dello score.
-        </div>
+        <QueryError className="py-6 text-center" message="dello score" errore={error} onRetry={refetch} isRetrying={isFetching} />
       </CardShell>
     );
   }
@@ -838,7 +837,7 @@ export function StockScoreCard({ ticker }: Props) {
           >
             {RISK_LABEL[data.risk_tier]}
           </span>
-          <ScoreSparkline ticker={ticker} />
+          <ConfineScheda muto><ScoreSparkline ticker={ticker} /></ConfineScheda>
         </div>
       </div>
 

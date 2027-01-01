@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { scores } from "@/api/scores";
 import type { StockScore } from "@/api/types";
+import { useGuastoRicordato } from "@/hooks/useGuastoRicordato";
+import { ritenta } from "@/lib/query-client";
 
 /** Result returned by `useStockScore`. Mirrors the TanStack Query state shape
  *  but adds an explicit `noScoreYet` flag so consumers don't have to inspect
@@ -16,6 +18,9 @@ export interface UseStockScoreResult {
    *  yet computed. Both render the same placeholder; the API distinguishes
    *  them by detail message but the UI treats them as one empty state. */
   noScoreYet: boolean;
+  /** L'errore e lo stato della richiesta, per dire quale guasto e' (FA-249). */
+  error?: ApiError | null;
+  isFetching?: boolean;
   refetch: () => void;
   /** Force a backend recomputation. Hits POST /score/recompute which forces
    *  a fundamentals refetch + compute_score + persist, then writes the
@@ -39,7 +44,7 @@ export function useStockScore(ticker: string | undefined): UseStockScoreResult {
     retry: (failureCount, error) => {
       // Don't retry on 404 — it means "not yet computed", a normal state.
       if (error instanceof ApiError && error.status === 404) return false;
-      return failureCount < 1;
+      return ritenta(failureCount, error);
     },
   });
 
@@ -60,11 +65,16 @@ export function useStockScore(ticker: string | undefined): UseStockScoreResult {
     query.error instanceof ApiError &&
     query.error.status === 404;
 
+  const guasto = useGuastoRicordato(query, ticker);
+
   return {
     data: query.data ?? null,
-    isLoading: query.isLoading,
+    isLoading: query.isLoading && !guasto,
     // 404 is not surfaced as an error — UI gets `noScoreYet` instead.
-    isError: query.isError && !noScoreYet,
+    // Vero solo senza dati, e resta vero mentre riprova (FA-226).
+    isError: guasto !== null,
+    error: guasto as ApiError | null,
+    isFetching: query.isFetching,
     noScoreYet,
     refetch: () => query.refetch(),
     recompute: () => recomputeMutation.mutate(),

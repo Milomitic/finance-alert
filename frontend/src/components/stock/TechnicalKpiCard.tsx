@@ -15,6 +15,8 @@ import {
   type TimeframeKpis,
 } from "@/hooks/useMultiTfKpis";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 interface Props {
   /** Catalog ticker (stock) OR live-asset symbol (^GSPC, BTC-USD, …). */
@@ -278,8 +280,20 @@ export function TechnicalKpiCard({ ticker, kind = "stock" }: Props) {
   const stockIntra = useStockMultiTfKpis(kind === "stock" ? ticker : "", INTRADAY);
   const marketGiorn = useMarketMultiTfKpis(kind === "market" ? ticker : "", GIORNALIERI);
   const marketIntra = useMarketMultiTfKpis(kind === "market" ? ticker : "", INTRADAY);
-  const q = kind === "stock" ? stockGiorn : marketGiorn;
-  const qIntra = kind === "stock" ? stockIntra : marketIntra;
+  const q = statoStabile(kind === "stock" ? stockGiorn : marketGiorn);
+  const qIntra = statoStabile(kind === "stock" ? stockIntra : marketIntra);
+  const guaste = [q, qIntra].filter((x) => x.isError);
+  const cosa = guaste.length === 2 ? "degli indicatori"
+    : q.isError ? "degli indicatori giornalieri, settimanali e mensili" : "degli indicatori orari";
+  const errore = guaste.length > 0 && (
+    <QueryError
+      className="py-3"
+      message={cosa}
+      errore={guaste[0].error}
+      onRetry={() => guaste.forEach((x) => { void x.refetch(); })}
+      isRetrying={guaste.some((x) => x.isFetching)}
+    />
+  );
 
   if (q.isLoading) {
     return (
@@ -299,14 +313,16 @@ export function TechnicalKpiCard({ ticker, kind = "stock" }: Props) {
     );
   }
 
-  if ((q.isError || !q.data || q.data.items.length === 0) && !qIntra.data?.items.length) {
+  if (!q.data?.items.length && !qIntra.data?.items.length) {
     return (
       <Card>
         <CardContent className="p-4">
           <SectionTitle icon={Activity} label="KPI tecnici per timeframe" />
-          <div className="text-xs text-muted-foreground py-3">
-            Dati tecnici non disponibili.
-          </div>
+          {errore || (
+            <div className="text-xs text-muted-foreground py-3">
+              Dati tecnici non disponibili.
+            </div>
+          )}
         </CardContent>
       </Card>
     );
@@ -324,6 +340,9 @@ export function TechnicalKpiCard({ ticker, kind = "stock" }: Props) {
     <Card>
       <CardContent className="p-4">
         <SectionTitle icon={Activity} label="KPI tecnici per timeframe" />
+        {/* Una sola delle due richieste fallita: la tabella resta, e si dice
+            che le colonne vuote non sono «non ce n'e'». */}
+        {errore}
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-sm border-separate border-spacing-y-0.5">
             <thead>

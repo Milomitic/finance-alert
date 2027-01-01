@@ -57,7 +57,7 @@ describe("ErrorBoundary", () => {
     // visible as a crash rather than as an empty page. `getAllBy` because it
     // legitimately appears twice — once in the summary line, once inside the
     // stack trace details.
-    expect(screen.getByText(/Errore di rendering/)).toBeTruthy();
+    expect(screen.getByText(/Questa pagina ha avuto un problema/)).toBeTruthy();
     expect(screen.getAllByText(/crash di prova/).length).toBeGreaterThan(0);
     spy.mockRestore();
   });

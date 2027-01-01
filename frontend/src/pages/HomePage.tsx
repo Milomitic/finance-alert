@@ -1,5 +1,5 @@
 import { AlertCircle, Clock, RefreshCw } from "lucide-react";
-import { Suspense, lazy, useEffect, useState, createContext, useContext } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { AlertsCompactPanel } from "@/components/dashboard/AlertsCompactPanel";
 import { BreadthMatrixTable } from "@/components/dashboard/BreadthMatrixTable";
@@ -40,10 +40,9 @@ import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { contoAtteso, ricordaConto } from "@/lib/contoAtteso";
 import { Button } from "@/components/ui/button";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { useNowTick } from "@/hooks/useNowTick";
-import { useMisuraFreschezza } from "@/hooks/useMisuraFreschezza";
-import { queryScadute } from "@/lib/freschezzaHome";
+import { CancelloFreschezza } from "@/components/dashboard/CancelloFreschezza";
+import { useFerme, useScadute } from "@/lib/scadute";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── Per-row skeletons ─────────────────────────────────────────────────── */
 /* Each market-driven row has its own skeleton that mirrors the loaded
@@ -172,16 +171,14 @@ function MarketError({
   );
 }
 
-/** Le chiavi oltre l'eta' massima (FA-179), in una stringa unica. */
-const Scadute = createContext("");
-
 function HomePageContent() {
-  const scadute = useContext(Scadute).split("|");
+  const scadute = useScadute().split("|");
   const vecchia = (...chiave: string[]) => scadute.includes(JSON.stringify(chiave));
   const mercatoVecchio = vecchia("dashboard", "market-summary");
   const segnaliVecchi = vecchia("dashboard", "summary");
   const prezziVecchi = vecchia("live-assets");
   const contoVecchio = vecchia("etoro", "vivo");
+  const contoFermo = useFerme().split("|").includes(JSON.stringify(["etoro", "vivo"]));
   const market = useMarketSummary();
   const summary = useDashboardSummary();
   // Coperti nastro e battito, qualcuno deve restare ad ascoltare i prezzi:
@@ -228,7 +225,8 @@ function HomePageContent() {
   const mercatoGuasto =
     mercatoFallito ||
     (m != null && m.available !== false && (!m.global || !m.by_index || !m.movers || !m.rsi_distribution || !m.sectors));
-  const mercatoAssente = !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
+  // In pausa non e' «non c'e'»: e' che non si e' potuto chiedere.
+  const mercatoAssente = market.fetchStatus !== "paused" && !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
   const mercato = mercatoGuasto || mercatoAssente || mercatoVecchio ? undefined : m;
   const avvisoMercato = mercatoGuasto ? (
     <MarketError onRetry={() => market.refetch()} isRetrying={market.isFetching} />
@@ -255,7 +253,7 @@ function HomePageContent() {
       {contoVecchio && (riservaConto || conto) ? (
         <ContoEtoroScheletro />
       ) : conto ? (
-        <ContoEtoroHero v={etoro.isRefetchError ? { ...conto, in_ritardo: true } : conto} />
+        <ConfineScheda><ContoEtoroHero v={etoro.isRefetchError || contoFermo ? { ...conto, in_ritardo: true } : conto} /></ConfineScheda>
       ) : riservaConto && fallitaSenzaDati(etoro) ? (
         <ContoEtoroErrore errore={etoro.error} inCorso={etoro.isFetching} onRiprova={() => etoro.refetch()} />
       ) : etoro.isLoading && riservaConto ? (
@@ -263,7 +261,7 @@ function HomePageContent() {
       ) : null}
       {/* Che cosa e' cambiato dall'ultima visita: il cruscotto si apre ~17
           volte al giorno, e lo stato e' quasi tutto gia' visto. Altezza fissa. */}
-      <DallUltimaVisitaStrip />
+      <ConfineScheda muto><DallUltimaVisitaStrip /></ConfineScheda>
       {/* Preferiti e recenti (FA-112): il gesto piu' frequente dell'app e'
           aprire un titolo, e da qui e' un clic. Una riga di altezza fissa. */}
       <PreferitiStrip />
@@ -272,7 +270,7 @@ function HomePageContent() {
           e quando stava sopra spingeva giu' questa scheda mentre caricava (CLS
           0,36 nel gate mobile). Cosi' le sezioni personali stanno insieme
           (C-04) e la crescita dei segnali sposta solo cio' che e' sotto la piega. */}
-      <SuiTuoiTitoliCard />
+      <ConfineScheda><SuiTuoiTitoliCard /></ConfineScheda>
       {/* Market-driven rows: each renders its own skeleton while the
           market summary is still in flight (the inline field guards
           double as the TS narrowing — past the validation above a
@@ -322,12 +320,14 @@ function HomePageContent() {
           the whole point of moving Segnali up was to make the page shorter. */}
       {summaryData ? (
         <div className="md:h-[520px] row-full:h-[420px]">
-          <AlertsCompactPanel
-            topStocks={summaryData.top_stocks_30d}
-            recentAlerts={summaryData.recent_alerts}
-            alertsLast24h={summaryData.kpis.alerts_last_24h}
-            alertsPrev24h={summaryData.kpis.alerts_prev_24h}
-          />
+          <ConfineScheda>
+            <AlertsCompactPanel
+              topStocks={summaryData.top_stocks_30d}
+              recentAlerts={summaryData.recent_alerts}
+              alertsLast24h={summaryData.kpis.alerts_last_24h}
+              alertsPrev24h={summaryData.kpis.alerts_prev_24h}
+            />
+          </ConfineScheda>
         </div>
       ) : segnaliVecchi || (summary.isLoading && !summary.errorUpdateCount) ? (
         <AlertsPanelSkeleton />
@@ -443,10 +443,10 @@ function HomePageContent() {
         <div className="grid gap-3 md:grid-cols-2 dense-3:grid-cols-[19fr_19fr_12fr] items-stretch [&>*]:min-w-0">
           {/* Ancora del rimando «Tutti i movers» del battito (C-02). */}
           <div id="movers" className="min-w-0 scroll-mt-20">
-            <TopMoversCard movers={mercato.movers} computedAt={mercato.computed_at} layout="stacked" />
+            <ConfineScheda><TopMoversCard movers={mercato.movers} computedAt={mercato.computed_at} layout="stacked" /></ConfineScheda>
           </div>
           <div className="min-w-0">
-            <LiveVolumeMoversCard movers={mercato.movers} computedAt={mercato.computed_at} />
+            <ConfineScheda><LiveVolumeMoversCard movers={mercato.movers} computedAt={mercato.computed_at} /></ConfineScheda>
           </div>
           <div className="min-w-0 md:col-span-2 dense-3:col-span-1">
             <MarketEventsRail movers={mercato.movers} />
@@ -527,10 +527,10 @@ function HomePageContent() {
             height here would crush the rows (text overlap). dense-3+: fills
             the row height as before. */}
         <div className="dense-3:h-full dense-3:min-h-0">
-          <TopPicksCard />
+          <ConfineScheda><TopPicksCard /></ConfineScheda>
         </div>
         <div className="lg:h-[420px] dense-3:h-full dense-3:min-h-0">
-          <AnalystActionsCard />
+          <ConfineScheda><AnalystActionsCard /></ConfineScheda>
         </div>
       </div>
       {/* I fondi in una riga loro (2026-11-22): cosa detengono in tanti e cosa
@@ -539,10 +539,10 @@ function HomePageContent() {
           sotto-colonne da ~150px, dove il ticker sparisce. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 [&>*]:min-w-0">
         <div className="lg:h-[420px]">
-          <SuperinvestorPicksCard />
+          <ConfineScheda><SuperinvestorPicksCard /></ConfineScheda>
         </div>
         <div className="lg:h-[420px]">
-          <OperazioniFondiCard />
+          <ConfineScheda><OperazioniFondiCard /></ConfineScheda>
         </div>
       </div>
     </div>
@@ -561,34 +561,6 @@ function HomePageContent() {
  * route outlet in an ErrorBoundary, so a crash under here costs this subtree
  * rather than the page.
  */
-/** FA-179, fase A: la home non mostra dati oltre la loro eta' massima. Se
- *  una query critica e' scaduta (la scheda e' rimasta aperta giorni, il
- *  computer ha dormito) si vede lo scheletro e la si richiede subito, invece
- *  di mostrare i numeri di allora finche' non riparte il suo timer.
- *
- *  ⚠️ `refetchQueries`, non `invalidateQueries`: di chi e' coperto dallo
- *  scheletro puo' non restare nessun osservatore attivo. */
-function CancelloFreschezza({ children }: { children: React.ReactNode }) {
-  const qc = useQueryClient();
-  // FA-179, fase D: quanto ci mette la home ad avere i dati freschi.
-  useMisuraFreschezza();
-  // Si rivaluta col tempo e a ogni richiesta che parte o arriva.
-  const ora = useNowTick(15_000);
-  useIsFetching();
-  const scadute = queryScadute((k) => qc.getQueryState(k), ora);
-  const chiaviScadute = scadute.map((q) => JSON.stringify(q.chiave)).join("|");
-  useEffect(() => {
-    if (!chiaviScadute) return;
-    for (const k of chiaviScadute.split("|")) {
-      const chiave = JSON.parse(k) as unknown[];
-      if (qc.getQueryState(chiave)?.fetchStatus !== "fetching") void qc.refetchQueries({ queryKey: chiave });
-    }
-  }, [chiaviScadute, qc]);
-  // FA-226: scadono le singole parti, non la pagina. Prima spariva tutto,
-  // comprese le schede coi dati ancora buoni.
-  return <Scadute.Provider value={chiaviScadute}>{children}</Scadute.Provider>;
-}
-
 export default function HomePage() {
   return (
     <FirstPaintGate>

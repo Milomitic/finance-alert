@@ -3,7 +3,7 @@
  * Le pagine sono tutte `lazy()`, e ogni rilascio cambia i nomi dei chunk. Una
  * scheda aperta prima — la PWA sul telefono, ripresa dal background, e' il
  * caso tipico — continua a chiedere i nomi vecchi, il server risponde 404 e la
- * pagina mostra «Errore di rendering: Failed to fetch dynamically imported
+ * pagina mostra «Questa pagina ha avuto un problema: Failed to fetch dynamically imported
  * module». Navigare altrove non aiuta: anche le altre pagine chiedono chunk del
  * bundle vecchio. Misurato in produzione il 2026-09-28 alle 16:02: 46 chunk in
  * 404, e una ricarica a mano 2,5 secondi dopo.
@@ -51,7 +51,7 @@ export function ricaricaSeServe({ storage, ricarica, ora }: Ambiente): boolean {
 
 /** Ridà la ricarica: il server era giu' ed e' tornato. Quella spesa mentre non
  *  rispondeva non poteva trovare la versione nuova, e adesso i chunk vecchi
- *  danno 404: senza, la pagina resterebbe su «Errore di rendering».
+ *  danno 404: senza, la pagina resterebbe su «Questa pagina ha avuto un problema».
  *
  *  ⚠️ Anche questa si concede UNA volta per finestra. Con un chunk che manca
  *  davvero e la verifica della sessione che cade al primo tentativo di ogni

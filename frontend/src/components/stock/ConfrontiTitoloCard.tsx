@@ -9,6 +9,7 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { usePari, useReazioni } from "@/hooks/useTitoloConfronti";
 import { capCompatta, numero, percentuale, toneDiRendimento } from "@/lib/confronti";
 import { cn } from "@/lib/utils";
+import { ConfineScheda } from "@/components/ConfineScheda";
 
 /* ─── Il titolo a confronto (FA-156) ─────────────────────────────────────
  *
@@ -140,11 +141,11 @@ export function ConfrontiTitoloCard({ ticker }: { ticker: string }) {
       <CardContent className="grid gap-4 p-4 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
         <div className="space-y-2">
           <SectionTitle icon={Users} label="Titoli simili" />
-          <Pari ticker={ticker} />
+          <ConfineScheda><Pari ticker={ticker} /></ConfineScheda>
         </div>
         <div className="space-y-2">
           <SectionTitle icon={CalendarClock} label="Reazioni alle trimestrali" />
-          <Reazioni ticker={ticker} />
+          <ConfineScheda><Reazioni ticker={ticker} /></ConfineScheda>
           {/* FA-199: le domande pronte, invece di un link solo. */}
           <DomandePronte simbolo={ticker} tipo="titolo" />
         </div>
