@@ -13,6 +13,8 @@ import { TONO_VARIAZIONE } from "@/lib/variazioneMacro";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
 import { Segmentato } from "@/components/ui/segmentato";
 import { Button } from "@/components/ui/button";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 /* ─── Superinvestor e fondi: chi detiene il titolo, e cosa ha fatto ────────
  *
@@ -205,7 +207,7 @@ function AltriBottone({ aperto, apri, chiudi, onClick }: { aperto: boolean; apri
 export function InstitutionalHoldersCard({ ticker }: { ticker: string }) {
   // Tutti i detentori, non i primi 25: il riepilogo somma i valori, e una
   // somma sulla prima pagina sarebbe un totale falso.
-  const q = useTickerInstitutionalHolders(ticker, 200, true);
+  const q = statoStabile(useTickerInstitutionalHolders(ticker, 200, true));
   const [vista, setVista] = useState<Vista>("detentori");
   const [tutti, setTutti] = useState(false);
 
@@ -237,6 +239,17 @@ export function InstitutionalHoldersCard({ ticker }: { ticker: string }) {
         <CardContent className="p-3">
           <SectionTitle icon={Building2} label="Superinvestor / fondi" className="mb-2" />
           <div className="h-24 animate-pulse rounded bg-muted/40" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <Card>
+        <CardContent className="p-3">
+          <SectionTitle icon={Building2} label="Superinvestor / fondi" className="mb-2" />
+          <QueryError message="dei fondi" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
         </CardContent>
       </Card>
     );

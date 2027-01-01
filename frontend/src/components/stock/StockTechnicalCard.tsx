@@ -11,6 +11,7 @@ import {
 import { scoreBgColor, scoreColor } from "@/lib/scoreMeta";
 import { CONFIDENZA_BASSA } from "@/lib/confidenza";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/ui/query-error";
 
 const DIMS: { key: "trend" | "momentum" | "structure" | "volume" | "rel_strength"; label: string }[] = [
   { key: "trend", label: "Trend" },
@@ -29,7 +30,7 @@ const POSTURE_CLS: Record<string, string> = {
 /** Continuous technical evaluation card (composite + dimensions + posture),
  *  the technical twin of StockScoreCard. */
 export function StockTechnicalCard({ ticker }: { ticker: string | undefined }) {
-  const { data, isLoading, noScoreYet } = useStockTechnical(ticker);
+  const { data, isLoading, isError, error, isFetching, refetch, noScoreYet } = useStockTechnical(ticker);
   const { refresh, isRefreshing, refreshError } = useCardRefresh({
     queryKey: ["stock-technical", ticker],
     mutationFn: () => scores.recomputeTechnicalForStock(ticker!),
@@ -84,6 +85,8 @@ export function StockTechnicalCard({ ticker }: { ticker: string | undefined }) {
               ))}
             </div>
           </div>
+        ) : isError ? (
+          <QueryError message="del punteggio tecnico" errore={error} onRetry={refetch} isRetrying={isFetching} />
         ) : noScoreYet || !data ? (
           <div className="text-xs text-muted-foreground italic">Punteggio tecnico non ancora calcolato.</div>
         ) : (

@@ -16,6 +16,8 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { useStockFundamentals } from "@/hooks/useStockFundamentals";
 import { getStockFlagCode } from "@/lib/stockMeta";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/ui/query-error";
+import { fallitaSenzaDati } from "@/lib/query-client";
 
 /* ─── CompanyOverviewCard — identity + short business summary ────────────── */
 /* Sits between the top StockHeader (price/identity hero) and the 4-card data
@@ -72,6 +74,9 @@ interface Props {
 export function CompanyOverviewCard({ ticker, stock, variante = "card" }: Props) {
   const inCornice = variante === "card";
   const q = useStockFundamentals(ticker);
+  // `fallitaSenzaDati` e non `statoStabile`: la copia dell'oggetto toglie al
+  // compilatore la memoizzazione di `paragraphs`.
+  const fallita = fallitaSenzaDati(q);
   const profile = q.data?.profile ?? null;
 
   // Identity fallbacks: prefer profile data, fall back to the catalog row
@@ -103,7 +108,7 @@ export function CompanyOverviewCard({ ticker, stock, variante = "card" }: Props)
     !!ceo ||
     !!founded;
 
-  if (q.isLoading) {
+  if (q.isLoading && !fallita) {
     const scheletro = <div className="h-24 animate-pulse rounded bg-muted/40" />;
     return inCornice ? (
       <Card>
@@ -113,7 +118,8 @@ export function CompanyOverviewCard({ ticker, stock, variante = "card" }: Props)
       scheletro
     );
   }
-  if (!hasAnything) {
+  // In errore «niente da mostrare» non si sa: la scheda resta e lo dice.
+  if (!hasAnything && !fallita) {
     return null;
   }
 
@@ -152,7 +158,9 @@ export function CompanyOverviewCard({ ticker, stock, variante = "card" }: Props)
                 inCornice && "lg:absolute lg:inset-0 lg:overflow-y-auto lg:pr-2",
               )}
             >
-              {description ? (
+              {fallita ? (
+                <QueryError message="del profilo" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
+              ) : description ? (
                 paragraphs.map((p, i) => <p key={i}>{p}</p>)
               ) : (
                 <p className="italic text-muted-foreground">

@@ -25,6 +25,8 @@ import { formatBigMoney, formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { HintLabel } from "@/components/ui/info-hint";
 import { TESTO_GIU, TESTO_SU } from "@/lib/toni";
+import { QueryError } from "@/components/ui/query-error";
+import { statoStabile } from "@/lib/query-client";
 
 const EPS_GAAP_TRIMESTRALE =
   "EPS GAAP del trimestre (conto economico) — include poste straordinarie (es. costi di fusione, impairment).";
@@ -656,7 +658,7 @@ function QuarterlyTabBody({
 type TabKey = "annual" | "quarterly";
 
 export function FundamentalsCard({ ticker }: Props) {
-  const q = useStockFundamentals(ticker);
+  const q = statoStabile(useStockFundamentals(ticker));
   const { refresh, isRefreshing, refreshError } = useCardRefresh({
     queryKey: ["stocks", ticker, "fundamentals"],
     mutationFn: () => stocks.fundamentals(ticker, { force: true }),
@@ -679,6 +681,21 @@ export function FundamentalsCard({ ticker }: Props) {
           {/* Reserve enough height (chart 200 + table ~250) so the layout
               doesn't jump when data lands. */}
           <div className="h-[450px] animate-pulse bg-muted/40 rounded" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <Card className="h-full overflow-hidden">
+        <CardContent className="p-4 h-full flex flex-col">
+          <div className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+            Fundamentals
+          </div>
+          <SourceDegradedNote op="fundamentals" className="mb-2 shrink-0" />
+          <SourceDegradedNote op="income_stmt" className="mb-2 shrink-0" />
+          <QueryError className="py-6 text-center" message="dei fondamentali" errore={q.error} onRetry={q.refetch} isRetrying={q.isFetching} />
         </CardContent>
       </Card>
     );

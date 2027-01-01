@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { scores } from "@/api/scores";
 import type { TechnicalScoreDetail } from "@/api/types";
+import { useGuastoRicordato } from "@/hooks/useGuastoRicordato";
 
 /** Single-stock continuous technical score. 404 (noScoreYet) when not yet
  *  computed -- rendered as a friendly placeholder, like useStockScore. */
@@ -19,10 +20,14 @@ export function useStockTechnical(ticker: string | undefined) {
   });
   const noScoreYet =
     query.isError && query.error instanceof ApiError && query.error.status === 404;
+  const guasto = useGuastoRicordato(query, ticker);
   return {
     data: query.data ?? null,
-    isLoading: query.isLoading,
-    isError: query.isError && !noScoreYet,
+    isLoading: query.isLoading && !guasto,
+    isError: guasto !== null,
+    error: guasto,
+    isFetching: query.isFetching,
+    refetch: () => { void query.refetch(); },
     noScoreYet,
   };
 }
