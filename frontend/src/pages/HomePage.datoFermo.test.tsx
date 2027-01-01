@@ -23,8 +23,13 @@ vi.mock("@/components/dashboard/ContoEtoroHero", async () => ({
   ContoEtoroHero: ({ v }: { v: { in_ritardo: boolean } }) => <p>{v.in_ritardo ? "conto fermo" : "conto dal vivo"}</p>,
 }));
 vi.mock("@/hooks/useMisuraFreschezza", () => ({ useMisuraFreschezza: () => undefined }));
-const vecchie = vi.hoisted(() => ({ chiavi: [] as string[][] }));
-vi.mock("@/lib/freschezzaHome", () => ({ queryScadute: () => vecchie.chiavi.map((chiave) => ({ chiave })) }));
+const vecchie = vi.hoisted(() => ({ chiavi: [] as string[][], ferme: [] as string[][] }));
+vi.mock("@/lib/freschezzaHome", () => ({
+  dividiScadute: () => ({
+    trattenute: vecchie.chiavi.map((chiave) => ({ chiave })),
+    ferme: vecchie.ferme.map((chiave) => ({ chiave })),
+  }),
+}));
 
 vi.mock("@/components/dashboard/AlertsCompactPanel", () => ({ AlertsCompactPanel: vuoto }));
 vi.mock("@/components/dashboard/BreadthMatrixTable", () => ({ BreadthMatrixTable: vuoto }));
@@ -140,6 +145,20 @@ describe("il conto quando eToro non risponde", () => {
     };
     monta();
     expect(await screen.findByText("conto fermo")).toBeInTheDocument();
+  });
+});
+
+describe("il conto lasciato passare dal cancello (FA-249)", () => {
+  it("non si dice «dal vivo»", async () => {
+    stato.mercato = { data: buono, isLoading: false, isError: false, refetch: () => undefined };
+    stato.etoro = { data: { configurato: true, valore: 1, in_ritardo: false }, isLoading: false };
+    vecchie.ferme = [["etoro", "vivo"]];
+    try {
+      monta();
+      expect(await screen.findByText("conto fermo")).toBeInTheDocument();
+    } finally {
+      vecchie.ferme = [];
+    }
   });
 });
 

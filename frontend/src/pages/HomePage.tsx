@@ -1,5 +1,5 @@
 import { AlertCircle, Clock, RefreshCw } from "lucide-react";
-import { Suspense, lazy, useEffect, useState, createContext, useContext } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { AlertsCompactPanel } from "@/components/dashboard/AlertsCompactPanel";
 import { BreadthMatrixTable } from "@/components/dashboard/BreadthMatrixTable";
@@ -40,10 +40,8 @@ import { useLiveAssets } from "@/hooks/useLiveAssets";
 import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { contoAtteso, ricordaConto } from "@/lib/contoAtteso";
 import { Button } from "@/components/ui/button";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { useNowTick } from "@/hooks/useNowTick";
-import { useMisuraFreschezza } from "@/hooks/useMisuraFreschezza";
-import { queryScadute } from "@/lib/freschezzaHome";
+import { CancelloFreschezza } from "@/components/dashboard/CancelloFreschezza";
+import { useFerme, useScadute } from "@/lib/scadute";
 
 /* ─── Per-row skeletons ─────────────────────────────────────────────────── */
 /* Each market-driven row has its own skeleton that mirrors the loaded
@@ -172,16 +170,14 @@ function MarketError({
   );
 }
 
-/** Le chiavi oltre l'eta' massima (FA-179), in una stringa unica. */
-const Scadute = createContext("");
-
 function HomePageContent() {
-  const scadute = useContext(Scadute).split("|");
+  const scadute = useScadute().split("|");
   const vecchia = (...chiave: string[]) => scadute.includes(JSON.stringify(chiave));
   const mercatoVecchio = vecchia("dashboard", "market-summary");
   const segnaliVecchi = vecchia("dashboard", "summary");
   const prezziVecchi = vecchia("live-assets");
   const contoVecchio = vecchia("etoro", "vivo");
+  const contoFermo = useFerme().split("|").includes(JSON.stringify(["etoro", "vivo"]));
   const market = useMarketSummary();
   const summary = useDashboardSummary();
   // Coperti nastro e battito, qualcuno deve restare ad ascoltare i prezzi:
@@ -228,7 +224,8 @@ function HomePageContent() {
   const mercatoGuasto =
     mercatoFallito ||
     (m != null && m.available !== false && (!m.global || !m.by_index || !m.movers || !m.rsi_distribution || !m.sectors));
-  const mercatoAssente = !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
+  // In pausa non e' «non c'e'»: e' che non si e' potuto chiedere.
+  const mercatoAssente = market.fetchStatus !== "paused" && !market.isLoading && !market.isError && !mercatoGuasto && (!m || m.available === false);
   const mercato = mercatoGuasto || mercatoAssente || mercatoVecchio ? undefined : m;
   const avvisoMercato = mercatoGuasto ? (
     <MarketError onRetry={() => market.refetch()} isRetrying={market.isFetching} />
@@ -255,7 +252,7 @@ function HomePageContent() {
       {contoVecchio && (riservaConto || conto) ? (
         <ContoEtoroScheletro />
       ) : conto ? (
-        <ContoEtoroHero v={etoro.isRefetchError ? { ...conto, in_ritardo: true } : conto} />
+        <ContoEtoroHero v={etoro.isRefetchError || contoFermo ? { ...conto, in_ritardo: true } : conto} />
       ) : riservaConto && fallitaSenzaDati(etoro) ? (
         <ContoEtoroErrore errore={etoro.error} inCorso={etoro.isFetching} onRiprova={() => etoro.refetch()} />
       ) : etoro.isLoading && riservaConto ? (
@@ -561,34 +558,6 @@ function HomePageContent() {
  * route outlet in an ErrorBoundary, so a crash under here costs this subtree
  * rather than the page.
  */
-/** FA-179, fase A: la home non mostra dati oltre la loro eta' massima. Se
- *  una query critica e' scaduta (la scheda e' rimasta aperta giorni, il
- *  computer ha dormito) si vede lo scheletro e la si richiede subito, invece
- *  di mostrare i numeri di allora finche' non riparte il suo timer.
- *
- *  ⚠️ `refetchQueries`, non `invalidateQueries`: di chi e' coperto dallo
- *  scheletro puo' non restare nessun osservatore attivo. */
-function CancelloFreschezza({ children }: { children: React.ReactNode }) {
-  const qc = useQueryClient();
-  // FA-179, fase D: quanto ci mette la home ad avere i dati freschi.
-  useMisuraFreschezza();
-  // Si rivaluta col tempo e a ogni richiesta che parte o arriva.
-  const ora = useNowTick(15_000);
-  useIsFetching();
-  const scadute = queryScadute((k) => qc.getQueryState(k), ora);
-  const chiaviScadute = scadute.map((q) => JSON.stringify(q.chiave)).join("|");
-  useEffect(() => {
-    if (!chiaviScadute) return;
-    for (const k of chiaviScadute.split("|")) {
-      const chiave = JSON.parse(k) as unknown[];
-      if (qc.getQueryState(chiave)?.fetchStatus !== "fetching") void qc.refetchQueries({ queryKey: chiave });
-    }
-  }, [chiaviScadute, qc]);
-  // FA-226: scadono le singole parti, non la pagina. Prima spariva tutto,
-  // comprese le schede coi dati ancora buoni.
-  return <Scadute.Provider value={chiaviScadute}>{children}</Scadute.Provider>;
-}
-
 export default function HomePage() {
   return (
     <FirstPaintGate>
