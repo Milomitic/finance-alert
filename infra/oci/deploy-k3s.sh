@@ -81,10 +81,16 @@ else
   echo "admin login: no local hash found — provision manually after deploy"
 fi
 
+# Su cloud il tag e' un segnaposto: quello vero sta sul ramo deploy.
+git -C "$CHART" fetch -q origin deploy
+TAG="$(git -C "$CHART" show FETCH_HEAD:charts/finance-alert/values-oci.yaml | sed -n 's/^  tag: "\([0-9a-f]\{40\}\)".*/\1/p')"
+[ -n "$TAG" ] || { echo "tag non leggibile dal ramo deploy" >&2; exit 1; }
+
 SECRET="$(openssl rand -hex 32)"
 echo "helm upgrade --install…"
 helm upgrade --install finance-alert "$CHART" \
   -f "$CHART/values-oci.yaml" \
+  --set-string image.tag="$TAG" \
   --set secret.secretKey="$SECRET" \
   "${EXTRA_SETS[@]}" \
   --namespace finance-alert --create-namespace \

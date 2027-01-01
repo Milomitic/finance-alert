@@ -1,10 +1,10 @@
 # CI/CD (M5) — tests + build + audits on every push/PR; on the `cloud` branch
-# it also builds the arm64 image, pushes it to GHCR and bumps the GitOps tag.
+# it also builds the arm64 image, pushes it to GHCR and publishes the release on `deploy`.
 #
 # Deploys are PULL-based on purpose: the k3s API (6443) is NSG-allowlisted to
 # the owner's IP, so CI *cannot* reach the cluster — instead ArgoCD (running
 # inside the cluster) watches this repo and applies the bumped tag. CI's only
-# "deploy" action is the values-oci.yaml commit.
+# "deploy" action is the commit on the `deploy` branch.
 name: ci
 
 on:
@@ -580,44 +580,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: cloud
-          fetch-depth: 0
-      - name: point values-oci.yaml at the new image
-        run: |
-          sed -i 's/^  tag: .*/  tag: "${{ github.sha }}"/' charts/finance-alert/values-oci.yaml
-          if git diff --quiet; then
-            echo "tag already current — nothing to bump"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add charts/finance-alert/values-oci.yaml
-          git commit -m "chore(cd): image ${{ github.sha }} [skip ci]"
-          # Robust push: HEAD:cloud (checkout leaves a detached HEAD), and retry
-          # — a transient GitHub "remote: fatal error in commit_refs" rejected
-          # this step twice, and a concurrent push would need a rebase.
-          for i in 1 2 3 4 5; do
-            if git push origin HEAD:cloud; then exit 0; fi
-            echo "push attempt $i failed — refetch/rebase and retry"
-            git fetch origin cloud && git rebase origin/cloud || true
-            sleep $((i * 5))
-          done
-          echo "::error::bump push failed after 5 attempts"; exit 1
-
-  # IN PROVA (docs/runbooks/ramo-deploy.md): riempie `deploy`, che ArgoCD NON legge
-  # ancora. `continue-on-error` vale solo finche' e' in prova: un suo guasto non
-  # deve arrossare un rilascio che non dipende da lui.
-  ramo-deploy:
-    name: gitops — ramo deploy (in prova)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/cloud'
-    needs: bump
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    # Scrive SOLO su `deploy`, il ramo che ArgoCD legge: `cloud` contiene soltanto
+    # lavoro vero e si puo' proteggere. docs/runbooks/ramo-deploy.md.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
